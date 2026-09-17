@@ -52,25 +52,67 @@ export default async function DashboardPage() {
       />
 
       {isFinancial ? (
-        <div className="grid gap-3 sm:grid-cols-2">
-          <Stat
-            label="승인 대기 중인 내 요청"
-            value={`${data.pendingAccessRequests}건`}
-            hint="협력사의 승인을 기다리는 열람 요청"
-            tone={data.pendingAccessRequests > 0 ? 'warn' : 'default'}
-          />
-          <Card title="열람 요청">
-            <p className="text-muted">
-              심사할 거래를 지정해 열람을 요청하면, 협력사가 승인한 범위·기간에서만 증빙이 열립니다.
-            </p>
-            <Link
-              href="/access"
-              className="mt-3 inline-block font-medium text-accent hover:underline"
-            >
-              열람 요청 관리 →
-            </Link>
-          </Card>
-        </div>
+        <>
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            <Stat
+              label="승인 대기 중인 요청"
+              value={`${data.pendingAccessRequests}건`}
+              hint="협력사의 승인을 기다리는 중"
+              tone={data.pendingAccessRequests > 0 ? 'warn' : 'default'}
+            />
+            <Stat
+              label="열람 가능한 범위"
+              value={`${data.activeApprovals}건`}
+              hint="승인되어 아직 유효한 요청"
+              tone={data.activeApprovals > 0 ? 'ok' : 'default'}
+            />
+            <Stat
+              label="받은 봉인 문서"
+              value={`${data.transfers.total}건`}
+              hint={`미개봉 ${data.transfers.unopened}건`}
+              tone={data.transfers.unopened > 0 ? 'warn' : 'default'}
+            />
+            <Stat
+              label="대조 성공"
+              value={`${data.transfers.verified}건`}
+              hint={
+                data.transfers.mismatched > 0
+                  ? `대조 실패 ${data.transfers.mismatched}건`
+                  : '커밋먼트와 일치 확인'
+              }
+              tone={data.transfers.mismatched > 0 ? 'warn' : 'ok'}
+            />
+          </div>
+
+          {data.transfers.mismatched > 0 ? (
+            <div className="mt-4">
+              <Alert tone="danger" title={`대조 실패 ${data.transfers.mismatched}건`}>
+                받은 문서가 플랫폼에 등록된 커밋먼트와 다릅니다. 심사 근거로 사용할 수 없습니다.
+              </Alert>
+            </div>
+          ) : null}
+
+          <div className="mt-4 grid gap-3 sm:grid-cols-2">
+            <Card title="열람 요청">
+              <p className="text-muted">
+                심사할 거래를 지정해 요청하면, 협력사가 승인한 범위·기간에서만 증빙이 열립니다.
+                공개되는 것은 납품 사실과 채권 금액이며 <b>수량·단가·품목은 제공되지 않습니다</b>.
+              </p>
+              <Link href="/access" className="mt-3 inline-block font-medium text-accent hover:underline">
+                열람 요청 관리 →
+              </Link>
+            </Card>
+            <Card title="수신함">
+              <p className="text-muted">
+                협력사가 자사 공개키로 봉인해 보낸 원본입니다. 비밀키로 직접 열고, 플랫폼이 보관한
+                해시와 스스로 대조합니다. 플랫폼은 이 원본을 볼 수 없습니다.
+              </p>
+              <Link href="/inbox" className="mt-3 inline-block font-medium text-accent hover:underline">
+                수신함 열기 →
+              </Link>
+            </Card>
+          </div>
+        </>
       ) : (
         <>
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
@@ -118,6 +160,28 @@ export default async function DashboardPage() {
               tone={data.belowSafetyStock > 0 ? 'warn' : 'default'}
             />
           </div>
+
+          {data.transfers.total > 0 ? (
+            <div className="mt-4 grid gap-3 sm:grid-cols-3">
+              <Stat
+                label="보낸 봉인 문서"
+                value={`${data.transfers.total}건`}
+                hint="금융기관 공개키로 봉인해 전달"
+              />
+              <Stat
+                label="수신 측 대조 성공"
+                value={`${data.transfers.verified}건`}
+                hint="원본이 등록 시점과 동일함을 확인"
+                tone="ok"
+              />
+              <Stat
+                label="열람 대기"
+                value={`${data.transfers.unopened}건`}
+                hint="금융기관이 아직 열지 않음"
+                tone={data.transfers.unopened > 0 ? 'warn' : 'default'}
+              />
+            </div>
+          ) : null}
 
           {Number(receivables?.disputed_count ?? 0) > 0 ? (
             <div className="mt-4">

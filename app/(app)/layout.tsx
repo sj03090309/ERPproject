@@ -38,21 +38,23 @@ export default async function AppLayout({ children }: LayoutProps<'/'>) {
     <div className="flex min-h-full flex-col">
       <header className="border-b border-line bg-surface">
         <div className="mx-auto flex w-full max-w-7xl flex-wrap items-center justify-between gap-3 px-4 py-3">
-          <div className="flex items-baseline gap-3">
-            <span className="text-[13px] font-semibold tracking-tight">매출채권 증빙 플랫폼</span>
-            <span className="text-line-strong">|</span>
+          <div className="flex items-baseline gap-2 sm:gap-3">
+            <span className="hidden text-[13px] font-semibold tracking-tight lg:inline">
+              매출채권 증빙 플랫폼
+            </span>
+            <span className="hidden text-line-strong lg:inline">|</span>
             <span className="font-semibold">{profile.company.name}</span>
             <Badge tone={isFinancial ? 'accent' : 'neutral'}>
               {COMPANY_TYPE_LABEL[profile.company.company_type]}
               {profile.company.tier ? ` · ${profile.company.tier}차` : ''}
             </Badge>
-            <span className="mono text-[12px] text-subtle">
+            <span className="mono hidden text-[12px] text-subtle sm:inline">
               {formatBusinessNumber(profile.company.business_registration_number)}
             </span>
           </div>
 
           <div className="flex items-center gap-3 text-[13px]">
-            <span className="text-muted">
+            <span className="hidden text-muted sm:inline">
               {profile.name}
               <span className="text-subtle"> · {profile.role === 'admin' ? '관리자' : '담당자'}</span>
             </span>
