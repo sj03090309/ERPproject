@@ -1,4 +1,8 @@
-import { listPartners, listVerificationRequests } from '@/app/actions/partners';
+import {
+  listPartners,
+  listUnconfirmedDeliveries,
+  listVerificationRequests,
+} from '@/app/actions/partners';
 import {
   Alert,
   Badge,
@@ -10,15 +14,22 @@ import {
   Table,
   VerificationBadge,
   formatBusinessNumber,
+  formatCurrency,
 } from '@/components/ui';
+import { BackfillConfirmationsButton } from './backfill-button';
 import { PartnerCreateForm } from './partner-create-form';
 import { RequestVerificationButton, RespondVerificationButtons } from './verification-buttons';
 
 export default async function PartnersPage() {
-  const [partners, incoming] = await Promise.all([
+  const [partners, incoming, unconfirmed] = await Promise.all([
     listPartners({ limit: 200 }),
     listVerificationRequests(),
+    listUnconfirmedDeliveries(),
   ]);
+
+  const unconfirmedByPartner = new Map(
+    (unconfirmed.ok ? unconfirmed.data : []).map((row) => [row.partnerId, row]),
+  );
 
   return (
     <>
@@ -63,6 +74,7 @@ export default async function PartnersPage() {
                   <th>구분</th>
                   <th>결제조건</th>
                   <th>거래관계</th>
+                  <th className="text-right">미확인 납품</th>
                   <th />
                 </>
               }
@@ -88,18 +100,40 @@ export default async function PartnersPage() {
                         <p className="mt-1 text-[12px] text-subtle">미가입 거래처</p>
                       ) : null}
                     </td>
+                    <td className="tnum text-right">
+                      {(() => {
+                        const summary = unconfirmedByPartner.get(partner.id);
+                        if (!summary) return <span className="text-subtle">없음</span>;
+                        return (
+                          <>
+                            <p>{summary.deliveryCount}건</p>
+                            <p className="text-[12px] text-muted">
+                              {formatCurrency(summary.totalAmount)}
+                            </p>
+                          </>
+                        );
+                      })()}
+                    </td>
                     <td className="text-right">
-                      {partner.partner_company_id && partner.verification_status !== 'verified' ? (
-                        <RequestVerificationButton
-                          partnerId={partner.id}
-                          pending={partner.verification_status === 'pending'}
-                        />
-                      ) : null}
+                      <div className="space-y-2">
+                        {partner.partner_company_id && partner.verification_status !== 'verified' ? (
+                          <RequestVerificationButton
+                            partnerId={partner.id}
+                            pending={partner.verification_status === 'pending'}
+                          />
+                        ) : null}
+                        {partner.partner_company_id && unconfirmedByPartner.has(partner.id) ? (
+                          <BackfillConfirmationsButton
+                            partnerId={partner.id}
+                            count={unconfirmedByPartner.get(partner.id)!.deliveryCount}
+                          />
+                        ) : null}
+                      </div>
                     </td>
                   </tr>
                 ))
               ) : (
-                <EmptyRow colSpan={5}>
+                <EmptyRow colSpan={6}>
                   등록된 거래처가 없습니다. 오른쪽에서 첫 거래처를 등록해 주세요.
                 </EmptyRow>
               )}

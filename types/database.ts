@@ -673,6 +673,25 @@ export type Database = {
           },
         ]
       }
+      unconfirmed_deliveries: {
+        Row: {
+          company_id: string | null
+          delivery_count: number | null
+          earliest_date: string | null
+          latest_date: string | null
+          partner_id: string | null
+          total_amount: number | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "inventory_transactions_partner_fk"
+            columns: ["company_id", "partner_id"]
+            isOneToOne: false
+            referencedRelation: "partners"
+            referencedColumns: ["company_id", "id"]
+          },
+        ]
+      }
     }
     Functions: {
       bootstrap_company_and_owner: {
@@ -899,6 +918,10 @@ export type Database = {
           isOneToOne: true
           isSetofReturn: false
         }
+      }
+      request_delivery_confirmations: {
+        Args: { p_ip_address?: unknown; p_partner_id: string; p_user_agent?: string }
+        Returns: number
       }
       request_partner_verification: {
         Args: {

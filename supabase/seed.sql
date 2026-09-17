@@ -142,10 +142,12 @@ begin
   )
   returning id into v_partner_vendor;
 
+  -- 미가입 거래처: 사업자등록번호만 알고 있는 상태.
+  -- 이 번호로 나중에 가입하면 0027 의 자동 연결이 이 레코드를 연결한다.
   insert into public.partners (
-    company_id, name, partner_type, payment_method, payment_term_days
+    company_id, name, business_registration_number, partner_type, payment_method, payment_term_days
   )
-  values (v_co_supplier, '태산기전(주)', 'customer', 'promissory_note', 90)
+  values (v_co_supplier, '태산기전(주)', '7771234563', 'customer', 'promissory_note', 90)
   returning id into v_partner_unlinked;
 
   -- 거래관계 확인: 요청(협력사) → 응답(구매기업)

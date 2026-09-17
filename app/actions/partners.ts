@@ -251,3 +251,68 @@ export async function respondPartnerVerification(
   if (error) return { ok: false, error: toActionError(error) };
   return ok(data as Partner);
 }
+
+export interface UnconfirmedDeliverySummary {
+  partnerId: string;
+  deliveryCount: number;
+  totalAmount: number;
+  earliestDate: string | null;
+  latestDate: string | null;
+}
+
+/**
+ * 확인 요청이 없는 납품 집계.
+ * 미가입 거래처였다가 연결된 경우, 이 수치가 '증빙으로 승격 가능한 채권'이다.
+ */
+export async function listUnconfirmedDeliveries(): Promise<
+  ActionResult<UnconfirmedDeliverySummary[]>
+> {
+  const context = await resolveActionContext();
+  if (!context.ok) return context;
+
+  const { supabase, companyId } = context.data;
+
+  const { data, error } = await supabase
+    .from('unconfirmed_deliveries')
+    .select('*')
+    .eq('company_id', companyId);
+
+  if (error) return { ok: false, error: toActionError(error) };
+
+  return ok(
+    (data ?? [])
+      .filter((row): row is typeof row & { partner_id: string } => row.partner_id !== null)
+      .map((row) => ({
+        partnerId: row.partner_id,
+        deliveryCount: Number(row.delivery_count ?? 0),
+        totalAmount: Number(row.total_amount ?? 0),
+        earliestDate: row.earliest_date,
+        latestDate: row.latest_date,
+      })),
+  );
+}
+
+/**
+ * 연결된 거래처의 과거 납품에 확인 요청을 일괄 생성한다.
+ * 이미 요청이 있는 건은 건너뛴다(중복 실행이 안전하다).
+ */
+export async function requestDeliveryConfirmations(
+  input: PartnerIdInput,
+): Promise<ActionResult<number>> {
+  const parsed = parseInput(partnerIdSchema, input);
+  if (!parsed.ok) return parsed;
+
+  const context = await resolveActionContext();
+  if (!context.ok) return context;
+
+  const { supabase, request } = context.data;
+
+  const { data, error } = await supabase.rpc('request_delivery_confirmations', {
+    p_partner_id: parsed.data.partnerId,
+    p_ip_address: request.ipAddress ?? undefined,
+    p_user_agent: request.userAgent ?? undefined,
+  });
+
+  if (error) return { ok: false, error: toActionError(error) };
+  return ok(data as number);
+}
