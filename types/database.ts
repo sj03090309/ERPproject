@@ -17,6 +17,57 @@ export type Database = {
   }
   public: {
     Tables: {
+      access_requests: {
+        Row: {
+          expires_at: string | null
+          id: string
+          purpose: string
+          requested_at: string
+          requester_id: string
+          resolved_at: string | null
+          scope: Json
+          status: Database["public"]["Enums"]["access_request_status"]
+          target_company_id: string
+        }
+        Insert: {
+          expires_at?: string | null
+          id?: string
+          purpose: string
+          requested_at?: string
+          requester_id: string
+          resolved_at?: string | null
+          scope: Json
+          status?: Database["public"]["Enums"]["access_request_status"]
+          target_company_id: string
+        }
+        Update: {
+          expires_at?: string | null
+          id?: string
+          purpose?: string
+          requested_at?: string
+          requester_id?: string
+          resolved_at?: string | null
+          scope?: Json
+          status?: Database["public"]["Enums"]["access_request_status"]
+          target_company_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "access_requests_requester_id_fkey"
+            columns: ["requester_id"]
+            isOneToOne: false
+            referencedRelation: "companies"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "access_requests_target_company_id_fkey"
+            columns: ["target_company_id"]
+            isOneToOne: false
+            referencedRelation: "companies"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       audit_logs: {
         Row: {
           action: Database["public"]["Enums"]["audit_action"]
@@ -116,6 +167,60 @@ export type Database = {
           tier?: number | null
         }
         Relationships: []
+      }
+      data_hashes: {
+        Row: {
+          company_id: string
+          created_at: string
+          created_by: string
+          data_type: Database["public"]["Enums"]["hash_data_type"]
+          hash_algorithm: string
+          hash_value: string
+          id: string
+          source_id: string
+          source_type: Database["public"]["Enums"]["hash_source_type"]
+          storage_path: string | null
+        }
+        Insert: {
+          company_id: string
+          created_at?: string
+          created_by: string
+          data_type: Database["public"]["Enums"]["hash_data_type"]
+          hash_algorithm?: string
+          hash_value: string
+          id?: string
+          source_id: string
+          source_type: Database["public"]["Enums"]["hash_source_type"]
+          storage_path?: string | null
+        }
+        Update: {
+          company_id?: string
+          created_at?: string
+          created_by?: string
+          data_type?: Database["public"]["Enums"]["hash_data_type"]
+          hash_algorithm?: string
+          hash_value?: string
+          id?: string
+          source_id?: string
+          source_type?: Database["public"]["Enums"]["hash_source_type"]
+          storage_path?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "data_hashes_company_id_fkey"
+            columns: ["company_id"]
+            isOneToOne: false
+            referencedRelation: "companies"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "data_hashes_created_by_fk"
+            columns: ["company_id", "created_by"]
+            isOneToOne: false
+            referencedRelation: "users"
+            referencedColumns: ["company_id", "id"]
+          },
+        ]
       }
       delivery_confirmations: {
         Row: {
@@ -500,6 +605,41 @@ export type Database = {
           isSetofReturn: false
         }
       }
+      expire_access_requests: { Args: never; Returns: number }
+      get_approved_evidence: {
+        Args: {
+          p_access_request_id: string
+          p_ip_address?: unknown
+          p_user_agent?: string
+        }
+        Returns: {
+          amount: number
+          confirmation_status: Database["public"]["Enums"]["confirmation_status"]
+          confirmed_at: string
+          debtor_business_registration_number: string
+          debtor_name: string
+          due_date: string
+          evidence_hash_count: number
+          inventory_transaction_id: string
+          payment_method: Database["public"]["Enums"]["payment_method"]
+          payment_term_days: number
+          purchase_order_no: string
+          statement_no: string
+          tax_invoice_linked: boolean
+          tax_invoice_no: string
+          transaction_date: string
+        }[]
+      }
+      log_evidence_transmission: {
+        Args: {
+          p_access_request_id: string
+          p_byte_size?: number
+          p_ip_address?: unknown
+          p_user_agent?: string
+          p_verification_log_id: number
+        }
+        Returns: number
+      }
       record_inbound_transaction: {
         Args: {
           p_ip_address?: unknown
@@ -582,6 +722,61 @@ export type Database = {
           isSetofReturn: false
         }
       }
+      register_data_hash: {
+        Args: {
+          p_data_type: Database["public"]["Enums"]["hash_data_type"]
+          p_hash_value: string
+          p_ip_address?: unknown
+          p_source_id: string
+          p_source_type: Database["public"]["Enums"]["hash_source_type"]
+          p_storage_path?: string
+          p_user_agent?: string
+        }
+        Returns: {
+          company_id: string
+          created_at: string
+          created_by: string
+          data_type: Database["public"]["Enums"]["hash_data_type"]
+          hash_algorithm: string
+          hash_value: string
+          id: string
+          source_id: string
+          source_type: Database["public"]["Enums"]["hash_source_type"]
+          storage_path: string | null
+        }
+        SetofOptions: {
+          from: "*"
+          to: "data_hashes"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
+      request_data_access: {
+        Args: {
+          p_ip_address?: unknown
+          p_purpose: string
+          p_target_company_id: string
+          p_transaction_ids: string[]
+          p_user_agent?: string
+        }
+        Returns: {
+          expires_at: string | null
+          id: string
+          purpose: string
+          requested_at: string
+          requester_id: string
+          resolved_at: string | null
+          scope: Json
+          status: Database["public"]["Enums"]["access_request_status"]
+          target_company_id: string
+        }
+        SetofOptions: {
+          from: "*"
+          to: "access_requests"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
       request_partner_verification: {
         Args: {
           p_ip_address?: unknown
@@ -610,6 +805,32 @@ export type Database = {
         SetofOptions: {
           from: "*"
           to: "partners"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
+      resolve_data_access: {
+        Args: {
+          p_access_request_id: string
+          p_decision: string
+          p_expires_in_hours?: number
+          p_ip_address?: unknown
+          p_user_agent?: string
+        }
+        Returns: {
+          expires_at: string | null
+          id: string
+          purpose: string
+          requested_at: string
+          requester_id: string
+          resolved_at: string | null
+          scope: Json
+          status: Database["public"]["Enums"]["access_request_status"]
+          target_company_id: string
+        }
+        SetofOptions: {
+          from: "*"
+          to: "access_requests"
           isOneToOne: true
           isSetofReturn: false
         }
@@ -647,8 +868,24 @@ export type Database = {
           isSetofReturn: false
         }
       }
+      verify_data_hash: {
+        Args: {
+          p_access_request_id: string
+          p_computed_hash: string
+          p_data_hash_id: string
+          p_ip_address?: unknown
+          p_user_agent?: string
+        }
+        Returns: {
+          data_type: Database["public"]["Enums"]["hash_data_type"]
+          matched: boolean
+          storage_path: string
+          verification_log_id: number
+        }[]
+      }
     }
     Enums: {
+      access_request_status: "PENDING" | "APPROVED" | "REJECTED" | "EXPIRED"
       audit_action:
         | "partner.verification_requested"
         | "partner.verification_confirmed"
@@ -668,6 +905,13 @@ export type Database = {
       company_type: "supplier" | "buyer" | "financial_institution"
       confirmation_method: "in_platform" | "tax_invoice_match" | "manual_upload"
       confirmation_status: "pending" | "confirmed" | "disputed"
+      hash_data_type:
+        | "tax_invoice"
+        | "transaction_statement"
+        | "promissory_note"
+        | "purchase_order"
+        | "inventory_record"
+      hash_source_type: "inventory_transaction" | "delivery_confirmation"
       item_type: "raw_material" | "wip" | "finished_goods"
       partner_type: "vendor" | "customer" | "both"
       payment_method: "cash" | "promissory_note" | "win_win_payment" | "other"
@@ -801,6 +1045,7 @@ export type CompositeTypes<
 export const Constants = {
   public: {
     Enums: {
+      access_request_status: ["PENDING", "APPROVED", "REJECTED", "EXPIRED"],
       audit_action: [
         "partner.verification_requested",
         "partner.verification_confirmed",
@@ -825,6 +1070,14 @@ export const Constants = {
         "manual_upload",
       ],
       confirmation_status: ["pending", "confirmed", "disputed"],
+      hash_data_type: [
+        "tax_invoice",
+        "transaction_statement",
+        "promissory_note",
+        "purchase_order",
+        "inventory_record",
+      ],
+      hash_source_type: ["inventory_transaction", "delivery_confirmation"],
       item_type: ["raw_material", "wip", "finished_goods"],
       partner_type: ["vendor", "customer", "both"],
       payment_method: ["cash", "promissory_note", "win_win_payment", "other"],

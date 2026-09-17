@@ -30,7 +30,8 @@
 
 - [x] **Part 1. ERP 기본 모듈** — companies / users / partners / items / inventory_transactions / delivery_confirmations / inventory_balances
 - [x] 감사 로그 기반 인프라 (`audit_logs`, append-only)
-- [ ] **Part 2. 증빙·보안 모듈** — data_hashes / access_requests / 클라이언트 암호화 / 해시 대조 라우팅
+- [x] **Part 2. 증빙·보안 모듈** — data_hashes / access_requests / 클라이언트 암호화 / 해시 대조 라우팅
+- [ ] UI (로그인·온보딩·ERP 화면·열람 승인 화면)
 
 ## ERD (Part 1)
 
@@ -65,6 +66,43 @@
 └─────────────────────┘        └──────────────────┘
 ```
 
+### 증빙·보안 모듈 (Part 2)
+
+```
+┌──────────────────────┐                    ┌───────────────────────┐
+│    data_hashes       │                    │   access_requests     │
+│  (해시 커밋먼트)     │                    │  (열람 권한 통제)     │
+│                      │                    │                       │
+│ data_type            │                    │ requester_id  ──► 금융기관
+│ source_type/source_id├──► 원장/확인기록   │ target_company_id ──► 협력사
+│ hash_value (SHA-256) │                    │ scope: {transaction_ids}
+│ storage_path ───┐    │                    │ status/expires_at     │
+│ append-only     │    │                    │ append-only(이력)     │
+└─────────────────┼────┘                    └──────────┬────────────┘
+                  │                                    │
+     ┌────────────▼──────────────┐      ┌──────────────▼─────────────────┐
+     │ Storage: evidence 버킷    │      │ get_approved_evidence()        │
+     │ <company_id>/<type>/*.enc │      │ 화이트리스트 컬럼만 반환       │
+     │ AES-GCM 암호문만 허용     │      │ (수량·단가·품목 비공개)        │
+     └───────────────────────────┘      └────────────────────────────────┘
+```
+
+원본의 흐름:
+
+```
+브라우저                              플랫폼                        금융기관
+  │ 기업 보유 키로 AES-GCM 암호화
+  │ 평문 SHA-256 계산
+  ├──── 암호문 ────────────────►  Storage (복호화 불가)
+  ├──── 해시값 ────────────────►  data_hashes
+  │
+  │ (열람 승인 후) 브라우저에서 복호화
+  ├──── 평문 ──────────────────►  서버 메모리에서 재해싱
+  │                               DB 가 커밋먼트와 대조
+  │                               일치할 때만 ─────────────────►  전달
+  │                               (영속 저장 없음, 성공·실패 모두 감사 로그)
+```
+
 ### 핵심 관계
 
 - `inventory_transactions` 가 **단일 진실 공급원**이다. 재고는 `inventory_balances` VIEW 로 집계한다.
@@ -90,6 +128,26 @@
 | `inventory_transactions` | 소유 테넌트 + 확인 요청을 받은 상대방 | 소유 테넌트(+`created_by = auth.uid()`) | 소유 테넌트 admin | 소유 테넌트 admin |
 | `delivery_confirmations` | 확인 주체 + 원장 소유자 | 원장 소유자(`pending` 만) | **확인 주체만**, `pending` → `confirmed`/`disputed` | ❌ |
 | `audit_logs` | 행위자 기업 + 감사 대상 기업 | 본인 테넌트 | ❌ | ❌ |
+| `data_hashes` | 소유 테넌트만 (금융기관 비공개) | 소유 테넌트(+`created_by = auth.uid()`) | ❌ | ❌ |
+| `access_requests` | 요청 금융기관 + 열람 대상 기업 | **금융기관만**, `PENDING` 으로만 | **열람 대상 기업만**, `PENDING` → `APPROVED`/`REJECTED` | ❌ |
+| `storage.objects` (evidence) | `<company_id>/` 프리픽스 일치 | 동일 | ❌ | ❌ |
+
+### 금융기관의 열람은 왜 RLS 가 아니라 함수인가
+
+스펙의 "APPROVED 상태일 때만 조회 가능" 조건을 `inventory_transactions` 의 SELECT 정책에
+추가하면 조건 자체는 만족하지만, **RLS 는 행 단위 권한이라 `unit_price` 까지 함께 열린다.**
+최소 정보 공개 원칙과 충돌하므로 다음과 같이 나눴다.
+
+- `access_requests` : RLS 로 통제 (요청 당사자만 조회, 대상 기업만 승인)
+- 원장 데이터 : 금융기관에 **행 접근권을 주지 않고**, `get_approved_evidence()` 가
+  승인·만료를 검사한 뒤 화이트리스트 컬럼만 반환한다.
+
+공개 항목: 거래일, **채권 금액**, 거래명세서·발주서·세금계산서 번호, 세금계산서 연동 여부,
+채무자 상호·사업자등록번호, 결제수단·결제기일, 만기일, 상대방 확인 상태, 증빙 해시 건수.
+
+비공개 항목: **수량, 단가, 품목 정보, 창고·로트**.
+`amount = quantity × unit_price` 이므로 수량과 금액을 함께 주면 나눗셈으로 단가가 드러난다.
+심사에 필요한 것은 "납품 사실 + 채권 금액"이므로 수량은 공개 대상이 아니다.
 
 ### 데이터 모델이 강제하는 신뢰 규칙
 
@@ -103,6 +161,16 @@
 | 기업 유형은 변경 불가 | `app.companies_guard` — `financial_institution` 으로의 전환은 권한 상승 |
 | 재고 음수 방지 | `record_outbound_transaction` 의 품목 단위 advisory lock + 재고 확인 |
 | 금액 정확성 | `numeric(18,4)`, `amount` 는 생성 컬럼(`quantity * unit_price`) |
+| 증빙 해시는 사후 변경·삭제 불가 | `data_hashes` 트리거 + `REVOKE` + 정책 부재 |
+| 해시 등록된 원장도 불변 | `app.inventory_transactions_guard` (해시 존재 시 UPDATE/DELETE 차단) |
+| 해시는 반드시 실제 레코드를 가리킨다 | `app.data_hashes_guard` (source 소유 테넌트까지 검증) |
+| 열람 범위는 대상 기업의 출고 기록만 | `app.validate_access_scope` — 제3자 거래가 섞이면 거부 |
+| 열람 요청은 금융기관만 생성 | `app.access_requests_guard` + INSERT 정책 |
+| 요청의 주체·대상·범위는 사후 변경 불가 | `app.access_requests_guard` (승인 후 범위 확대 차단) |
+| 만료는 배치가 아니라 시각으로 판정 | `expires_at > now()` 조건을 함수·헬퍼에서 직접 검사 |
+| 해시 대조 결과를 클라이언트가 주장할 수 없다 | 비교를 `verify_data_hash` 안에서 수행 |
+| 검증 없는 전송 기록 불가 | `log_evidence_transmission` 이 선행 `verification.succeeded` 로그를 요구 |
+| 암호화 블롭만 업로드 | evidence 버킷 `allowed_mime_types = application/octet-stream` |
 
 ## Server Actions (Part 1)
 
@@ -116,6 +184,29 @@
 | `getInventoryBalance` | `app/actions/inventory.ts` | VIEW 집계 + 원장 이력 |
 | `confirmDelivery` | `app/actions/deliveries.ts` | RPC (상태 변경 + 감사 로그) |
 | `listDeliveryConfirmations` | `app/actions/deliveries.ts` | 테이블 질의 + RLS |
+
+### 증빙·보안 (Part 2)
+
+| 액션 | 파일 | 구현 방식 |
+| --- | --- | --- |
+| `registerDataHash` / `listDataHashes` | `app/actions/evidence.ts` | RPC (해시 등록 + 감사 로그) / 테이블 질의 |
+| `requestDataAccess` | `app/actions/evidence.ts` | RPC (범위 검증 + 요청 생성 + 감사 로그, 단일 트랜잭션) |
+| `resolveDataAccess` / `listAccessRequests` | `app/actions/evidence.ts` | RPC (승인·만료 부여 + 감사 로그) / 테이블 질의 |
+| `getApprovedEvidence` | `app/actions/evidence.ts` | SECURITY DEFINER 함수 (최소 공개 + 열람 로그) |
+| `verifyAndShareData` | `app/actions/evidence.ts` | 서버 재해싱 → DB 대조 → 일치 시에만 전송 + 감사 로그 |
+
+`lib/crypto.ts` (클라이언트 측, Web Crypto API)
+
+| 함수 | 용도 |
+| --- | --- |
+| `generateEncryptionKey` / `exportKeyBase64` / `importKeyBase64` | 기업이 직접 보관하는 AES-256 키 |
+| `deriveKeyFromPassphrase` | 암구문 기반 키 유도 (PBKDF2-SHA256, 600k 회) |
+| `encryptForUpload` | 업로드 전 AES-GCM 암호화 + 평문 SHA-256 계산 |
+| `decryptDownloaded` | 블롭 복호화 (키 불일치·변조 시 `CryptoError`) |
+| `sha256Hex` | 평문 해시 (서버 재해싱에도 동일 함수 사용) |
+| `buildEvidenceStoragePath` | `<company_id>/<data_type>/<uuid>.enc` 경로 생성 |
+
+암호문 와이어 포맷은 `[IV 12바이트][AES-GCM 암호문]` 이다.
 
 모든 액션은 `ActionResult<T>` 를 반환한다. 예외를 던지지 않고 오류를 값으로 다룬다.
 
@@ -163,6 +254,12 @@ npm run build
 0010_erp_rpcs.sql                   원자적 연산 RPC
 0011_hardening.sql                  anon 권한 회수
 0012_harden_function_search_path.sql  트리거 함수 search_path 고정
+0013_data_hashes.sql                해시 커밋먼트 (append-only)
+0014_access_requests.sql            열람 권한 통제 + 범위 검증
+0015_evidence_disclosure.sql        최소 공개 창구 + 해시 등록 원장 불변화
+0016_evidence_rpcs.sql              증빙·열람 RPC (대조·전송·만료)
+0017_storage_evidence_bucket.sql    evidence 버킷 + Storage RLS
+0018_hardening_part2.sql            anon 권한 회수 (Part 2 객체)
 ```
 
 타입 재생성:
@@ -182,13 +279,26 @@ supabase gen types typescript --project-id mjawogjncaxksgjrxput > types/database
 - **사업자등록번호는 체크디짓까지 검증한다** (`lib/validation.ts`). 테스트용 더미 번호가 거부될 수 있다.
 - **감사 로그용 공용 쓰기 API 를 노출하지 않았다.** 클라이언트가 임의의 감사 항목을 만들 수 있으면
   로그의 증거 가치가 떨어지므로, 액션 단위 RPC 안에서만 기록한다.
+- **해시 대조를 DB 에서 수행한다.** 서버 액션이 결과만 보고하는 구조라면 클라이언트가 RPC 를
+  직접 호출해 "검증 성공" 로그를 만들 수 있다. 비교와 로그를 같은 함수에 둬야 로그가 증거가 된다.
+- **`data_hashes` 도 append-only 로 뒀다.** 잘못 등록한 해시를 지울 수 있으면 "지우고 다시 등록"으로
+  커밋먼트를 우회할 수 있다. 정정은 새 레코드 추가로 하고, 그 이력 자체가 감사 대상이다.
+- **`quantity` 를 금융기관에 공개하지 않는다.** `amount` 와 함께 주면 단가가 계산되기 때문이다.
+- **만료를 배치에 의존하지 않는다.** `expire_access_requests()` 는 상태 정리용이고,
+  실제 차단은 `expires_at > now()` 비교로 이뤄진다. 스케줄러가 멈춰도 권한은 닫힌다.
 
 ## 남은 작업 / 알려진 제약
 
-- **Part 2 (증빙·보안)**: `data_hashes`, `access_requests`, `lib/crypto.ts`, 해시 대조 후 라우팅.
-  금융기관 열람을 위해 `companies` / `inventory_transactions` 의 SELECT 정책에
-  "`access_requests` 가 `APPROVED` 이고 만료되지 않은 범위" 조건을 추가해야 한다.
 - **UI 없음**: 현재는 스키마 + 서버 액션 레이어까지다. 화면 작업 시 `revalidatePath` 연결이 필요하다.
+- **금융기관 전송 채널이 비어 있다**: `verifyAndShareData` 는 검증된 평문을 응답으로 돌려준다.
+  운영에서는 이 지점을 금융기관 수신 엔드포인트(또는 큐)로 교체해야 한다. 코드에 통합 지점 표시.
+- **키 관리 UI 없음**: `lib/crypto.ts` 는 키 생성·유도·내보내기를 제공하지만,
+  기업이 키를 어디에 보관할지(다운로드 / 외부 KMS)는 화면 작업에서 정해야 한다.
+  키를 서버로 보내는 경로가 생기면 이 시스템의 전제가 무너진다.
+- **큰 원본 처리**: Server Action 본문 한도(12MB)에 맞춰 약 8MB 까지만 검증·전달한다.
+  그 이상은 서명 URL 기반 직접 전송 경로가 필요하다.
+- **`expire_access_requests()` 스케줄 미설정**: `pg_cron` 등으로 주기 실행을 붙이면 좋다
+  (보안상 필수는 아니다 — 만료는 시각 비교로 강제된다).
 - **세션 갱신 미들웨어 없음**: `middleware.ts` 로 Supabase 세션 리프레시를 붙이는 것이 좋다.
 - **기존 기업에 직원 추가(초대) 흐름 없음**: `bootstrap_company_and_owner` 는 최초 admin 1명만 만든다.
 - **DB 소유자(`postgres`) 통제**: 트리거는 테이블 소유자가 비활성화할 수 있다.

@@ -132,6 +132,67 @@ const TOKEN_MAP: Record<string, { code: ErrorCode; message: string }> = {
   },
   access_not_approved: { code: 'ACCESS_NOT_APPROVED', message: '승인되지 않은 열람 요청입니다.' },
   access_expired: { code: 'ACCESS_EXPIRED', message: '열람 권한이 만료되었습니다.' },
+  access_request_not_found: { code: 'NOT_FOUND', message: '열람 요청을 찾을 수 없습니다.' },
+  access_already_resolved: { code: 'ALREADY_RESOLVED', message: '이미 처리된 열람 요청입니다.' },
+  data_hash_not_found: { code: 'NOT_FOUND', message: '등록된 증빙 해시를 찾을 수 없습니다.' },
+  source_not_found: { code: 'NOT_FOUND', message: '증빙의 근거가 되는 기록을 찾을 수 없습니다.' },
+  invalid_hash_value: { code: 'VALIDATION_FAILED', message: '해시값 형식이 올바르지 않습니다.' },
+  invalid_scope: { code: 'VALIDATION_FAILED', message: '열람 범위가 올바르지 않습니다.' },
+  purpose_required: { code: 'VALIDATION_FAILED', message: '심사 목적을 입력해야 합니다.' },
+  invalid_expiry: { code: 'VALIDATION_FAILED', message: '열람 기간이 올바르지 않습니다.' },
+  not_yet_expired: { code: 'VALIDATION_FAILED', message: '아직 만료되지 않은 요청입니다.' },
+  invalid_target_company: {
+    code: 'VALIDATION_FAILED',
+    message: '금융기관을 열람 대상으로 지정할 수 없습니다.',
+  },
+  invalid_status_transition: {
+    code: 'VALIDATION_FAILED',
+    message: '허용되지 않은 상태 변경입니다.',
+  },
+  request_must_start_pending: {
+    code: 'VALIDATION_FAILED',
+    message: '열람 요청은 대기 상태로만 생성할 수 있습니다.',
+  },
+  partner_must_start_unverified: {
+    code: 'VALIDATION_FAILED',
+    message: '거래처는 미확인 상태로만 생성할 수 있습니다.',
+  },
+  confirmation_must_start_pending: {
+    code: 'VALIDATION_FAILED',
+    message: '확인 요청은 대기 상태로만 생성할 수 있습니다.',
+  },
+  scope_transaction_not_owned: {
+    code: 'FORBIDDEN',
+    message: '열람 범위에 대상 기업의 납품 기록이 아닌 항목이 있습니다.',
+  },
+  source_out_of_scope: {
+    code: 'FORBIDDEN',
+    message: '승인된 열람 범위에 포함되지 않은 증빙입니다.',
+  },
+  requester_must_be_financial_institution: {
+    code: 'FORBIDDEN',
+    message: '열람 요청은 금융기관만 생성할 수 있습니다.',
+  },
+  storage_path_tenant_mismatch: {
+    code: 'FORBIDDEN',
+    message: '저장 경로는 자사 프리픽스로 시작해야 합니다.',
+  },
+  data_hashes_is_append_only: {
+    code: 'FORBIDDEN',
+    message: '증빙 해시는 수정·삭제할 수 없습니다.',
+  },
+  immutable_access_request: {
+    code: 'FORBIDDEN',
+    message: '열람 요청의 주체·대상·범위는 변경할 수 없습니다.',
+  },
+  verification_required: {
+    code: 'FORBIDDEN',
+    message: '해시 검증에 성공한 기록이 없으면 전송할 수 없습니다.',
+  },
+  hashed_evidence_is_immutable: {
+    code: 'IMMUTABLE_RECORD',
+    message: '증빙 해시가 등록된 거래 기록은 변경할 수 없습니다.',
+  },
 };
 
 /** SQLSTATE → 도메인 오류 (토큰 매칭 실패 시 폴백) */

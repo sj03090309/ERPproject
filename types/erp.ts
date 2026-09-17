@@ -9,6 +9,8 @@ export type InventoryTransaction = Tables<'inventory_transactions'>;
 export type DeliveryConfirmation = Tables<'delivery_confirmations'>;
 export type AuditLog = Tables<'audit_logs'>;
 export type InventoryBalance = Tables<'inventory_balances'>;
+export type DataHash = Tables<'data_hashes'>;
+export type AccessRequest = Tables<'access_requests'>;
 
 // 열거형 별칭 ---------------------------------------------------------------
 type Enums = Database['public']['Enums'];
@@ -23,6 +25,21 @@ export type TransactionType = Enums['transaction_type'];
 export type ConfirmationStatus = Enums['confirmation_status'];
 export type ConfirmationMethod = Enums['confirmation_method'];
 export type AuditAction = Enums['audit_action'];
+export type HashDataType = Enums['hash_data_type'];
+export type HashSourceType = Enums['hash_source_type'];
+export type AccessRequestStatus = Enums['access_request_status'];
+
+/**
+ * 금융기관에 공개되는 최소 집합 (get_approved_evidence 반환 행).
+ * 수량·단가·품목은 포함되지 않는다 — amount 와 quantity 를 함께 주면 단가가 드러난다.
+ */
+export type ApprovedEvidenceRow =
+  Database['public']['Functions']['get_approved_evidence']['Returns'][number];
+
+/** scope 컬럼(jsonb)의 약속된 구조 */
+export interface AccessScope {
+  transaction_ids: string[];
+}
 
 // 조회 결과 조합 타입 --------------------------------------------------------
 

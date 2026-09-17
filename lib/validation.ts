@@ -238,6 +238,100 @@ export const listDeliveryConfirmationsSchema = z.object({
   offset: z.number().int().min(0).default(0),
 });
 
+// 증빙·보안 (Part 2) ---------------------------------------------------------
+export const hashDataTypeSchema = z.enum([
+  'tax_invoice',
+  'transaction_statement',
+  'promissory_note',
+  'purchase_order',
+  'inventory_record',
+]);
+
+export const hashSourceTypeSchema = z.enum(['inventory_transaction', 'delivery_confirmation']);
+
+export const accessRequestStatusSchema = z.enum(['PENDING', 'APPROVED', 'REJECTED', 'EXPIRED']);
+
+const sha256HexSchema = z
+  .string()
+  .trim()
+  .transform((value) => value.toLowerCase())
+  .refine((value) => /^[0-9a-f]{64}$/.test(value), 'SHA-256 해시는 16진수 64자여야 합니다');
+
+/** evidence 버킷 경로 규칙: <company_id>/<data_type>/<uuid>.enc */
+const storagePathSchema = z
+  .string()
+  .trim()
+  .max(500)
+  .refine(
+    (value) =>
+      /^[0-9a-fA-F-]{36}\/(tax_invoice|transaction_statement|promissory_note|purchase_order|inventory_record)\/[A-Za-z0-9._-]+\.enc$/.test(
+        value,
+      ),
+    '저장 경로 형식이 올바르지 않습니다',
+  )
+  .nullish();
+
+export const registerDataHashSchema = z.object({
+  dataType: hashDataTypeSchema,
+  sourceType: hashSourceTypeSchema,
+  sourceId: z.uuid('원본 식별자 형식이 올바르지 않습니다'),
+  hashValue: sha256HexSchema,
+  storagePath: storagePathSchema,
+});
+
+export const listDataHashesSchema = z.object({
+  dataType: hashDataTypeSchema.optional(),
+  sourceType: hashSourceTypeSchema.optional(),
+  sourceId: z.uuid().optional(),
+  limit: z.number().int().min(1).max(200).default(50),
+  offset: z.number().int().min(0).default(0),
+});
+
+export const requestDataAccessSchema = z.object({
+  targetCompanyId: z.uuid('기업 식별자 형식이 올바르지 않습니다'),
+  transactionIds: z
+    .array(z.uuid('거래 식별자 형식이 올바르지 않습니다'))
+    .min(1, '열람 대상 거래를 1건 이상 지정해 주세요')
+    .max(500, '한 번에 최대 500건까지 요청할 수 있습니다'),
+  purpose: requiredText('심사 목적', 500),
+});
+
+export const resolveDataAccessSchema = z.object({
+  accessRequestId: z.uuid('열람 요청 식별자 형식이 올바르지 않습니다'),
+  decision: z.enum(['approve', 'reject']),
+  expiresInHours: z
+    .number()
+    .int('열람 기간은 정수 시간이어야 합니다')
+    .min(1, '열람 기간은 1시간 이상이어야 합니다')
+    .max(720, '열람 기간은 30일(720시간) 이내여야 합니다')
+    .default(72),
+});
+
+export const listAccessRequestsSchema = z.object({
+  status: accessRequestStatusSchema.optional(),
+  limit: z.number().int().min(1).max(200).default(50),
+  offset: z.number().int().min(0).default(0),
+});
+
+export const accessRequestIdSchema = z.object({
+  accessRequestId: z.uuid('열람 요청 식별자 형식이 올바르지 않습니다'),
+});
+
+// Server Action 본문 한도(next.config.ts 의 bodySizeLimit)와 맞춘 상한.
+// 이보다 큰 원본은 서명 URL 기반 직접 전송 경로가 필요하다.
+const MAX_PLAINTEXT_BASE64_LENGTH = 11_000_000;
+
+export const verifyAndShareDataSchema = z.object({
+  dataHashId: z.uuid('해시 식별자 형식이 올바르지 않습니다'),
+  accessRequestId: z.uuid('열람 요청 식별자 형식이 올바르지 않습니다'),
+  /** 브라우저에서 복호화한 원본. 서버는 해싱·전달만 하고 저장하지 않는다. */
+  plaintextBase64: z
+    .string()
+    .min(1, '원본 데이터가 비어 있습니다')
+    .max(MAX_PLAINTEXT_BASE64_LENGTH, '원본이 너무 큽니다 (최대 약 8MB)')
+    .refine((value) => /^[A-Za-z0-9+/]+={0,2}$/.test(value), 'base64 형식이 올바르지 않습니다'),
+});
+
 // 검증 실행 헬퍼 --------------------------------------------------------------
 export function parseInput<S extends z.ZodType>(
   schema: S,
@@ -267,3 +361,10 @@ export type RecordOutboundInput = z.input<typeof recordOutboundSchema>;
 export type GetInventoryBalanceInput = z.input<typeof getInventoryBalanceSchema>;
 export type ConfirmDeliveryInput = z.input<typeof confirmDeliverySchema>;
 export type ListDeliveryConfirmationsInput = z.input<typeof listDeliveryConfirmationsSchema>;
+export type RegisterDataHashInput = z.input<typeof registerDataHashSchema>;
+export type ListDataHashesInput = z.input<typeof listDataHashesSchema>;
+export type RequestDataAccessInput = z.input<typeof requestDataAccessSchema>;
+export type ResolveDataAccessInput = z.input<typeof resolveDataAccessSchema>;
+export type ListAccessRequestsInput = z.input<typeof listAccessRequestsSchema>;
+export type AccessRequestIdInput = z.input<typeof accessRequestIdSchema>;
+export type VerifyAndShareDataInput = z.input<typeof verifyAndShareDataSchema>;
