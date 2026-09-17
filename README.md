@@ -33,7 +33,9 @@
 - [x] **Part 2. 증빙·보안 모듈** — data_hashes / access_requests / 클라이언트 암호화 / 해시 대조 라우팅
 - [x] **UI** — 로그인·온보딩, ERP 화면(거래처·품목·입출고·납품확인), 증빙 워크벤치, 열람 승인, 감사 로그
 - [x] **종단간 봉인 전달** — 금융기관 공개키로 봉인, 플랫폼은 암호문만 중계, 수신 측이 직접 대조
-- [ ] 거래처 자동 연결, 직원 초대, 운영(만료 스케줄·배포)
+- [x] **거래처 자동 연결** — 미가입 거래처가 가입하면 과거 채권도 증빙으로 승격 가능
+- [x] **직원 초대** — 이메일 일치 기반 합류 (service_role 키 없이)
+- [ ] 운영 — 만료 스케줄(pg_cron), 배포, 사업자등록번호 소유 검증
 
 ## ERD (Part 1)
 
@@ -133,7 +135,7 @@
 
 ## RLS 정책 요약
 
-모든 테이블에 RLS 가 활성화되어 있고(10/10), 정책은 `to authenticated` 로만 부여된다.
+모든 테이블에 RLS 가 활성화되어 있고(11/11), 정책은 `to authenticated` 로만 부여된다.
 추가로 `anon` 롤의 테이블·함수·시퀀스 권한은 전부 회수했다(`0011_hardening.sql`).
 
 테넌트 기준점은 `app.current_company_id()` 하나다. 정책이 다른 테이블을 참조할 때 생기는
@@ -151,6 +153,7 @@
 | `data_hashes` | 소유 테넌트만 (금융기관 비공개) | 소유 테넌트(+`created_by = auth.uid()`) | ❌ | ❌ |
 | `access_requests` | 요청 금융기관 + 열람 대상 기업 | **금융기관만**, `PENDING` 으로만 | **열람 대상 기업만**, `PENDING` → `APPROVED`/`REJECTED` | ❌ |
 | `evidence_transfers` | 발신·수신 기업 | 발신 기업(세부 검증은 가드) | **수신 기업만**, 검증 결과 1회 | ❌ |
+| `user_invitations` | 초대한 기업 구성원 (받는 사람은 전용 함수로) | 자사 admin | 자사 admin (미처리 건만) | ❌ |
 | `storage.objects` (evidence) | `<company_id>/` 프리픽스 일치 | 동일 | ❌ | ❌ |
 | `storage.objects` (transfers) | 수신 기업 + 열람 권한 유효할 때만 | 승인받은 발신 기업, 그 요청 경로에만 | ❌ | ❌ |
 
@@ -199,6 +202,9 @@
 | salt 는 한 번만 설정 | `app.companies_guard` (변경 시 기존 블롭이 고아가 된다) |
 | 전달 기록은 수정·삭제 불가, 검증 결과는 1회만 | 가드 트리거 + `REVOKE` + RLS |
 | 만료 후에는 봉인 키·경로를 제공하지 않는다 | `get_evidence_inbox` 와 Storage 정책이 각각 시각 검사 |
+| 자동 연결은 사업자등록번호 일치만 근거로 한다 | `app.partners_guard` (다른 컬럼이 하나라도 바뀌면 거부) |
+| 초대만으로는 권한이 없다 | `accept_invitation` 이 auth 이메일과 초대 이메일을 대조 |
+| 초대는 한 번만 처리된다 | 부분 유니크 인덱스 + 가드(수락·취소 후 변경 불가) |
 
 ## Server Actions (Part 1)
 
@@ -278,7 +284,7 @@ DB 함수는 `error_token: 사람이 읽는 메시지` 형태로 예외를 던�
 | `/access` | 협력사 | 열람 요청 승인(기간 선택) + 금융기관에 전달할 거래 식별자 |
 | `/access` | 금융기관 | 열람 요청 생성 + 승인된 범위의 증빙 열람 |
 | `/inbox` | 금융기관 | 봉인 문서 수신함 — 비밀키로 열고 커밋먼트와 직접 대조 |
-| `/settings` | 공통 | 기업 정보, 암호화 키 파라미터(협력사) / 수신용 키쌍(금융기관) |
+| `/settings` | 공통 | 기업 정보, 키 관리, **직원 초대·구성원 관리** |
 | `/audit` | 공통 | 감사 로그 (내가 행위자인 기록 + 내 데이터가 대상인 기록) |
 
 금융기관 계정에는 ERP 화면이 아예 노출되지 않는다(`app/(app)/layout.tsx` 의 내비게이션 분기).
@@ -347,6 +353,11 @@ npm run build
 0024_evidence_transfers.sql         봉인 전달 기록 + 가드
 0025_transfers_bucket_and_rpcs.sql  transfers 버킷 + 봉인/수신함/검증 RPC
 0026_drop_plaintext_relay.sql       평문 중계 경로 제거
+0027_partner_autolink.sql           거래처 자동 연결 + 과거 납품 백필
+0028_partners_guard_autolink.sql    자동 연결 전이 허용 (번호 일치 근거)
+0029_unconfirmed_deliveries.sql     미확인 납품 집계 VIEW
+0030_invitation_audit_actions.sql   감사 액션 값 추가 (초대)
+0031_user_invitations.sql           직원 초대 + 합류 RPC
 ```
 
 ### Supabase 기본 권한에 대한 주의
@@ -413,8 +424,13 @@ supabase gen types typescript --project-id mjawogjncaxksgjrxput > types/database
   제한을 두는 것이 좋다.
 - **Supabase Auth 권장 설정**: 유출된 비밀번호 차단(HaveIBeenPwned 연동)이 비활성 상태다.
   대시보드 → Authentication → Password 에서 켜는 것을 권장한다. 이메일 확인 정책도 함께 검토.
-- **거래처 초대 흐름 없음**: 미가입 거래처는 상대방 확인을 받을 수 없어 자가 입력 기록으로 남는다.
-  초대 메일 또는 세금계산서 대조(`confirmation_method = 'tax_invoice_match'`) 경로가 필요하다.
+- **사업자등록번호 소유 검증이 없다**: 가입 시 입력한 번호가 실제 그 기업의 것인지 확인하지
+  않는다. 타인의 번호로 가입하면 그 번호를 가리키는 거래처 레코드에 자동 연결될 수 있다.
+  운영에서는 사업자등록증 확인 또는 국세청 진위확인 API 연동이 필요하다. **가장 시급한 항목이다.**
+- **초대 메일을 보내지 않는다**: 초대를 만들면 관리자가 직접 상대에게 알려야 한다.
+  (Supabase Auth 의 초대 메일은 service_role 키를 요구하므로 이 애플리케이션의 원칙과 충돌한다)
+- **세금계산서 대조 경로 미구현**: `confirmation_method = 'tax_invoice_match'` 는 스키마에만 있다.
+  국세청 전자세금계산서 연동으로 상대방 확인을 자동화할 수 있다.
 - **세션 갱신 미들웨어 없음**: `middleware.ts` 로 Supabase 세션 리프레시를 붙이는 것이 좋다.
 - **기존 기업에 직원 추가(초대) 흐름 없음**: `bootstrap_company_and_owner` 는 최초 admin 1명만 만든다.
 - **DB 소유자(`postgres`) 통제**: 트리거는 테이블 소유자가 비활성화할 수 있다.

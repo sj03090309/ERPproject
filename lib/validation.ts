@@ -363,6 +363,22 @@ export const accessRequestIdSchema = z.object({
   accessRequestId: z.uuid('열람 요청 식별자 형식이 올바르지 않습니다'),
 });
 
+export const userRoleSchema = z.enum(['admin', 'staff']);
+
+// 직원 초대 ------------------------------------------------------------------
+export const inviteUserSchema = z.object({
+  email: emailField,
+  role: userRoleSchema.default('staff'),
+});
+
+export const invitationIdSchema = z.object({
+  invitationId: z.uuid('초대 식별자 형식이 올바르지 않습니다'),
+});
+
+export const acceptInvitationSchema = invitationIdSchema.extend({
+  userName: requiredText('담당자명', 100),
+});
+
 // 키 자료 · 봉인 전달 ---------------------------------------------------------
 const UUID_SEGMENT = '[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}';
 const TRANSFER_PATH = new RegExp(`^${UUID_SEGMENT}/${UUID_SEGMENT}/[A-Za-z0-9._-]+\\.sealed$`);
@@ -487,3 +503,6 @@ export type RegisterPublicKeyInput = z.input<typeof registerPublicKeySchema>;
 export type SealEvidenceTransferInput = z.input<typeof sealEvidenceTransferSchema>;
 export type RecordTransferVerificationInput = z.input<typeof recordTransferVerificationSchema>;
 export type ListAuditLogsInput = z.input<typeof listAuditLogsSchema>;
+export type InviteUserInput = z.input<typeof inviteUserSchema>;
+export type InvitationIdInput = z.input<typeof invitationIdSchema>;
+export type AcceptInvitationInput = z.input<typeof acceptInvitationSchema>;

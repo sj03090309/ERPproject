@@ -584,6 +584,67 @@ export type Database = {
           },
         ]
       }
+      user_invitations: {
+        Row: {
+          accepted_at: string | null
+          accepted_by: string | null
+          company_id: string
+          created_at: string
+          email: string
+          expires_at: string
+          id: string
+          invited_by: string
+          revoked_at: string | null
+          role: Database["public"]["Enums"]["user_role"]
+        }
+        Insert: {
+          accepted_at?: string | null
+          accepted_by?: string | null
+          company_id: string
+          created_at?: string
+          email: string
+          expires_at?: string
+          id?: string
+          invited_by: string
+          revoked_at?: string | null
+          role?: Database["public"]["Enums"]["user_role"]
+        }
+        Update: {
+          accepted_at?: string | null
+          accepted_by?: string | null
+          company_id?: string
+          created_at?: string
+          email?: string
+          expires_at?: string
+          id?: string
+          invited_by?: string
+          revoked_at?: string | null
+          role?: Database["public"]["Enums"]["user_role"]
+        }
+        Relationships: [
+          {
+            foreignKeyName: "user_invitations_accepted_by_fkey"
+            columns: ["accepted_by"]
+            isOneToOne: false
+            referencedRelation: "users"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "user_invitations_company_id_fkey"
+            columns: ["company_id"]
+            isOneToOne: false
+            referencedRelation: "companies"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "user_invitations_invited_by_fk"
+            columns: ["company_id", "invited_by"]
+            isOneToOne: false
+            referencedRelation: "users"
+            referencedColumns: ["company_id", "id"]
+          },
+        ]
+      }
       users: {
         Row: {
           company_id: string
@@ -694,6 +755,87 @@ export type Database = {
       }
     }
     Functions: {
+      accept_invitation: {
+        Args: {
+          p_invitation_id: string
+          p_ip_address?: unknown
+          p_user_agent?: string
+          p_user_name: string
+        }
+        Returns: {
+          company_id: string
+          created_at: string
+          email: string
+          id: string
+          name: string
+          role: Database["public"]["Enums"]["user_role"]
+        }
+        SetofOptions: {
+          from: "*"
+          to: "users"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
+      get_my_invitations: {
+        Args: never
+        Returns: {
+          company_id: string
+          company_name: string
+          company_type: Database["public"]["Enums"]["company_type"]
+          expires_at: string
+          invitation_id: string
+          invited_at: string
+          role: Database["public"]["Enums"]["user_role"]
+        }[]
+      }
+      invite_user: {
+        Args: {
+          p_email: string
+          p_ip_address?: unknown
+          p_role?: Database["public"]["Enums"]["user_role"]
+          p_user_agent?: string
+        }
+        Returns: {
+          accepted_at: string | null
+          accepted_by: string | null
+          company_id: string
+          created_at: string
+          email: string
+          expires_at: string
+          id: string
+          invited_by: string
+          revoked_at: string | null
+          role: Database["public"]["Enums"]["user_role"]
+        }
+        SetofOptions: {
+          from: "*"
+          to: "user_invitations"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
+      revoke_invitation: {
+        Args: { p_invitation_id: string; p_ip_address?: unknown; p_user_agent?: string }
+        Returns: {
+          accepted_at: string | null
+          accepted_by: string | null
+          company_id: string
+          created_at: string
+          email: string
+          expires_at: string
+          id: string
+          invited_by: string
+          revoked_at: string | null
+          role: Database["public"]["Enums"]["user_role"]
+        }
+        SetofOptions: {
+          from: "*"
+          to: "user_invitations"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
       bootstrap_company_and_owner: {
         Args: {
           p_address?: string
@@ -1140,6 +1282,9 @@ export type Database = {
         | "transfer.created"
         | "transfer.verified"
         | "transfer.verification_failed"
+        | "user.invited"
+        | "user.invitation_revoked"
+        | "user.joined"
       company_type: "supplier" | "buyer" | "financial_institution"
       confirmation_method: "in_platform" | "tax_invoice_match" | "manual_upload"
       confirmation_status: "pending" | "confirmed" | "disputed"
@@ -1304,6 +1449,9 @@ export const Constants = {
         "transfer.created",
         "transfer.verified",
         "transfer.verification_failed",
+        "user.invited",
+        "user.invitation_revoked",
+        "user.joined",
       ],
       company_type: ["supplier", "buyer", "financial_institution"],
       confirmation_method: [

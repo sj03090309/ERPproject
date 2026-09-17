@@ -13,6 +13,7 @@ export type DataHash = Tables<'data_hashes'>;
 export type AccessRequest = Tables<'access_requests'>;
 export type ReceivableSummary = Tables<'receivable_summary'>;
 export type EvidenceTransfer = Tables<'evidence_transfers'>;
+export type UserInvitation = Tables<'user_invitations'>;
 
 /** 수신함 행 (get_evidence_inbox). 만료 후에는 봉인 키·경로가 비어 온다. */
 export type EvidenceInboxRow =

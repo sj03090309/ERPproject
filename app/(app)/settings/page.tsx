@@ -1,5 +1,6 @@
 import { getSessionProfile } from '@/app/actions/auth';
 import { getCompanyKeyStatus } from '@/app/actions/keys';
+import { listCompanyMembers, listInvitations } from '@/app/actions/members';
 import {
   Alert,
   COMPANY_TYPE_LABEL,
@@ -8,10 +9,16 @@ import {
   formatBusinessNumber,
   formatDateTime,
 } from '@/components/ui';
+import { MemberManager } from './member-manager';
 import { RecipientKeyManager } from './recipient-key-manager';
 
 export default async function SettingsPage() {
-  const [session, keyStatus] = await Promise.all([getSessionProfile(), getCompanyKeyStatus()]);
+  const [session, keyStatus, members, invitations] = await Promise.all([
+    getSessionProfile(),
+    getCompanyKeyStatus(),
+    listCompanyMembers(),
+    listInvitations(),
+  ]);
 
   const profile = session.authenticated ? session.profile : null;
 
@@ -90,6 +97,14 @@ export default async function SettingsPage() {
             )}
           </Card>
         )}
+      </div>
+
+      <div className="mt-4">
+        <MemberManager
+          members={members.ok ? members.data : []}
+          invitations={invitations.ok ? invitations.data : []}
+          isAdmin={profile.role === 'admin'}
+        />
       </div>
 
       <div className="mt-4">

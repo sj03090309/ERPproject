@@ -20,6 +20,9 @@ export const AUDIT_ACTION_LABEL: Record<AuditAction, string> = {
   'transfer.created': '봉인 전달',
   'transfer.verified': '수신 측 대조 성공',
   'transfer.verification_failed': '수신 측 대조 실패',
+  'user.invited': '직원 초대',
+  'user.invitation_revoked': '초대 취소',
+  'user.joined': '직원 합류',
 };
 
 export const AUDIT_ACTION_TONE: Record<AuditAction, 'neutral' | 'ok' | 'warn' | 'danger' | 'accent'> = {
@@ -42,4 +45,7 @@ export const AUDIT_ACTION_TONE: Record<AuditAction, 'neutral' | 'ok' | 'warn' | 
   'transfer.created': 'accent',
   'transfer.verified': 'ok',
   'transfer.verification_failed': 'danger',
+  'user.invited': 'neutral',
+  'user.invitation_revoked': 'neutral',
+  'user.joined': 'ok',
 };

@@ -235,6 +235,25 @@ const TOKEN_MAP: Record<string, { code: ErrorCode; message: string }> = {
     code: 'FORBIDDEN',
     message: '전달 경로 규칙에 맞지 않습니다.',
   },
+
+  // 직원 초대
+  invitation_not_found: { code: 'NOT_FOUND', message: '초대를 찾을 수 없습니다.' },
+  invitation_expired: { code: 'ACCESS_EXPIRED', message: '초대가 만료되었습니다.' },
+  invitation_already_resolved: {
+    code: 'ALREADY_RESOLVED',
+    message: '이미 처리된 초대입니다.',
+  },
+  invitation_email_mismatch: {
+    code: 'FORBIDDEN',
+    message: '초대받은 이메일과 로그인 계정이 다릅니다.',
+  },
+  immutable_invitation: {
+    code: 'IMMUTABLE_RECORD',
+    message: '초대의 대상과 발신자는 변경할 수 없습니다.',
+  },
+  user_already_member: { code: 'DUPLICATE', message: '이미 이 기업에 속한 사용자입니다.' },
+  invalid_email: { code: 'VALIDATION_FAILED', message: '이메일 형식이 올바르지 않습니다.' },
+  invalid_user_name: { code: 'VALIDATION_FAILED', message: '담당자명을 입력해 주세요.' },
 };
 
 /** SQLSTATE → 도메인 오류 (토큰 매칭 실패 시 폴백) */
