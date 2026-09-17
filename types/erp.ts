@@ -12,6 +12,11 @@ export type InventoryBalance = Tables<'inventory_balances'>;
 export type DataHash = Tables<'data_hashes'>;
 export type AccessRequest = Tables<'access_requests'>;
 export type ReceivableSummary = Tables<'receivable_summary'>;
+export type EvidenceTransfer = Tables<'evidence_transfers'>;
+
+/** 수신함 행 (get_evidence_inbox). 만료 후에는 봉인 키·경로가 비어 온다. */
+export type EvidenceInboxRow =
+  Database['public']['Functions']['get_evidence_inbox']['Returns'][number];
 
 // 열거형 별칭 ---------------------------------------------------------------
 type Enums = Database['public']['Enums'];

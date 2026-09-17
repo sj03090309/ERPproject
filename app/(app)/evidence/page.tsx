@@ -1,5 +1,6 @@
 import { getSessionProfile } from '@/app/actions/auth';
-import { listDataHashes, listAccessRequests } from '@/app/actions/evidence';
+import { listDataHashes, listSentTransfers, listTransferTargets } from '@/app/actions/evidence';
+import { getCompanyKeyStatus } from '@/app/actions/keys';
 import { listOutboundDeliveries } from '@/app/actions/inventory';
 import {
   Alert,
@@ -16,11 +17,13 @@ import {
 import { EvidenceWorkbench } from './evidence-workbench';
 
 export default async function EvidencePage() {
-  const [session, deliveries, hashes, access] = await Promise.all([
+  const [session, deliveries, hashes, targets, keyStatus, sent] = await Promise.all([
     getSessionProfile(),
     listOutboundDeliveries(100),
     listDataHashes({ limit: 100 }),
-    listAccessRequests({ status: 'APPROVED', limit: 50 }),
+    listTransferTargets(),
+    getCompanyKeyStatus(),
+    listSentTransfers(),
   ]);
 
   const companyId = session.authenticated ? session.profile?.company.id : null;
@@ -34,10 +37,6 @@ export default async function EvidencePage() {
     );
   }
 
-  const validAccess = access.ok
-    ? access.data.rows.filter((row) => row.expires_at && new Date(row.expires_at) > new Date())
-    : [];
-
   return (
     <>
       <PageHeader
@@ -47,16 +46,10 @@ export default async function EvidencePage() {
 
       <EvidenceWorkbench
         companyId={companyId}
+        initialSalt={keyStatus.ok ? keyStatus.data.encryptionSalt : null}
+        canInitializeSalt={keyStatus.ok ? keyStatus.data.isAdmin : false}
         deliveries={deliveries.ok ? deliveries.data : []}
-        approvedAccess={validAccess.map((row) => ({
-          id: row.id,
-          purpose: row.purpose,
-          expiresAt: row.expires_at,
-          transactionIds:
-            typeof row.scope === 'object' && row.scope !== null && 'transaction_ids' in row.scope
-              ? ((row.scope as { transaction_ids: string[] }).transaction_ids ?? [])
-              : [],
-        }))}
+        transferTargets={targets.ok ? targets.data : []}
         registeredHashes={
           hashes.ok
             ? hashes.data.rows.map((row) => ({
@@ -140,6 +133,48 @@ export default async function EvidencePage() {
           )}
         </Table>
       </section>
+
+      {sent.ok && sent.data.length > 0 ? (
+        <section className="mt-8">
+          <h2 className="mb-3 font-semibold">보낸 봉인 전달</h2>
+          <p className="mb-3 text-[13px] text-muted">
+            수신 기업이 비밀키로 봉인을 열어 직접 해시를 대조합니다. 그 결과가 여기 표시됩니다.
+          </p>
+          <Table
+            head={
+              <>
+                <th>전달 시각</th>
+                <th className="text-right">크기</th>
+                <th>수신 측 대조</th>
+                <th>대조 시각</th>
+              </>
+            }
+          >
+            {sent.data.map((transfer) => (
+              <tr key={transfer.id}>
+                <td className="tnum whitespace-nowrap text-muted">
+                  {formatDateTime(transfer.created_at)}
+                </td>
+                <td className="tnum text-right">
+                  {transfer.byte_size.toLocaleString('ko-KR')} B
+                </td>
+                <td>
+                  {transfer.verified_at === null ? (
+                    <Badge tone="warn">열람 대기</Badge>
+                  ) : transfer.verification_matched ? (
+                    <Badge tone="ok">대조 성공</Badge>
+                  ) : (
+                    <Badge tone="danger">대조 실패</Badge>
+                  )}
+                </td>
+                <td className="tnum whitespace-nowrap text-muted">
+                  {formatDateTime(transfer.verified_at)}
+                </td>
+              </tr>
+            ))}
+          </Table>
+        </section>
+      ) : null}
     </>
   );
 }

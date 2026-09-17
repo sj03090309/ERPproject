@@ -363,19 +363,60 @@ export const accessRequestIdSchema = z.object({
   accessRequestId: z.uuid('열람 요청 식별자 형식이 올바르지 않습니다'),
 });
 
-// Server Action 본문 한도(next.config.ts 의 bodySizeLimit)와 맞춘 상한.
-// 이보다 큰 원본은 서명 URL 기반 직접 전송 경로가 필요하다.
-const MAX_PLAINTEXT_BASE64_LENGTH = 11_000_000;
+// 키 자료 · 봉인 전달 ---------------------------------------------------------
+const UUID_SEGMENT = '[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}';
+const TRANSFER_PATH = new RegExp(`^${UUID_SEGMENT}/${UUID_SEGMENT}/[A-Za-z0-9._-]+\\.sealed$`);
 
-export const verifyAndShareDataSchema = z.object({
-  dataHashId: z.uuid('해시 식별자 형식이 올바르지 않습니다'),
-  accessRequestId: z.uuid('열람 요청 식별자 형식이 올바르지 않습니다'),
-  /** 브라우저에서 복호화한 원본. 서버는 해싱·전달만 하고 저장하지 않는다. */
-  plaintextBase64: z
+const base64Text = (label: string, max = 4096) =>
+  z
     .string()
-    .min(1, '원본 데이터가 비어 있습니다')
-    .max(MAX_PLAINTEXT_BASE64_LENGTH, '원본이 너무 큽니다 (최대 약 8MB)')
-    .refine((value) => /^[A-Za-z0-9+/]+={0,2}$/.test(value), 'base64 형식이 올바르지 않습니다'),
+    .trim()
+    .min(1, `${label}을(를) 입력해 주세요`)
+    .max(max, `${label}이(가) 너무 깁니다`)
+    .refine((value) => /^[A-Za-z0-9+/]+={0,2}$/.test(value), `${label} 형식이 올바르지 않습니다`);
+
+export const setEncryptionSaltSchema = z.object({
+  salt: base64Text('salt', 128).refine(
+    (value) => value.length >= 16,
+    'salt 길이가 부족합니다',
+  ),
+});
+
+/** 공개키만 허용한다. 비밀키 성분이 섞여 있으면 거부한다(실수 방지). */
+const publicKeyJwkSchema = z
+  .record(z.string(), z.unknown())
+  .refine(
+    (jwk) => jwk.kty === 'RSA' && typeof jwk.n === 'string' && typeof jwk.e === 'string',
+    'RSA 공개키(JWK)가 아닙니다',
+  )
+  .refine(
+    (jwk) => !['d', 'p', 'q', 'dp', 'dq', 'qi'].some((key) => key in jwk),
+    '비밀키 성분이 포함된 JWK 는 등록할 수 없습니다',
+  );
+
+export const registerPublicKeySchema = z.object({
+  publicKeyJwk: publicKeyJwkSchema,
+});
+
+export const sealEvidenceTransferSchema = z.object({
+  accessRequestId: z.uuid('열람 요청 식별자 형식이 올바르지 않습니다'),
+  dataHashId: z.uuid('증빙 식별자 형식이 올바르지 않습니다'),
+  storagePath: z
+    .string()
+    .trim()
+    .refine((value) => TRANSFER_PATH.test(value), '전달 경로 형식이 올바르지 않습니다'),
+  wrappedKey: base64Text('봉인 키'),
+  iv: base64Text('IV', 64),
+  byteSize: z
+    .number()
+    .int('파일 크기는 정수여야 합니다')
+    .positive('빈 파일은 전달할 수 없습니다')
+    .max(50 * 1024 * 1024, '전달 가능한 최대 크기는 50MB 입니다'),
+});
+
+export const recordTransferVerificationSchema = z.object({
+  transferId: z.uuid('전달 식별자 형식이 올바르지 않습니다'),
+  computedHash: sha256HexSchema,
 });
 
 // 감사 로그 ------------------------------------------------------------------
@@ -441,5 +482,8 @@ export type RequestDataAccessInput = z.input<typeof requestDataAccessSchema>;
 export type ResolveDataAccessInput = z.input<typeof resolveDataAccessSchema>;
 export type ListAccessRequestsInput = z.input<typeof listAccessRequestsSchema>;
 export type AccessRequestIdInput = z.input<typeof accessRequestIdSchema>;
-export type VerifyAndShareDataInput = z.input<typeof verifyAndShareDataSchema>;
+export type SetEncryptionSaltInput = z.input<typeof setEncryptionSaltSchema>;
+export type RegisterPublicKeyInput = z.input<typeof registerPublicKeySchema>;
+export type SealEvidenceTransferInput = z.input<typeof sealEvidenceTransferSchema>;
+export type RecordTransferVerificationInput = z.input<typeof recordTransferVerificationSchema>;
 export type ListAuditLogsInput = z.input<typeof listAuditLogsSchema>;

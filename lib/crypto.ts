@@ -215,8 +215,149 @@ export async function decryptDownloaded(encrypted: Blob | ArrayBuffer, key: Cryp
   }
 }
 
+// 봉인 전달 (종단간) ----------------------------------------------------------
+// 수신 기업(금융기관)이 RSA-OAEP 키쌍을 만들어 공개키만 등록하고,
+// 발신 기업은 그 공개키로 문서를 봉인한다. 플랫폼은 어느 쪽 키도 갖지 않는다.
+
+const RSA_ALGORITHM: RsaHashedKeyGenParams = {
+  name: 'RSA-OAEP',
+  modulusLength: 3072,
+  publicExponent: new Uint8Array([1, 0, 1]),
+  hash: 'SHA-256',
+};
+
+export interface RecipientKeyPair {
+  /** 플랫폼에 등록하는 공개키 */
+  publicKeyJwk: JsonWebKey;
+  /** 기업이 직접 보관하는 비밀키. 절대 서버로 보내지 않는다. */
+  privateKeyJwk: JsonWebKey;
+}
+
+export async function generateRecipientKeyPair(): Promise<RecipientKeyPair> {
+  const pair = await subtle().generateKey(RSA_ALGORITHM, true, ['wrapKey', 'unwrapKey']);
+  const [publicKeyJwk, privateKeyJwk] = await Promise.all([
+    subtle().exportKey('jwk', pair.publicKey),
+    subtle().exportKey('jwk', pair.privateKey),
+  ]);
+  return { publicKeyJwk, privateKeyJwk };
+}
+
+export async function importRecipientPublicKey(jwk: JsonWebKey): Promise<CryptoKey> {
+  try {
+    return await subtle().importKey('jwk', jwk, { name: 'RSA-OAEP', hash: 'SHA-256' }, true, [
+      'wrapKey',
+    ]);
+  } catch (cause) {
+    throw new CryptoError('수신 기업의 공개키를 불러오지 못했습니다.', { cause });
+  }
+}
+
+export async function importRecipientPrivateKey(jwk: JsonWebKey): Promise<CryptoKey> {
+  if (!jwk || jwk.kty !== 'RSA' || !jwk.d) {
+    throw new CryptoError('RSA 비밀키(JWK)가 아닙니다.');
+  }
+  try {
+    return await subtle().importKey('jwk', jwk, { name: 'RSA-OAEP', hash: 'SHA-256' }, false, [
+      'unwrapKey',
+    ]);
+  } catch (cause) {
+    throw new CryptoError('비밀키를 불러오지 못했습니다.', { cause });
+  }
+}
+
+export interface SealedDocument {
+  /** transfers 버킷에 올릴 암호문 (IV·봉인키는 DB 에 따로 저장한다) */
+  blob: Blob;
+  wrappedKeyBase64: string;
+  ivBase64: string;
+  byteSize: number;
+}
+
+/**
+ * 문서를 수신 기업 전용으로 봉인한다.
+ * 문서마다 새 AES-256 키를 만들고, 그 키를 수신 기업 공개키로 감싼다(하이브리드 암호화).
+ * 봉인 키 없이는 암호문만으로 아무것도 알 수 없다.
+ */
+export async function sealForRecipient(
+  plaintext: Uint8Array,
+  recipientPublicKey: CryptoKey,
+): Promise<SealedDocument> {
+  try {
+    const documentKey = await subtle().generateKey(
+      { name: AES_ALGORITHM, length: AES_KEY_LENGTH },
+      true,
+      ['encrypt', 'decrypt'],
+    );
+    const iv = randomBytes(IV_BYTE_LENGTH);
+
+    const ciphertext = await subtle().encrypt(
+      { name: AES_ALGORITHM, iv: toArrayBuffer(iv) },
+      documentKey,
+      toArrayBuffer(plaintext),
+    );
+
+    const wrappedKey = await subtle().wrapKey('raw', documentKey, recipientPublicKey, {
+      name: 'RSA-OAEP',
+    });
+
+    return {
+      blob: new Blob([ciphertext], { type: 'application/octet-stream' }),
+      wrappedKeyBase64: bytesToBase64(new Uint8Array(wrappedKey)),
+      ivBase64: bytesToBase64(iv),
+      byteSize: plaintext.byteLength,
+    };
+  } catch (cause) {
+    if (cause instanceof CryptoError) throw cause;
+    throw new CryptoError('문서 봉인에 실패했습니다.', { cause });
+  }
+}
+
+/** 수신 기업이 비밀키로 봉인을 열어 평문을 복원한다 */
+export async function unsealDocument(
+  sealed: Blob | ArrayBuffer,
+  wrappedKeyBase64: string,
+  ivBase64: string,
+  privateKey: CryptoKey,
+): Promise<Uint8Array> {
+  const ciphertext = sealed instanceof Blob ? await sealed.arrayBuffer() : sealed;
+  const wrappedKey = base64ToBytes(wrappedKeyBase64);
+  const iv = base64ToBytes(ivBase64);
+
+  try {
+    const documentKey = await subtle().unwrapKey(
+      'raw',
+      toArrayBuffer(wrappedKey),
+      privateKey,
+      { name: 'RSA-OAEP' },
+      { name: AES_ALGORITHM, length: AES_KEY_LENGTH },
+      false,
+      ['decrypt'],
+    );
+
+    const plaintext = await subtle().decrypt(
+      { name: AES_ALGORITHM, iv: toArrayBuffer(iv) },
+      documentKey,
+      ciphertext,
+    );
+
+    return new Uint8Array(plaintext);
+  } catch (cause) {
+    throw new CryptoError('봉인을 열지 못했습니다. 비밀키가 맞지 않거나 파일이 변조되었습니다.', {
+      cause,
+    });
+  }
+}
+
 // 경로 규칙 -------------------------------------------------------------------
 /** evidence 버킷 경로: <company_id>/<data_type>/<uuid>.enc (Storage RLS 와 동일 규칙) */
 export function buildEvidenceStoragePath(companyId: string, dataType: string): string {
   return `${companyId}/${dataType}/${globalThis.crypto.randomUUID()}.enc`;
+}
+
+/** transfers 버킷 경로: <recipient_company_id>/<access_request_id>/<uuid>.sealed */
+export function buildTransferStoragePath(
+  recipientCompanyId: string,
+  accessRequestId: string,
+): string {
+  return `${recipientCompanyId}/${accessRequestId}/${globalThis.crypto.randomUUID()}.sealed`;
 }

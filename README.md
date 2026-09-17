@@ -32,7 +32,8 @@
 - [x] 감사 로그 기반 인프라 (`audit_logs`, append-only)
 - [x] **Part 2. 증빙·보안 모듈** — data_hashes / access_requests / 클라이언트 암호화 / 해시 대조 라우팅
 - [x] **UI** — 로그인·온보딩, ERP 화면(거래처·품목·입출고·납품확인), 증빙 워크벤치, 열람 승인, 감사 로그
-- [ ] 금융기관 수신 채널 연동, 키 보관 UX, 거래처 초대 흐름
+- [x] **종단간 봉인 전달** — 금융기관 공개키로 봉인, 플랫폼은 암호문만 중계, 수신 측이 직접 대조
+- [ ] 거래처 자동 연결, 직원 초대, 운영(만료 스케줄·배포)
 
 ## ERD (Part 1)
 
@@ -86,23 +87,41 @@
      │ <company_id>/<type>/*.enc │      │ 화이트리스트 컬럼만 반환       │
      │ AES-GCM 암호문만 허용     │      │ (수량·단가·품목 비공개)        │
      └───────────────────────────┘      └────────────────────────────────┘
+
+┌──────────────────────────────────────────────────────────────────────────┐
+│ evidence_transfers  (종단간 봉인 전달)                                   │
+│                                                                          │
+│ access_request_id ──► 승인된 열람 요청     wrapped_key : 수신 기업       │
+│ data_hash_id ───────► 커밋먼트             (RSA-OAEP)   공개키로 봉인된  │
+│ sender / recipient ─► 방향은 요청이 결정                 AES 키          │
+│ storage_path ───────► transfers 버킷: <recipient>/<request>/*.sealed     │
+│ verification_matched ► 수신 기업이 직접 대조한 결과 (한 번만 기록 가능)  │
+└──────────────────────────────────────────────────────────────────────────┘
 ```
 
-원본의 흐름:
+원본의 흐름 — **평문은 어느 단계에서도 서버를 거치지 않는다**:
 
 ```
-브라우저                              플랫폼                        금융기관
-  │ 기업 보유 키로 AES-GCM 암호화
-  │ 평문 SHA-256 계산
-  ├──── 암호문 ────────────────►  Storage (복호화 불가)
-  ├──── 해시값 ────────────────►  data_hashes
+협력사 브라우저                     플랫폼                      금융기관 브라우저
+  │                                                              │ RSA-OAEP 키쌍 생성
+  │                          공개키 ◄───────────────────────────── ┤ (비밀키는 기업이 보관)
   │
-  │ (열람 승인 후) 브라우저에서 복호화
-  ├──── 평문 ──────────────────►  서버 메모리에서 재해싱
-  │                               DB 가 커밋먼트와 대조
-  │                               일치할 때만 ─────────────────►  전달
-  │                               (영속 저장 없음, 성공·실패 모두 감사 로그)
+  │ 기업 암구문 → PBKDF2 → AES 키
+  │ 원본 암호화 + 평문 SHA-256 계산
+  ├── 암호문 ──────────────► evidence 버킷 (플랫폼 복호화 불가)
+  ├── 해시값 ──────────────► data_hashes (커밋먼트)
+  │
+  │ (열람 승인 후)
+  │ 복호화 → 로컬에서 커밋먼트 대조
+  │ 문서마다 새 AES 키 생성 → 금융기관 공개키로 그 키를 봉인
+  ├── 암호문 + 봉인된 키 ──► transfers 버킷 + evidence_transfers
+  │                                                              │
+  │                          커밋먼트 해시 ──────────────────────► │ 비밀키로 봉인 해제
+  │                                                              │ 스스로 SHA-256 계산 → 대조
+  │                          대조 결과 ◄───────────────────────── ┤ (성공·실패 모두 감사 로그)
 ```
+
+최종 검증 주체가 **금융기관**이므로, 플랫폼도 협력사도 신뢰할 필요가 없다.
 
 ### 핵심 관계
 
@@ -114,7 +133,7 @@
 
 ## RLS 정책 요약
 
-모든 테이블에 RLS 가 활성화되어 있고(7/7), 정책은 `to authenticated` 로만 부여된다.
+모든 테이블에 RLS 가 활성화되어 있고(10/10), 정책은 `to authenticated` 로만 부여된다.
 추가로 `anon` 롤의 테이블·함수·시퀀스 권한은 전부 회수했다(`0011_hardening.sql`).
 
 테넌트 기준점은 `app.current_company_id()` 하나다. 정책이 다른 테이블을 참조할 때 생기는
@@ -131,7 +150,9 @@
 | `audit_logs` | 행위자 기업 + 감사 대상 기업 | 본인 테넌트 | ❌ | ❌ |
 | `data_hashes` | 소유 테넌트만 (금융기관 비공개) | 소유 테넌트(+`created_by = auth.uid()`) | ❌ | ❌ |
 | `access_requests` | 요청 금융기관 + 열람 대상 기업 | **금융기관만**, `PENDING` 으로만 | **열람 대상 기업만**, `PENDING` → `APPROVED`/`REJECTED` | ❌ |
+| `evidence_transfers` | 발신·수신 기업 | 발신 기업(세부 검증은 가드) | **수신 기업만**, 검증 결과 1회 | ❌ |
 | `storage.objects` (evidence) | `<company_id>/` 프리픽스 일치 | 동일 | ❌ | ❌ |
+| `storage.objects` (transfers) | 수신 기업 + 열람 권한 유효할 때만 | 승인받은 발신 기업, 그 요청 경로에만 | ❌ | ❌ |
 
 ### 금융기관의 열람은 왜 RLS 가 아니라 함수인가
 
@@ -171,7 +192,13 @@
 | 만료는 배치가 아니라 시각으로 판정 | `expires_at > now()` 조건을 함수·헬퍼에서 직접 검사 |
 | 해시 대조 결과를 클라이언트가 주장할 수 없다 | 비교를 `verify_data_hash` 안에서 수행 |
 | 검증 없는 전송 기록 불가 | `log_evidence_transmission` 이 선행 `verification.succeeded` 로그를 요구 |
-| 암호화 블롭만 업로드 | evidence 버킷 `allowed_mime_types = application/octet-stream` |
+| 암호화 블롭만 업로드 | evidence·transfers 버킷 `allowed_mime_types = application/octet-stream` |
+| 봉인 전달의 방향은 열람 요청이 결정 | `app.evidence_transfers_guard` (대상↔요청자 역할 고정) |
+| 봉인 시점의 공개키와 기록이 일치해야 한다 | 가드가 `public_key_registered_at` 대조 (키 교체 시 재봉인 요구) |
+| 비밀키 성분이 섞인 JWK 는 저장 불가 | `register_public_key` + zod 스키마 + 클라이언트 3중 차단 |
+| salt 는 한 번만 설정 | `app.companies_guard` (변경 시 기존 블롭이 고아가 된다) |
+| 전달 기록은 수정·삭제 불가, 검증 결과는 1회만 | 가드 트리거 + `REVOKE` + RLS |
+| 만료 후에는 봉인 키·경로를 제공하지 않는다 | `get_evidence_inbox` 와 Storage 정책이 각각 시각 검사 |
 
 ## Server Actions (Part 1)
 
@@ -194,7 +221,9 @@
 | `requestDataAccess` | `app/actions/evidence.ts` | RPC (범위 검증 + 요청 생성 + 감사 로그, 단일 트랜잭션) |
 | `resolveDataAccess` / `listAccessRequests` | `app/actions/evidence.ts` | RPC (승인·만료 부여 + 감사 로그) / 테이블 질의 |
 | `getApprovedEvidence` | `app/actions/evidence.ts` | SECURITY DEFINER 함수 (최소 공개 + 열람 로그) |
-| `verifyAndShareData` | `app/actions/evidence.ts` | 서버 재해싱 → DB 대조 → 일치 시에만 전송 + 감사 로그 |
+| `sealEvidenceTransfer` / `listTransferTargets` / `listSentTransfers` | `app/actions/evidence.ts` | 봉인 전달 등록 (범위·경로·공개키 검증은 DB 가드) |
+| `getEvidenceInbox` / `recordTransferVerification` | `app/actions/evidence.ts` | 수신함 조회 / 수신 측 대조 결과 기록 |
+| `getCompanyKeyStatus` / `setEncryptionSalt` / `registerPublicKey` | `app/actions/keys.ts` | 키 파라미터 조회·초기화, 수신용 공개키 등록 |
 
 `lib/crypto.ts` (클라이언트 측, Web Crypto API)
 
@@ -206,8 +235,16 @@
 | `decryptDownloaded` | 블롭 복호화 (키 불일치·변조 시 `CryptoError`) |
 | `sha256Hex` | 평문 해시 (서버 재해싱에도 동일 함수 사용) |
 | `buildEvidenceStoragePath` | `<company_id>/<data_type>/<uuid>.enc` 경로 생성 |
+| `generateRecipientKeyPair` | 수신용 RSA-OAEP 3072 키쌍 생성 (공개키만 등록) |
+| `importRecipientPublicKey` / `importRecipientPrivateKey` | JWK 로부터 키 복원 |
+| `sealForRecipient` | 문서별 AES 키 생성 → 암호화 → 그 키를 수신 공개키로 봉인 |
+| `unsealDocument` | 비밀키로 AES 키를 열고 문서 복호화 |
+| `buildTransferStoragePath` | `<recipient>/<access_request>/<uuid>.sealed` 경로 생성 |
 
-암호문 와이어 포맷은 `[IV 12바이트][AES-GCM 암호문]` 이다.
+와이어 포맷
+- evidence 버킷: `[IV 12바이트][AES-GCM 암호문]` (자사 키로만 열림)
+- transfers 버킷: `[AES-GCM 암호문]` — IV 와 봉인된 키는 DB 컬럼에 있다.
+  블롭만 유출되어도 봉인된 키 없이는 아무것도 알 수 없다.
 
 모든 액션은 `ActionResult<T>` 를 반환한다. 예외를 던지지 않고 오류를 값으로 다룬다.
 
@@ -240,6 +277,8 @@ DB 함수는 `error_token: 사람이 읽는 메시지` 형태로 예외를 던�
 | `/evidence` | 협력사 | 키 유도 → 암호화 업로드 → 해시 등록 → 복호화·대조·전달 |
 | `/access` | 협력사 | 열람 요청 승인(기간 선택) + 금융기관에 전달할 거래 식별자 |
 | `/access` | 금융기관 | 열람 요청 생성 + 승인된 범위의 증빙 열람 |
+| `/inbox` | 금융기관 | 봉인 문서 수신함 — 비밀키로 열고 커밋먼트와 직접 대조 |
+| `/settings` | 공통 | 기업 정보, 암호화 키 파라미터(협력사) / 수신용 키쌍(금융기관) |
 | `/audit` | 공통 | 감사 로그 (내가 행위자인 기록 + 내 데이터가 대상인 기록) |
 
 금융기관 계정에는 ERP 화면이 아예 노출되지 않는다(`app/(app)/layout.tsx` 의 내비게이션 분기).
@@ -303,6 +342,11 @@ npm run build
 0019_receivable_summary.sql         매출채권 증빙 강도 요약 VIEW
 0020_company_lookup.sql             거래처 연결용 기업 조회 (완전 일치)
 0021_fix_function_grants.sql        함수 권한 정정 + 기본 권한 회수
+0022_audit_action_additions.sql     감사 액션 값 추가 (키 등록·봉인 전달)
+0023_company_key_material.sql       salt 영속화 + 수신용 공개키 등록
+0024_evidence_transfers.sql         봉인 전달 기록 + 가드
+0025_transfers_bucket_and_rpcs.sql  transfers 버킷 + 봉인/수신함/검증 RPC
+0026_drop_plaintext_relay.sql       평문 중계 경로 제거
 ```
 
 ### Supabase 기본 권한에 대한 주의
@@ -340,17 +384,28 @@ supabase gen types typescript --project-id mjawogjncaxksgjrxput > types/database
 - **`quantity` 를 금융기관에 공개하지 않는다.** `amount` 와 함께 주면 단가가 계산되기 때문이다.
 - **만료를 배치에 의존하지 않는다.** `expire_access_requests()` 는 상태 정리용이고,
   실제 차단은 `expires_at > now()` 비교로 이뤄진다. 스케줄러가 멈춰도 권한은 닫힌다.
+- **평문 중계 경로를 제거했다(0026).** 초기 구현은 복호화된 원본을 서버로 보내 서버가 해시를
+  대조하는 방식이었다. 저장은 하지 않았지만 서버가 원문을 *보긴* 했다. 봉인 전달이 같은 목적을
+  평문 없이 달성하므로 `verify_data_hash` / `log_evidence_transmission` 을 삭제했다.
+  "서버가 평문을 보는 경로"를 남겨두면 그 자체가 신뢰의 구멍이 된다.
+- **발신 전 대조는 브라우저에서 한다.** 협력사는 자기 커밋먼트를 읽을 수 있으므로 서버 왕복이
+  필요 없다. 잘못된 문서를 보내기 전에 로컬에서 걸러낸다.
+- **salt 는 서버가 보관한다.** salt 는 비밀이 아니고(공개되어도 키를 복원할 수 없다), 분실하면
+  기존 증빙을 영구히 열 수 없다. 반대로 **암구문은 저장하지 않는다.**
+- **키 교체를 허용하되 재봉인을 요구한다.** 금융기관이 키를 바꾸면 `public_key_registered_at`
+  이 달라지고, 가드가 이를 대조해 오래된 공개키로의 봉인을 막는다. 이미 받은 문서는 기업이
+  보관한 이전 비밀키로 열어야 한다.
 
 ## 남은 작업 / 알려진 제약
 
 - **UI 없음**: 현재는 스키마 + 서버 액션 레이어까지다. 화면 작업 시 `revalidatePath` 연결이 필요하다.
-- **금융기관 전송 채널이 비어 있다**: `verifyAndShareData` 는 검증된 평문을 응답으로 돌려준다.
-  운영에서는 이 지점을 금융기관 수신 엔드포인트(또는 큐)로 교체해야 한다. 코드에 통합 지점 표시.
-- **키 관리 UI 없음**: `lib/crypto.ts` 는 키 생성·유도·내보내기를 제공하지만,
-  기업이 키를 어디에 보관할지(다운로드 / 외부 KMS)는 화면 작업에서 정해야 한다.
-  키를 서버로 보내는 경로가 생기면 이 시스템의 전제가 무너진다.
-- **큰 원본 처리**: Server Action 본문 한도(12MB)에 맞춰 약 8MB 까지만 검증·전달한다.
-  그 이상은 서명 URL 기반 직접 전송 경로가 필요하다.
+- **비밀키 보관은 파일 다운로드 방식**: 금융기관이 키쌍을 만들면 비밀키 JSON 을 내려받아
+  직접 보관한다. 운영에서는 HSM·외부 KMS 연동을 검토해야 한다. 비밀키를 서버로 보내는 경로가
+  생기면 이 시스템의 전제가 무너진다.
+- **큰 원본 처리**: 봉인 전달은 브라우저 → Storage 직접 업로드이므로 Server Action 본문 한도와
+  무관하지만, 버킷 한도(50MB)를 넘는 문서는 분할 업로드 경로가 필요하다.
+- **전달 실패 시 고아 블롭**: 봉인 업로드 성공 후 DB 등록이 실패하면 transfers 버킷에 읽을 수
+  없는 블롭이 남는다(전달 레코드가 없으면 수신 기업도 접근 불가). 주기적 정리가 필요하다.
 - **`expire_access_requests()` 스케줄 미설정**: `pg_cron` 등으로 주기 실행을 붙이면 좋다
   (보안상 필수는 아니다 — 만료는 시각 비교로 강제된다). 실행 권한은 `service_role` 에만 있다.
 - **사업자등록번호 조회 빈도 제한 없음**: `lookup_company_by_business_number` 는 완전 일치만

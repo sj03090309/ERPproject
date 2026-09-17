@@ -1,30 +1,32 @@
 'use server';
 
 import { resolveActionContext } from '@/lib/auth';
-import { base64ToBytes, sha256Hex, CryptoError } from '@/lib/crypto';
 import { fail, ok, toActionError, type ActionResult } from '@/lib/errors';
 import {
   accessRequestIdSchema,
   listAccessRequestsSchema,
   listDataHashesSchema,
   parseInput,
+  recordTransferVerificationSchema,
   registerDataHashSchema,
   requestDataAccessSchema,
   resolveDataAccessSchema,
-  verifyAndShareDataSchema,
+  sealEvidenceTransferSchema,
   type AccessRequestIdInput,
   type ListAccessRequestsInput,
   type ListDataHashesInput,
+  type RecordTransferVerificationInput,
   type RegisterDataHashInput,
   type RequestDataAccessInput,
   type ResolveDataAccessInput,
-  type VerifyAndShareDataInput,
+  type SealEvidenceTransferInput,
 } from '@/lib/validation';
 import type {
   AccessRequest,
   ApprovedEvidenceRow,
   DataHash,
-  HashDataType,
+  EvidenceInboxRow,
+  EvidenceTransfer,
 } from '@/types/erp';
 
 /**
@@ -210,33 +212,20 @@ export async function getApprovedEvidence(
   return ok(data ?? []);
 }
 
-export interface VerifiedHandoff {
-  verificationLogId: number;
-  transmissionLogId: number;
-  dataType: HashDataType;
-  byteSize: number;
-  /**
-   * 금융기관 채널로 전달할 일시 페이로드.
-   * ── 통합 지점 ───────────────────────────────────────────────────────────
-   * 실제 운영에서는 이 값을 금융기관의 수신 엔드포인트(또는 큐)로 곧바로
-   * 전달하고 응답에서는 제거한다. 서버·DB·스토리지 어디에도 저장하지 않는다.
-   */
-  payloadBase64: string;
-}
-
 /**
- * 복호화된 원본을 재해싱하여 등록된 커밋먼트와 대조하고, 일치할 때만 라우팅한다.
+ * 증빙을 수신 기업(금융기관) 전용으로 봉인해 전달한다.
  *
- * 비교 자체는 DB(verify_data_hash)가 수행한다. 서버 액션이 "일치했다"고
- * 보고하는 구조라면 클라이언트가 RPC 를 직접 호출해 성공 로그를 만들 수 있기 때문이다.
- * 전송 로그(log_evidence_transmission)도 선행 검증 성공 기록을 참조해야만 남는다.
+ * 평문과 복호화 키는 서버로 오지 않는다. 브라우저가
+ *   1) 자기 커밋먼트(data_hashes)와 로컬에서 대조하고
+ *   2) 수신 기업 공개키로 문서를 봉인해 transfers 버킷에 올린 뒤
+ *   3) 그 좌표(경로·봉인된 키·IV)만 이 액션으로 등록한다.
  *
- * 평문은 이 요청의 메모리에서만 다루며 어디에도 영속 저장하지 않는다.
+ * 승인 상태·만료·열람 범위·경로 규칙·공개키 일치는 DB 가드가 검증한다.
  */
-export async function verifyAndShareData(
-  input: VerifyAndShareDataInput,
-): Promise<ActionResult<VerifiedHandoff>> {
-  const parsed = parseInput(verifyAndShareDataSchema, input);
+export async function sealEvidenceTransfer(
+  input: SealEvidenceTransferInput,
+): Promise<ActionResult<EvidenceTransfer>> {
+  const parsed = parseInput(sealEvidenceTransferSchema, input);
   if (!parsed.ok) return parsed;
 
   const context = await resolveActionContext();
@@ -245,57 +234,138 @@ export async function verifyAndShareData(
   const { supabase, request } = context.data;
   const values = parsed.data;
 
-  let computedHash: string;
-  let byteSize: number;
-  try {
-    const plaintext = base64ToBytes(values.plaintextBase64);
-    byteSize = plaintext.byteLength;
-    computedHash = await sha256Hex(plaintext);
-  } catch (cause) {
-    if (cause instanceof CryptoError) {
-      return fail('CRYPTO_FAILED', cause.message);
-    }
-    return fail('CRYPTO_FAILED', '원본 데이터를 처리하지 못했습니다.');
-  }
-
-  const { data: verification, error: verifyError } = await supabase.rpc('verify_data_hash', {
-    p_data_hash_id: values.dataHashId,
+  const { data, error } = await supabase.rpc('seal_evidence_transfer', {
     p_access_request_id: values.accessRequestId,
-    p_computed_hash: computedHash,
+    p_data_hash_id: values.dataHashId,
+    p_storage_path: values.storagePath,
+    p_wrapped_key: values.wrappedKey,
+    p_iv: values.iv,
+    p_byte_size: values.byteSize,
     p_ip_address: request.ipAddress ?? undefined,
     p_user_agent: request.userAgent ?? undefined,
   });
 
-  if (verifyError) return { ok: false, error: toActionError(verifyError) };
+  if (error) return { ok: false, error: toActionError(error) };
+  return ok(data as EvidenceTransfer);
+}
 
-  const result = verification?.[0];
-  if (!result) {
-    return fail('UNEXPECTED', '검증 결과를 받지 못했습니다.');
-  }
+/**
+ * 수신함. 커밋먼트 해시를 함께 내려주므로 금융기관이 스스로 대조할 수 있다.
+ * 열람 권한이 만료되면 봉인 키와 블롭 경로는 더 이상 제공되지 않는다.
+ */
+export async function getEvidenceInbox(): Promise<ActionResult<EvidenceInboxRow[]>> {
+  const context = await resolveActionContext();
+  if (!context.ok) return context;
 
-  if (!result.matched) {
-    // 실패도 이미 감사 로그에 기록되어 있다 (verification.failed)
-    return fail('HASH_MISMATCH', '원본의 해시값이 등록된 값과 일치하지 않습니다.');
-  }
+  const { data, error } = await context.data.supabase.rpc('get_evidence_inbox');
 
-  const { data: transmissionLogId, error: transmissionError } = await supabase.rpc(
-    'log_evidence_transmission',
-    {
-      p_access_request_id: values.accessRequestId,
-      p_verification_log_id: result.verification_log_id,
-      p_byte_size: byteSize,
-      p_ip_address: request.ipAddress ?? undefined,
-      p_user_agent: request.userAgent ?? undefined,
-    },
-  );
+  if (error) return { ok: false, error: toActionError(error) };
+  return ok(data ?? []);
+}
 
-  if (transmissionError) return { ok: false, error: toActionError(transmissionError) };
+export interface TransferVerificationResult {
+  matched: boolean;
+  commitmentHash: string;
+}
 
-  return ok({
-    verificationLogId: result.verification_log_id,
-    transmissionLogId,
-    dataType: result.data_type,
-    byteSize,
-    payloadBase64: values.plaintextBase64,
+/**
+ * 금융기관이 봉인을 열어 스스로 계산한 해시를 기록한다.
+ * 대조는 DB 가 수행하고, 성공·실패 모두 감사 로그에 남는다.
+ */
+export async function recordTransferVerification(
+  input: RecordTransferVerificationInput,
+): Promise<ActionResult<TransferVerificationResult>> {
+  const parsed = parseInput(recordTransferVerificationSchema, input);
+  if (!parsed.ok) return parsed;
+
+  const context = await resolveActionContext();
+  if (!context.ok) return context;
+
+  const { supabase, request } = context.data;
+
+  const { data, error } = await supabase.rpc('record_transfer_verification', {
+    p_transfer_id: parsed.data.transferId,
+    p_computed_hash: parsed.data.computedHash,
+    p_ip_address: request.ipAddress ?? undefined,
+    p_user_agent: request.userAgent ?? undefined,
   });
+
+  if (error) return { ok: false, error: toActionError(error) };
+
+  const result = data?.[0];
+  if (!result) return fail('UNEXPECTED', '검증 결과를 받지 못했습니다.');
+
+  return ok({ matched: result.matched, commitmentHash: result.commitment_hash });
+}
+
+/** 발신자(협력사)가 자신이 보낸 봉인 전달의 검증 상태를 확인한다 */
+export async function listSentTransfers(): Promise<ActionResult<EvidenceTransfer[]>> {
+  const context = await resolveActionContext();
+  if (!context.ok) return context;
+
+  const { supabase, companyId } = context.data;
+
+  const { data, error } = await supabase
+    .from('evidence_transfers')
+    .select('*')
+    .eq('sender_company_id', companyId)
+    .order('created_at', { ascending: false })
+    .limit(100);
+
+  if (error) return { ok: false, error: toActionError(error) };
+  return ok(data ?? []);
+}
+
+export interface TransferTarget {
+  accessRequestId: string;
+  purpose: string;
+  expiresAt: string | null;
+  transactionIds: string[];
+  recipientCompanyId: string;
+  recipientName: string;
+  /** 없으면 수신 기업이 아직 공개키를 등록하지 않은 것 */
+  recipientPublicKeyJwk: JsonWebKey | null;
+}
+
+/**
+ * 봉인 전달이 가능한 대상 목록 (승인·유효한 열람 요청 + 수신 기업 공개키).
+ * 수신 기업의 공개키는 열람 요청 당사자이므로 companies 정책으로 조회할 수 있다.
+ */
+export async function listTransferTargets(): Promise<ActionResult<TransferTarget[]>> {
+  const context = await resolveActionContext();
+  if (!context.ok) return context;
+
+  const { supabase, companyId } = context.data;
+
+  const { data, error } = await supabase
+    .from('access_requests')
+    .select(
+      `id, purpose, expires_at, scope,
+       requester:companies!access_requests_requester_id_fkey(id, name, public_key_jwk)`,
+    )
+    .eq('target_company_id', companyId)
+    .eq('status', 'APPROVED')
+    .gt('expires_at', new Date().toISOString())
+    .order('requested_at', { ascending: false });
+
+  if (error) return { ok: false, error: toActionError(error) };
+
+  return ok(
+    (data ?? []).map((row) => {
+      const scope = row.scope as { transaction_ids?: unknown } | null;
+      const ids = Array.isArray(scope?.transaction_ids)
+        ? scope.transaction_ids.filter((id): id is string => typeof id === 'string')
+        : [];
+
+      return {
+        accessRequestId: row.id,
+        purpose: row.purpose,
+        expiresAt: row.expires_at,
+        transactionIds: ids,
+        recipientCompanyId: row.requester.id,
+        recipientName: row.requester.name,
+        recipientPublicKeyJwk: (row.requester.public_key_jwk as JsonWebKey | null) ?? null,
+      };
+    }),
+  );
 }

@@ -193,6 +193,48 @@ const TOKEN_MAP: Record<string, { code: ErrorCode; message: string }> = {
     code: 'IMMUTABLE_RECORD',
     message: '증빙 해시가 등록된 거래 기록은 변경할 수 없습니다.',
   },
+
+  // 키 자료 · 봉인 전달
+  admin_required: { code: 'FORBIDDEN', message: '관리자만 수행할 수 있는 작업입니다.' },
+  invalid_salt: { code: 'VALIDATION_FAILED', message: 'salt 형식이 올바르지 않습니다.' },
+  invalid_public_key: { code: 'VALIDATION_FAILED', message: 'RSA 공개키(JWK)가 아닙니다.' },
+  private_key_rejected: {
+    code: 'FORBIDDEN',
+    message: '비밀키가 포함된 키는 등록할 수 없습니다. 공개키만 등록해 주세요.',
+  },
+  immutable_encryption_salt: {
+    code: 'IMMUTABLE_RECORD',
+    message: '암호화 salt 는 변경할 수 없습니다. 기존 증빙을 열 수 없게 됩니다.',
+  },
+  transfer_not_found: { code: 'NOT_FOUND', message: '전달 기록을 찾을 수 없습니다.' },
+  transfer_direction_mismatch: {
+    code: 'FORBIDDEN',
+    message: '해당 열람 요청의 당사자가 아닙니다.',
+  },
+  transfer_already_verified: {
+    code: 'ALREADY_RESOLVED',
+    message: '이미 검증 결과가 기록된 전달입니다.',
+  },
+  transfer_is_append_only: {
+    code: 'FORBIDDEN',
+    message: '전달 기록은 삭제할 수 없습니다.',
+  },
+  immutable_transfer: {
+    code: 'IMMUTABLE_RECORD',
+    message: '전달 기록의 내용은 변경할 수 없습니다.',
+  },
+  recipient_key_missing: {
+    code: 'VALIDATION_FAILED',
+    message: '수신 기업이 아직 공개키를 등록하지 않았습니다.',
+  },
+  recipient_key_changed: {
+    code: 'VALIDATION_FAILED',
+    message: '수신 기업의 공개키가 변경되었습니다. 다시 봉인해 주세요.',
+  },
+  storage_path_mismatch: {
+    code: 'FORBIDDEN',
+    message: '전달 경로 규칙에 맞지 않습니다.',
+  },
 };
 
 /** SQLSTATE → 도메인 오류 (토큰 매칭 실패 시 폴백) */

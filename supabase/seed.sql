@@ -8,9 +8,15 @@
 --       그대로 호출한다. 그래야 트리거·감사 로그까지 현실과 같은 상태가 된다.
 --
 -- 계정 (비밀번호 공통: REDACTED_TEST_PASSWORD)
---   supplier@erp.test  협력사   (주)한빛정밀    3차
+--   supplier@erp.test  협력사   (주)한빛정밀    3차   암구문: hanbit-precision-2026
 --   buyer@erp.test     구매기업 대성모빌리티(주) 1차
 --   bank@erp.test      금융기관 한국상생은행
+--
+-- 브라우저에서 해야 하는 단계 (서버가 키를 갖지 않으므로 SQL 로 만들 수 없다)
+--   1) bank 로 로그인 → 설정 → 키쌍 생성 (비밀키 파일 보관)
+--   2) supplier 로 로그인 → 증빙 → 암구문 입력 후 세금계산서 업로드
+--   3) supplier → 증빙 → 봉인 전달
+--   4) bank → 수신함 → 비밀키로 봉인 해제·대조
 --
 -- 주의: 운영 DB 에서 실행하지 말 것. 사업자등록번호는 체크디짓만 맞춘 가상의 번호다.
 -- =============================================================================
@@ -100,8 +106,11 @@ begin
     '은행업', '서울특별시 중구 을지로 55'
   );
 
-  -- 3) 협력사: 품목 · 거래처 --------------------------------------------------
+  -- 3) 협력사: 암호화 키 파라미터 · 품목 · 거래처 -----------------------------
   perform set_config('request.jwt.claims', json_build_object('sub', v_user_supplier::text)::text, true);
+
+  -- salt 는 비밀이 아니므로 시드에서 고정한다. 암구문(hanbit-precision-2026)은 저장되지 않는다.
+  perform public.set_encryption_salt('aGFuYml0LWRlbW8tc2FsdA==');
 
   insert into public.items (company_id, item_code, name, spec, unit, item_type, safety_stock)
   values

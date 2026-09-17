@@ -138,9 +138,12 @@ export type Database = {
           business_registration_number: string
           company_type: Database["public"]["Enums"]["company_type"]
           created_at: string
+          encryption_salt: string | null
           id: string
           industry: string | null
           name: string
+          public_key_jwk: Json | null
+          public_key_registered_at: string | null
           representative_name: string
           tier: number | null
         }
@@ -149,9 +152,12 @@ export type Database = {
           business_registration_number: string
           company_type: Database["public"]["Enums"]["company_type"]
           created_at?: string
+          encryption_salt?: string | null
           id?: string
           industry?: string | null
           name: string
+          public_key_jwk?: Json | null
+          public_key_registered_at?: string | null
           representative_name: string
           tier?: number | null
         }
@@ -160,9 +166,12 @@ export type Database = {
           business_registration_number?: string
           company_type?: Database["public"]["Enums"]["company_type"]
           created_at?: string
+          encryption_salt?: string | null
           id?: string
           industry?: string | null
           name?: string
+          public_key_jwk?: Json | null
+          public_key_registered_at?: string | null
           representative_name?: string
           tier?: number | null
         }
@@ -267,6 +276,96 @@ export type Database = {
             isOneToOne: true
             referencedRelation: "inventory_transactions"
             referencedColumns: ["id"]
+          },
+        ]
+      }
+      evidence_transfers: {
+        Row: {
+          access_request_id: string
+          byte_size: number
+          created_at: string
+          created_by: string
+          data_hash_id: string
+          id: string
+          iv: string
+          recipient_company_id: string
+          recipient_key_registered_at: string
+          sender_company_id: string
+          storage_path: string
+          verification_hash: string | null
+          verification_matched: boolean | null
+          verified_at: string | null
+          wrapped_key: string
+        }
+        Insert: {
+          access_request_id: string
+          byte_size: number
+          created_at?: string
+          created_by: string
+          data_hash_id: string
+          id?: string
+          iv: string
+          recipient_company_id: string
+          recipient_key_registered_at: string
+          sender_company_id: string
+          storage_path: string
+          verification_hash?: string | null
+          verification_matched?: boolean | null
+          verified_at?: string | null
+          wrapped_key: string
+        }
+        Update: {
+          access_request_id?: string
+          byte_size?: number
+          created_at?: string
+          created_by?: string
+          data_hash_id?: string
+          id?: string
+          iv?: string
+          recipient_company_id?: string
+          recipient_key_registered_at?: string
+          sender_company_id?: string
+          storage_path?: string
+          verification_hash?: string | null
+          verification_matched?: boolean | null
+          verified_at?: string | null
+          wrapped_key?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "evidence_transfers_access_request_id_fkey"
+            columns: ["access_request_id"]
+            isOneToOne: false
+            referencedRelation: "access_requests"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "evidence_transfers_data_hash_id_fkey"
+            columns: ["data_hash_id"]
+            isOneToOne: false
+            referencedRelation: "data_hashes"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "evidence_transfers_recipient_company_id_fkey"
+            columns: ["recipient_company_id"]
+            isOneToOne: false
+            referencedRelation: "companies"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "evidence_transfers_sender_company_id_fkey"
+            columns: ["sender_company_id"]
+            isOneToOne: false
+            referencedRelation: "companies"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "evidence_transfers_sender_fk"
+            columns: ["sender_company_id", "created_by"]
+            isOneToOne: false
+            referencedRelation: "users"
+            referencedColumns: ["company_id", "id"]
           },
         ]
       }
@@ -664,16 +763,6 @@ export type Database = {
           tier: number
         }[]
       }
-      log_evidence_transmission: {
-        Args: {
-          p_access_request_id: string
-          p_byte_size?: number
-          p_ip_address?: unknown
-          p_user_agent?: string
-          p_verification_log_id: number
-        }
-        Returns: number
-      }
       record_inbound_transaction: {
         Args: {
           p_ip_address?: unknown
@@ -902,20 +991,108 @@ export type Database = {
           isSetofReturn: false
         }
       }
-      verify_data_hash: {
+      get_evidence_inbox: {
+        Args: never
+        Returns: {
+          access_active: boolean
+          access_request_id: string
+          amount: number
+          byte_size: number
+          commitment_hash: string
+          created_at: string
+          data_type: Database["public"]["Enums"]["hash_data_type"]
+          expires_at: string
+          hash_algorithm: string
+          inventory_transaction_id: string
+          iv: string
+          purpose: string
+          sender_company_name: string
+          statement_no: string
+          storage_path: string
+          transaction_date: string
+          transfer_id: string
+          verification_matched: boolean
+          verified_at: string
+          wrapped_key: string
+        }[]
+      }
+      record_transfer_verification: {
         Args: {
-          p_access_request_id: string
           p_computed_hash: string
-          p_data_hash_id: string
           p_ip_address?: unknown
+          p_transfer_id: string
           p_user_agent?: string
         }
         Returns: {
-          data_type: Database["public"]["Enums"]["hash_data_type"]
+          commitment_hash: string
           matched: boolean
-          storage_path: string
-          verification_log_id: number
         }[]
+      }
+      register_public_key: {
+        Args: {
+          p_ip_address?: unknown
+          p_public_key_jwk: Json
+          p_user_agent?: string
+        }
+        Returns: {
+          address: string | null
+          business_registration_number: string
+          company_type: Database["public"]["Enums"]["company_type"]
+          created_at: string
+          encryption_salt: string | null
+          id: string
+          industry: string | null
+          name: string
+          public_key_jwk: Json | null
+          public_key_registered_at: string | null
+          representative_name: string
+          tier: number | null
+        }
+        SetofOptions: {
+          from: "*"
+          to: "companies"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
+      seal_evidence_transfer: {
+        Args: {
+          p_access_request_id: string
+          p_byte_size: number
+          p_data_hash_id: string
+          p_ip_address?: unknown
+          p_iv: string
+          p_storage_path: string
+          p_user_agent?: string
+          p_wrapped_key: string
+        }
+        Returns: {
+          access_request_id: string
+          byte_size: number
+          created_at: string
+          created_by: string
+          data_hash_id: string
+          id: string
+          iv: string
+          recipient_company_id: string
+          recipient_key_registered_at: string
+          sender_company_id: string
+          storage_path: string
+          verification_hash: string | null
+          verification_matched: boolean | null
+          verified_at: string | null
+          wrapped_key: string
+        }
+        SetofOptions: {
+          from: "*"
+          to: "evidence_transfers"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
+      set_encryption_salt: {
+        Args: { p_ip_address?: unknown; p_salt: string; p_user_agent?: string }
+        Returns: string
       }
     }
     Enums: {
@@ -936,6 +1113,10 @@ export type Database = {
         | "verification.succeeded"
         | "verification.failed"
         | "data.transmitted"
+        | "key.registered"
+        | "transfer.created"
+        | "transfer.verified"
+        | "transfer.verification_failed"
       company_type: "supplier" | "buyer" | "financial_institution"
       confirmation_method: "in_platform" | "tax_invoice_match" | "manual_upload"
       confirmation_status: "pending" | "confirmed" | "disputed"
@@ -1096,6 +1277,10 @@ export const Constants = {
         "verification.succeeded",
         "verification.failed",
         "data.transmitted",
+        "key.registered",
+        "transfer.created",
+        "transfer.verified",
+        "transfer.verification_failed",
       ],
       company_type: ["supplier", "buyer", "financial_institution"],
       confirmation_method: [

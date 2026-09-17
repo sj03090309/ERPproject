@@ -2,14 +2,19 @@
 
 import { useRouter } from 'next/navigation';
 import { useState, useTransition } from 'react';
-import { registerDataHash, verifyAndShareData } from '@/app/actions/evidence';
+import { registerDataHash, sealEvidenceTransfer, type TransferTarget } from '@/app/actions/evidence';
+import { setEncryptionSalt } from '@/app/actions/keys';
 import {
   buildEvidenceStoragePath,
+  buildTransferStoragePath,
   bytesToBase64,
   CryptoError,
   decryptDownloaded,
   deriveKeyFromPassphrase,
   encryptForUpload,
+  importRecipientPublicKey,
+  sealForRecipient,
+  sha256Hex,
 } from '@/lib/crypto';
 import { createSupabaseBrowserClient } from '@/lib/supabase/client';
 import {
@@ -35,13 +40,6 @@ interface DeliveryOption {
   evidenceCount: number;
 }
 
-interface AccessOption {
-  id: string;
-  purpose: string;
-  expiresAt: string | null;
-  transactionIds: string[];
-}
-
 interface HashOption {
   id: string;
   dataType: HashDataType;
@@ -62,30 +60,56 @@ type Notice = { tone: 'ok' | 'danger' | 'info'; text: string } | null;
 
 export function EvidenceWorkbench({
   companyId,
+  initialSalt,
+  canInitializeSalt,
   deliveries,
-  approvedAccess,
+  transferTargets,
   registeredHashes,
 }: {
   companyId: string;
+  initialSalt: string | null;
+  canInitializeSalt: boolean;
   deliveries: DeliveryOption[];
-  approvedAccess: AccessOption[];
+  transferTargets: TransferTarget[];
   registeredHashes: HashOption[];
 }) {
   const router = useRouter();
 
-  // 키는 이 화면의 메모리에만 존재한다. localStorage 에도 서버에도 저장하지 않는다.
+  // 암구문과 유도된 키는 이 화면의 메모리에만 존재한다. 서버로 보내지 않는다.
   const [passphrase, setPassphrase] = useState('');
-  const [salt, setSalt] = useState('');
-  const [keyReady, setKeyReady] = useState(false);
-
+  const [salt, setSalt] = useState(initialSalt);
   const [uploadNotice, setUploadNotice] = useState<Notice>(null);
-  const [shareNotice, setShareNotice] = useState<Notice>(null);
+  const [transferNotice, setTransferNotice] = useState<Notice>(null);
   const [pending, startTransition] = useTransition();
 
-  async function resolveKey() {
-    const derived = await deriveKeyFromPassphrase(passphrase, salt || undefined);
-    if (!salt) setSalt(derived.saltBase64);
-    setKeyReady(true);
+  /**
+   * 키 유도. salt 가 아직 없으면 새로 만들어 서버에 한 번 저장한다.
+   * (salt 는 비밀이 아니고, 분실하면 기존 블롭을 영구히 열 수 없으므로 서버가 보관한다)
+   */
+  async function resolveKey(): Promise<CryptoKey> {
+    if (salt) {
+      const derived = await deriveKeyFromPassphrase(passphrase, salt);
+      return derived.key;
+    }
+
+    if (!canInitializeSalt) {
+      throw new CryptoError('암호화 키가 아직 초기화되지 않았습니다. 관리자에게 요청해 주세요.');
+    }
+
+    const derived = await deriveKeyFromPassphrase(passphrase);
+    const saved = await setEncryptionSalt({ salt: derived.saltBase64 });
+    if (!saved.ok) {
+      throw new CryptoError(saved.error.message);
+    }
+
+    // 동시에 초기화된 경우 서버가 보관한 값이 우선이다
+    if (saved.data !== derived.saltBase64) {
+      setSalt(saved.data);
+      const reDerived = await deriveKeyFromPassphrase(passphrase, saved.data);
+      return reDerived.key;
+    }
+
+    setSalt(saved.data);
     return derived.key;
   }
 
@@ -148,17 +172,40 @@ export function EvidenceWorkbench({
     });
   }
 
-  function share(event: React.FormEvent<HTMLFormElement>) {
+  /**
+   * 봉인 전달.
+   * 평문은 이 브라우저를 벗어나지 않는다. 금융기관 공개키로 다시 봉인한 암호문만 올라간다.
+   * 보내기 전에 로컬에서 커밋먼트와 대조하므로 서버 왕복이 필요 없다.
+   */
+  function seal(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    setShareNotice(null);
+    setTransferNotice(null);
 
     const form = new FormData(event.currentTarget);
     const accessRequestId = String(form.get('accessRequestId') ?? '');
     const dataHashId = String(form.get('dataHashId') ?? '');
-    const target = registeredHashes.find((hash) => hash.id === dataHashId);
 
-    if (!target?.storagePath) {
-      setShareNotice({ tone: 'danger', text: '암호화 블롭이 없는 증빙입니다.' });
+    const target = transferTargets.find((item) => item.accessRequestId === accessRequestId);
+    const hash = registeredHashes.find((item) => item.id === dataHashId);
+
+    if (!target || !hash?.storagePath) {
+      setTransferNotice({ tone: 'danger', text: '전달 대상 또는 증빙을 다시 선택해 주세요.' });
+      return;
+    }
+
+    if (!target.recipientPublicKeyJwk) {
+      setTransferNotice({
+        tone: 'danger',
+        text: `${target.recipientName}이(가) 아직 수신용 공개키를 등록하지 않았습니다.`,
+      });
+      return;
+    }
+
+    if (!target.transactionIds.includes(hash.sourceId)) {
+      setTransferNotice({
+        tone: 'danger',
+        text: '이 증빙의 거래는 승인된 열람 범위에 포함되지 않았습니다.',
+      });
       return;
     }
 
@@ -169,10 +216,10 @@ export function EvidenceWorkbench({
 
         const { data: blob, error: downloadError } = await supabase.storage
           .from('evidence')
-          .download(target.storagePath!);
+          .download(hash.storagePath!);
 
         if (downloadError || !blob) {
-          setShareNotice({
+          setTransferNotice({
             tone: 'danger',
             text: `블롭 다운로드 실패: ${downloadError?.message ?? '알 수 없는 오류'}`,
           });
@@ -181,72 +228,96 @@ export function EvidenceWorkbench({
 
         const plaintext = await decryptDownloaded(blob, key);
 
-        const result = await verifyAndShareData({
-          dataHashId,
-          accessRequestId,
-          plaintextBase64: bytesToBase64(plaintext),
-        });
-
-        if (!result.ok) {
-          setShareNotice({
+        // 발신 전 자체 대조 (서버를 거치지 않는다)
+        const localHash = await sha256Hex(plaintext);
+        if (localHash !== hash.hashValue) {
+          setTransferNotice({
             tone: 'danger',
-            text:
-              result.error.code === 'HASH_MISMATCH'
-                ? `해시 대조 실패 — 원본이 등록 시점과 다릅니다. 실패 기록이 감사 로그에 남았습니다.`
-                : result.error.message,
+            text: '로컬 대조 실패 — 복호화한 원본이 등록된 해시와 다릅니다. 전달하지 않았습니다.',
           });
-          router.refresh();
           return;
         }
 
-        setShareNotice({
+        const recipientKey = await importRecipientPublicKey(target.recipientPublicKeyJwk!);
+        const sealed = await sealForRecipient(plaintext, recipientKey);
+        const storagePath = buildTransferStoragePath(
+          target.recipientCompanyId,
+          target.accessRequestId,
+        );
+
+        const { error: uploadError } = await supabase.storage
+          .from('transfers')
+          .upload(storagePath, sealed.blob, { contentType: 'application/octet-stream' });
+
+        if (uploadError) {
+          setTransferNotice({ tone: 'danger', text: `봉인 업로드 실패: ${uploadError.message}` });
+          return;
+        }
+
+        const result = await sealEvidenceTransfer({
+          accessRequestId: target.accessRequestId,
+          dataHashId: hash.id,
+          storagePath,
+          wrappedKey: sealed.wrappedKeyBase64,
+          iv: sealed.ivBase64,
+          byteSize: sealed.byteSize,
+        });
+
+        if (!result.ok) {
+          setTransferNotice({ tone: 'danger', text: result.error.message });
+          return;
+        }
+
+        setTransferNotice({
           tone: 'ok',
-          text: `해시 대조 성공 (${result.data.byteSize.toLocaleString('ko-KR')}바이트). 금융기관으로 전달 기록을 남겼습니다. 서버는 원본을 저장하지 않았습니다.`,
+          text: `${target.recipientName}에 봉인 전달 완료 (${sealed.byteSize.toLocaleString('ko-KR')}바이트). 이제 수신 기업이 비밀키로 열어 직접 대조합니다.`,
         });
         router.refresh();
       } catch (cause) {
-        setShareNotice({
+        setTransferNotice({
           tone: 'danger',
-          text:
-            cause instanceof CryptoError
-              ? cause.message
-              : '복호화 또는 전달 처리에 실패했습니다.',
+          text: cause instanceof CryptoError ? cause.message : '봉인 처리에 실패했습니다.',
         });
       }
     });
   }
 
+  const keyReady = passphrase.length >= 12;
+  const sealableHashes = registeredHashes.filter((hash) => hash.storagePath);
+
   return (
     <div className="grid gap-4 lg:grid-cols-3 lg:items-start">
       <Card
         title="1. 암호화 키"
-        description="암구문에서 키를 유도합니다(PBKDF2 600,000회). 키와 암구문은 서버로 전송되지 않습니다."
+        description="암구문에서 키를 유도합니다(PBKDF2 600,000회). 암구문과 키는 서버로 전송되지 않습니다."
       >
         <div className="space-y-3">
-          <Field label="암구문" hint="12자 이상 · 이 화면을 벗어나면 다시 입력해야 합니다">
+          <Field
+            label="암구문"
+            hint="12자 이상 · 이 화면을 벗어나면 다시 입력해야 합니다"
+          >
             <Input
               type="password"
               value={passphrase}
-              onChange={(event) => {
-                setPassphrase(event.target.value);
-                setKeyReady(false);
-              }}
+              onChange={(event) => setPassphrase(event.target.value)}
               placeholder="기업이 보관하는 암구문"
+              autoComplete="off"
             />
           </Field>
 
-          <Field
-            label="salt (base64)"
-            hint="처음 암호화할 때 생성됩니다. 같은 키를 다시 만들려면 이 값이 필요합니다."
-          >
-            <Input value={salt} onChange={(event) => setSalt(event.target.value)} className="mono" />
-          </Field>
-
-          {keyReady ? (
-            <Alert tone="ok">키가 준비되었습니다. 이 브라우저 메모리에만 있습니다.</Alert>
+          {salt ? (
+            <Alert tone="ok" title="키 파라미터 등록됨">
+              salt 는 서버가 보관합니다(비밀이 아님). 같은 암구문을 입력하면 항상 같은 키가
+              유도되므로, 기존 증빙을 계속 열 수 있습니다.
+            </Alert>
+          ) : canInitializeSalt ? (
+            <Alert tone="info" title="첫 암호화 시 salt 가 생성됩니다">
+              한 번 정해진 salt 는 변경할 수 없습니다. 이후에는 암구문만 기억하면 됩니다.
+            </Alert>
           ) : (
-            <Alert tone="info">
-              키는 업로드·전달 시점에 유도됩니다. salt 를 분실하면 기존 블롭을 복호화할 수 없습니다.
+            <Alert tone="warn" title="관리자 초기화 필요">
+              암호화 키 파라미터가 아직 설정되지 않았습니다. 관리자가 먼저 증빙을 한 번
+              업로드하거나 설정에서 초기화해야 합니다.
             </Alert>
           )}
         </div>
@@ -279,41 +350,36 @@ export function EvidenceWorkbench({
               </Select>
             </Field>
 
-            <Field label="원본 파일" hint="최대 8MB · 업로드 전에 암호화됩니다" required>
+            <Field label="원본 파일" hint="업로드 전에 암호화됩니다" required>
               <Input name="file" type="file" required className="py-1" />
             </Field>
 
             {uploadNotice ? <Alert tone={uploadNotice.tone}>{uploadNotice.text}</Alert> : null}
 
-            <Button
-              type="submit"
-              className="w-full"
-              disabled={pending || passphrase.length < 12}
-            >
+            <Button type="submit" className="w-full" disabled={pending || !keyReady}>
               {pending ? '암호화 중…' : '암호화하고 해시 등록'}
             </Button>
-            {passphrase.length < 12 ? (
-              <p className="text-[12px] text-muted">암구문을 먼저 입력해 주세요.</p>
-            ) : null}
+            {!keyReady ? <p className="text-[12px] text-muted">암구문을 먼저 입력해 주세요.</p> : null}
           </form>
         )}
       </Card>
 
       <Card
-        title="3. 검증 · 전달"
-        description="승인된 열람 요청에 대해, 복호화한 원본을 서버가 재해싱해 등록된 값과 대조합니다."
+        title="3. 봉인 전달"
+        description="금융기관 공개키로 다시 봉인해 전달합니다. 평문은 이 브라우저를 벗어나지 않습니다."
       >
-        {approvedAccess.length === 0 ? (
+        {transferTargets.length === 0 ? (
           <Alert tone="info">승인되어 유효한 열람 요청이 없습니다.</Alert>
-        ) : registeredHashes.length === 0 ? (
-          <Alert tone="info">등록된 증빙이 없습니다.</Alert>
+        ) : sealableHashes.length === 0 ? (
+          <Alert tone="info">전달할 증빙이 없습니다. 먼저 증빙을 업로드해 주세요.</Alert>
         ) : (
-          <form className="space-y-3" onSubmit={share}>
-            <Field label="열람 요청" required>
+          <form className="space-y-3" onSubmit={seal}>
+            <Field label="수신 기업 · 열람 요청" required>
               <Select name="accessRequestId" required>
-                {approvedAccess.map((access) => (
-                  <option key={access.id} value={access.id}>
-                    {access.purpose} (만료 {formatDateTime(access.expiresAt)})
+                {transferTargets.map((target) => (
+                  <option key={target.accessRequestId} value={target.accessRequestId}>
+                    {target.recipientName} · {target.purpose}
+                    {target.recipientPublicKeyJwk ? '' : ' (공개키 미등록)'}
                   </option>
                 ))}
               </Select>
@@ -321,21 +387,23 @@ export function EvidenceWorkbench({
 
             <Field label="전달할 증빙" hint="승인 범위에 포함된 납품의 증빙만 통과합니다" required>
               <Select name="dataHashId" required>
-                {registeredHashes
-                  .filter((hash) => hash.storagePath)
-                  .map((hash) => (
-                    <option key={hash.id} value={hash.id}>
-                      {HASH_DATA_TYPE_LABEL[hash.dataType]} · {formatDateTime(hash.createdAt)}
-                    </option>
-                  ))}
+                {sealableHashes.map((hash) => (
+                  <option key={hash.id} value={hash.id}>
+                    {HASH_DATA_TYPE_LABEL[hash.dataType]} · {formatDateTime(hash.createdAt)}
+                  </option>
+                ))}
               </Select>
             </Field>
 
-            {shareNotice ? <Alert tone={shareNotice.tone}>{shareNotice.text}</Alert> : null}
+            {transferNotice ? <Alert tone={transferNotice.tone}>{transferNotice.text}</Alert> : null}
 
-            <Button type="submit" className="w-full" disabled={pending || passphrase.length < 12}>
-              {pending ? '검증 중…' : '복호화 · 대조 후 전달'}
+            <Button type="submit" className="w-full" disabled={pending || !keyReady}>
+              {pending ? '봉인 중…' : '로컬 대조 후 봉인 전달'}
             </Button>
+
+            <p className="text-[12px] text-muted">
+              순서: 복호화 → 로컬 해시 대조 → 수신 기업 공개키로 봉인 → 암호문만 업로드
+            </p>
           </form>
         )}
       </Card>

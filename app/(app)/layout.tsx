@@ -13,12 +13,15 @@ const SUPPLIER_NAV = [
   { href: '/evidence', label: '증빙' },
   { href: '/access', label: '열람 요청' },
   { href: '/audit', label: '감사 로그' },
+  { href: '/settings', label: '설정' },
 ];
 
 const FINANCIAL_NAV = [
   { href: '/dashboard', label: '대시보드' },
   { href: '/access', label: '열람 요청' },
+  { href: '/inbox', label: '수신함' },
   { href: '/audit', label: '감사 로그' },
+  { href: '/settings', label: '설정' },
 ];
 
 export default async function AppLayout({ children }: LayoutProps<'/'>) {
