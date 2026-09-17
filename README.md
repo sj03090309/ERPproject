@@ -35,7 +35,9 @@
 - [x] **종단간 봉인 전달** — 금융기관 공개키로 봉인, 플랫폼은 암호문만 중계, 수신 측이 직접 대조
 - [x] **거래처 자동 연결** — 미가입 거래처가 가입하면 과거 채권도 증빙으로 승격 가능
 - [x] **직원 초대** — 이메일 일치 기반 합류 (service_role 키 없이)
-- [ ] 운영 — 만료 스케줄(pg_cron), 배포, 사업자등록번호 소유 검증
+- [x] **회귀 테스트** — 보안 경계 40개 단정 (`supabase/tests/security_assertions.sql`)
+- [x] **만료 스케줄** — `pg_cron` 10분 간격 상태 정리
+- [ ] 배포(Vercel), 사업자등록번호 소유 검증
 
 ## ERD (Part 1)
 
@@ -358,7 +360,27 @@ npm run build
 0029_unconfirmed_deliveries.sql     미확인 납품 집계 VIEW
 0030_invitation_audit_actions.sql   감사 액션 값 추가 (초대)
 0031_user_invitations.sql           직원 초대 + 합류 RPC
+0032_expire_access_schedule.sql     만료 상태 정리 스케줄 (pg_cron)
 ```
+
+### 회귀 테스트
+
+```
+supabase/tests/security_assertions.sql
+```
+
+Supabase SQL Editor 또는 psql 에서 파일 전체를 실행한다. `BEGIN … ROLLBACK` 으로 감싸져
+있어 데이터가 남지 않으며, 성공 시 `ALL ASSERTIONS PASSED` NOTICE 가 출력된다.
+실패하면 어떤 단정이 깨졌는지(`[7-4] 범위 밖 증빙이 전달됨` 형태) 알려주고 전체가 롤백된다.
+
+40개 단정이 다음을 확인한다: 테넌트 격리 · 자가 확인/검증 차단 · 재고 부족 거부 ·
+확인·해시 등록 후 원장 불변 · 감사 로그 append-only · 열람 범위 검증 · 최소 정보 공개 ·
+봉인 전달 방향·범위·경로·재검증 차단 · salt/기업유형 불변 · 거래처 자동 연결 ·
+초대 이메일 일치 · anon 권한 0.
+
+테스트가 "막혀야 하는 것이 막히는가"를 볼 때 주의점: **RLS 는 위반을 예외로 알리지 않고
+행을 조용히 걸러낸다.** 그래서 어떤 단정은 '예외가 났는가'가 아니라 '값이 변하지 않았는가'로
+확인한다. 실제로 이 차이 때문에 초기 테스트가 오탐을 냈다.
 
 ### Supabase 기본 권한에 대한 주의
 
@@ -435,6 +457,15 @@ supabase gen types typescript --project-id mjawogjncaxksgjrxput > types/database
 - **기존 기업에 직원 추가(초대) 흐름 없음**: `bootstrap_company_and_owner` 는 최초 admin 1명만 만든다.
 - **DB 소유자(`postgres`) 통제**: 트리거는 테이블 소유자가 비활성화할 수 있다.
   감사 로그의 불변성을 운영 환경에서 완결하려면 소유자 접속 자체를 별도로 통제해야 한다.
-- **`bootstrap_company_and_owner` 는 의도적으로 `SECURITY DEFINER`** 다
-  (`companies` 에 INSERT 정책이 없으므로). 이미 프로필이 있는 사용자는 내부에서 차단한다.
-  Supabase 보안 린터가 이 항목을 경고로 표시하는 것은 예상된 동작이다.
+- **`SECURITY DEFINER` 함수 7개는 의도된 것이다.** Supabase 보안 린터가 이들을 경고로
+  표시하는 것은 예상된 동작이며, 각각 RLS 로 표현할 수 없는 경계를 함수 내부에서 강제한다.
+
+  | 함수 | DEFINER 인 이유 | 내부 가드 |
+  | --- | --- | --- |
+  | `bootstrap_company_and_owner` | `companies` 에 INSERT 정책이 없다(기업 생성 유일 경로) | 이미 프로필이 있으면 거부, 번호 중복 거부 |
+  | `accept_invitation` | 합류 전에는 소속이 없어 RLS 로 매칭할 수 없다 | auth 이메일 = 초대 이메일, 만료·중복 검사 |
+  | `get_my_invitations` | 같은 이유 | auth 이메일로만 필터 |
+  | `get_approved_evidence` | 금융기관에 행 접근권을 주지 않고 컬럼을 좁히기 위해 | 요청자 일치 + APPROVED + 만료 검사 |
+  | `get_evidence_inbox` | 커밋먼트(다른 테넌트 소유)를 수신 기업에 보여야 한다 | 수신 기업으로 필터, 만료 시 봉인 키 제거 |
+  | `record_transfer_verification` | 대조 대상 해시가 발신 기업 소유다 | 수신 기업 일치 + 1회 기록 |
+  | `lookup_company_by_business_number` | 관계 없는 기업을 찾아야 연결을 시작할 수 있다 | 완전 일치만, 상호·유형·차수만 반환 |

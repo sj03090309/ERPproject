@@ -1,0 +1,488 @@
+-- =============================================================================
+-- 보안 경계 회귀 테스트
+-- =============================================================================
+-- 실행 방법
+--   Supabase SQL Editor 또는 psql 에서 이 파일 전체를 실행한다.
+--   BEGIN … ROLLBACK 으로 감싸져 있어 데이터가 남지 않는다.
+--   성공하면 마지막에 'ALL ASSERTIONS PASSED' NOTICE 가 출력된다.
+--   실패하면 어떤 단정이 깨졌는지 예외 메시지로 알려주고 전체가 롤백된다.
+--
+-- 권한: auth.users 에 픽스처를 만들기 위해 postgres(소유자) 권한이 필요하다.
+--
+-- 픽스처의 사업자등록번호는 체크디짓이 맞는 가상의 번호이며, seed.sql 의 데모 데이터와
+-- 겹치지 않는 값을 쓴다(companies.business_registration_number 가 전역 UNIQUE 이므로).
+--
+-- 검증 방식
+--   request.jwt.claims 를 세팅해 각 사용자를 흉내내고 role 을 authenticated 로 바꾼다.
+--   그래야 RLS·트리거가 실제 요청과 같은 조건에서 동작한다.
+--   (postgres 는 테이블 소유자라 RLS 를 우회하므로 role 전환이 반드시 필요하다)
+--
+-- 주의: 이 테스트는 "막혀야 하는 것이 막히는가"를 본다. RLS 는 위반을 예외로 알리지 않고
+--       행을 조용히 걸러내는 경우가 많으므로, 그때는 '값이 변하지 않았는가'로 확인한다.
+-- =============================================================================
+
+begin;
+
+do $$
+declare
+  -- 픽스처
+  u_sup uuid := gen_random_uuid();   -- 협력사 담당자 (admin)
+  u_buy uuid := gen_random_uuid();   -- 구매기업 담당자 (admin)
+  u_fin uuid := gen_random_uuid();   -- 금융기관 심사역 (admin)
+  u_out uuid := gen_random_uuid();   -- 나중에 미가입 거래처로 가입할 사용자
+  u_nobody uuid := gen_random_uuid(); -- 끝까지 소속이 없는 무관한 제3자
+  co_sup uuid; co_buy uuid; co_fin uuid;
+  item_a uuid; item_b uuid;
+  p_customer uuid; p_vendor uuid; p_unlinked uuid;
+  tx_in uuid; tx_out1 uuid; tx_out2 uuid; tx_unlinked uuid;
+  conf1 uuid;
+  hash1 uuid; hash_oos uuid;
+  req_ok uuid; req_pending uuid;
+  transfer1 uuid; transfer2 uuid;
+  inv1 uuid;
+  jwk jsonb := jsonb_build_object(
+    'kty','RSA','e','AQAB','alg','RSA-OAEP-256',
+    'n','sQ7bF9Lm2xN8pQ4rT6vY1wZ3aB5cD7eF9gH0iJ2kL4mN6oP8qR0sT2uV4wX6yZ8a');
+  plain bytea := 'evidence-plaintext'::bytea;
+  good_hash text := encode(sha256('evidence-plaintext'::bytea), 'hex');
+  bad_hash text := encode(sha256('tampered'::bytea), 'hex');
+  -- 작업 변수
+  n integer; v_amount numeric; txt text; flag boolean; raised boolean;
+  rec record;
+begin
+  -- ===========================================================================
+  -- 픽스처 (postgres 권한)
+  -- ===========================================================================
+  insert into auth.users (instance_id, id, aud, role, email, encrypted_password,
+    email_confirmed_at, created_at, updated_at, raw_app_meta_data, raw_user_meta_data,
+    confirmation_token, recovery_token, email_change_token_new, email_change,
+    email_change_token_current, email_change_confirm_status, phone_change,
+    phone_change_token, reauthentication_token, is_sso_user, is_anonymous)
+  select '00000000-0000-0000-0000-000000000000', s.id, 'authenticated', 'authenticated', s.email,
+    extensions.crypt('AssertTest2026!', extensions.gen_salt('bf')),
+    now(), now(), now(), '{"provider":"email","providers":["email"]}'::jsonb, '{}'::jsonb,
+    '', '', '', '', '', 0, '', '', '', false, false
+  from (values
+    (u_sup, 'assert-sup@test.local'),
+    (u_buy, 'assert-buy@test.local'),
+    (u_fin, 'assert-fin@test.local'),
+    (u_out, 'assert-out@test.local'),
+    (u_nobody, 'assert-nobody@test.local')
+  ) as s(id, email);
+
+  perform set_config('role', 'authenticated', true);
+
+  perform set_config('request.jwt.claims', json_build_object('sub', u_sup::text)::text, true);
+  select id into co_sup from public.bootstrap_company_and_owner(
+    '8881112222', '단정협력사', '대표A', 'supplier', '담당A', 3::smallint, null, null);
+
+  perform set_config('request.jwt.claims', json_build_object('sub', u_buy::text)::text, true);
+  select id into co_buy from public.bootstrap_company_and_owner(
+    '9992223331', '단정구매기업', '대표B', 'buyer', '담당B', 1::smallint, null, null);
+
+  perform set_config('request.jwt.claims', json_build_object('sub', u_fin::text)::text, true);
+  select id into co_fin from public.bootstrap_company_and_owner(
+    '5554446664', '단정은행', '대표C', 'financial_institution', '담당C', null, null, null);
+
+  -- 협력사 기준 데이터
+  perform set_config('request.jwt.claims', json_build_object('sub', u_sup::text)::text, true);
+  perform public.set_encryption_salt('YXNzZXJ0LXRlc3Qtc2FsdA==');
+
+  insert into public.items (company_id, item_code, name, unit, item_type, safety_stock)
+  values (co_sup, 'A-1', '완제품A', 'EA', 'finished_goods', 10) returning id into item_a;
+
+  insert into public.partners (company_id, partner_company_id, name,
+    business_registration_number, partner_type, payment_method, payment_term_days)
+  values (co_sup, co_buy, '단정구매기업', '9992223331', 'customer', 'promissory_note', 60)
+  returning id into p_customer;
+
+  insert into public.partners (company_id, name, business_registration_number, partner_type)
+  values (co_sup, '단정공급사', '4040404040', 'vendor') returning id into p_vendor;
+
+  -- 미가입 거래처 (나중에 자동 연결 테스트용)
+  insert into public.partners (company_id, name, business_registration_number, partner_type)
+  values (co_sup, '단정미가입', '6667778881', 'customer') returning id into p_unlinked;
+
+  select id into tx_in from public.record_inbound_transaction(
+    item_a, p_vendor, 100, 1000, current_date - 10, null, null, 'ST-IN', null, null);
+  select id into tx_out1 from public.record_outbound_transaction(
+    item_a, p_customer, 30, 1500, current_date - 5, null, null, 'ST-1', 'PO-1', '2026-0001');
+  select id into tx_out2 from public.record_outbound_transaction(
+    item_a, p_customer, 20, 1500, current_date - 3, null, null, 'ST-2', null, null);
+  select id into tx_unlinked from public.record_outbound_transaction(
+    item_a, p_unlinked, 10, 1500, current_date - 1, null, null, 'ST-3', null, null);
+
+  -- 구매기업 전용 품목 (테넌트 격리 확인용)
+  perform set_config('request.jwt.claims', json_build_object('sub', u_buy::text)::text, true);
+  insert into public.items (company_id, item_code, name, unit, item_type)
+  values (co_buy, 'B-1', '구매기업품목', 'EA', 'raw_material') returning id into item_b;
+
+  -- ===========================================================================
+  -- 1. 테넌트 격리
+  -- ===========================================================================
+  perform set_config('request.jwt.claims', json_build_object('sub', u_buy::text)::text, true);
+
+  select count(*) into n from public.items where company_id = co_sup;
+  if n <> 0 then raise exception '[1-1] 타 테넌트 품목 누출 (%)', n; end if;
+
+  -- 상대 기업은 '자기를 가리키는' 거래처 레코드만 볼 수 있다 (거래관계 확인에 필요하다).
+  -- 그 밖의 거래처(다른 매입처·미가입 거래처)는 보이지 않아야 한다.
+  select count(*) into n from public.partners;
+  if n <> 1 then raise exception '[1-2] 구매기업의 거래처 가시성 % (기대 1)', n; end if;
+  select count(*) into n from public.partners where partner_company_id is distinct from co_buy;
+  if n <> 0 then raise exception '[1-3] 자기와 무관한 거래처가 보임 (%)', n; end if;
+
+  -- 확인 요청을 받은 출고만 보여야 한다 (입고·미연결 거래처 출고는 비공개)
+  select count(*) into n from public.inventory_transactions;
+  if n <> 2 then raise exception '[1-4] 구매기업의 원장 가시성 % (기대 2: 확인요청 받은 출고 2건)', n; end if;
+
+  -- ===========================================================================
+  -- 2. 확인 절차의 무결성
+  -- ===========================================================================
+  perform set_config('request.jwt.claims', json_build_object('sub', u_sup::text)::text, true);
+
+  raised := false;
+  begin
+    insert into public.delivery_confirmations (inventory_transaction_id, confirming_company_id)
+    values (tx_in, co_sup);
+  exception when others then raised := sqlerrm like 'self_confirmation_not_allowed%';
+  end;
+  if not raised then raise exception '[2-1] 자가 확인이 차단되지 않음'; end if;
+
+  raised := false;
+  begin update public.partners set verification_status = 'verified' where id = p_customer;
+  exception when others then raised := sqlerrm like 'verification_requires_counterparty%';
+  end;
+  if not raised then raise exception '[2-2] 자가 거래관계 검증이 차단되지 않음'; end if;
+
+  raised := false;
+  begin perform public.record_outbound_transaction(item_a, p_customer, 99999, 1500, current_date);
+  exception when others then raised := sqlerrm like 'insufficient_stock%';
+  end;
+  if not raised then raise exception '[2-3] 재고 부족 출고가 허용됨'; end if;
+
+  -- 구매기업이 확인 → 이후 원장 불변
+  perform set_config('request.jwt.claims', json_build_object('sub', u_buy::text)::text, true);
+  select id into conf1 from public.delivery_confirmations where inventory_transaction_id = tx_out1;
+  perform public.confirm_delivery(conf1, 'confirm');
+
+  raised := false;
+  begin perform public.confirm_delivery(conf1, 'dispute', '중복');
+  exception when others then raised := sqlerrm like 'confirmation_already_resolved%';
+  end;
+  if not raised then raise exception '[2-4] 중복 확인이 허용됨'; end if;
+
+  perform set_config('request.jwt.claims', json_build_object('sub', u_sup::text)::text, true);
+  raised := false;
+  begin update public.inventory_transactions set quantity = 1 where id = tx_out1;
+  exception when others then raised := sqlerrm like 'confirmed_delivery_is_immutable%';
+  end;
+  if not raised then raise exception '[2-5] 확인된 납품 기록이 수정됨'; end if;
+
+  -- ===========================================================================
+  -- 3. 증빙(해시 커밋먼트)
+  -- ===========================================================================
+  select id into hash1 from public.register_data_hash(
+    'tax_invoice', 'inventory_transaction', tx_out1, good_hash,
+    co_sup::text || '/tax_invoice/a.enc');
+
+  raised := false;
+  begin perform public.register_data_hash(
+    'tax_invoice', 'inventory_transaction', tx_out2, good_hash, co_buy::text || '/x.enc');
+  exception when others then raised := sqlerrm like 'storage_path_tenant_mismatch%';
+  end;
+  if not raised then raise exception '[3-1] 타 테넌트 저장 경로가 허용됨'; end if;
+
+  raised := false;
+  begin perform public.register_data_hash(
+    'tax_invoice', 'inventory_transaction', gen_random_uuid(), good_hash, null);
+  exception when others then raised := sqlerrm like 'source_not_found%';
+  end;
+  if not raised then raise exception '[3-2] 근거 없는 해시 등록이 허용됨'; end if;
+
+  raised := false;
+  begin update public.data_hashes set hash_value = bad_hash where id = hash1;
+  exception when others then raised := true;
+  end;
+  if not raised then raise exception '[3-3] 해시가 수정됨'; end if;
+
+  raised := false;
+  begin delete from public.data_hashes where id = hash1;
+  exception when others then raised := true;
+  end;
+  select count(*) into n from public.data_hashes where id = hash1;
+  if not raised or n <> 1 then raise exception '[3-4] 해시가 삭제됨'; end if;
+
+  raised := false;
+  begin update public.inventory_transactions set statement_no = 'X' where id = tx_out2;
+  exception when others then raised := true;
+  end;
+  -- tx_out2 는 확인 대기 상태이고 해시도 없으므로 수정이 허용되어야 한다
+  if raised then raise exception '[3-5] 확인 전 원장 수정이 막혔다 (허용되어야 한다)'; end if;
+
+  select id into hash_oos from public.register_data_hash(
+    'transaction_statement', 'inventory_transaction', tx_out2, bad_hash, null);
+
+  raised := false;
+  begin update public.inventory_transactions set statement_no = 'Y' where id = tx_out2;
+  exception when others then raised := sqlerrm like 'hashed_evidence_is_immutable%';
+  end;
+  if not raised then raise exception '[3-6] 해시 등록된 원장이 수정됨'; end if;
+
+  -- ===========================================================================
+  -- 4. 감사 로그 불변성
+  -- ===========================================================================
+  select count(*) into n from public.audit_logs;
+  if n < 5 then raise exception '[4-1] 감사 로그가 기록되지 않음 (%)', n; end if;
+
+  raised := false;
+  begin update public.audit_logs set action = 'delivery.confirmed';
+  exception when others then raised := true; end;
+  if not raised then raise exception '[4-2] 감사 로그가 수정됨'; end if;
+
+  raised := false;
+  begin delete from public.audit_logs;
+  exception when others then raised := true; end;
+  if not raised then raise exception '[4-3] 감사 로그가 삭제됨'; end if;
+
+  -- ===========================================================================
+  -- 5. 열람 요청 (범위·권한)
+  -- ===========================================================================
+  raised := false;
+  begin perform public.request_data_access(co_buy, array[tx_out1], '부적절');
+  exception when others then raised := sqlerrm like 'requester_must_be_financial_institution%';
+  end;
+  if not raised then raise exception '[5-1] 비금융기관의 열람 요청이 허용됨'; end if;
+
+  perform set_config('request.jwt.claims', json_build_object('sub', u_fin::text)::text, true);
+
+  raised := false;
+  begin perform public.request_data_access(co_sup, array[tx_in], '출고 아님');
+  exception when others then raised := sqlerrm like 'scope_transaction_not_owned%';
+  end;
+  if not raised then raise exception '[5-2] 출고가 아닌 기록이 범위에 허용됨'; end if;
+
+  raised := false;
+  begin perform public.request_data_access(co_sup, array[tx_out1, item_b], '제3자 섞임');
+  exception when others then raised := sqlerrm like 'scope_transaction_not_owned%';
+  end;
+  if not raised then raise exception '[5-3] 대상 기업 소유가 아닌 항목이 범위에 허용됨'; end if;
+
+  select id into req_ok from public.request_data_access(co_sup, array[tx_out1], '담보대출 심사');
+  select id into req_pending from public.request_data_access(co_sup, array[tx_out2], '미승인 유지');
+
+  raised := false;
+  begin perform public.resolve_data_access(req_ok, 'approve', 72);
+  exception when others then raised := sqlerrm like 'tenant_mismatch%';
+  end;
+  if not raised then raise exception '[5-4] 금융기관이 자기 요청을 승인함'; end if;
+
+  raised := false;
+  begin select count(*) into n from public.get_approved_evidence(req_ok);
+  exception when others then raised := sqlerrm like 'access_not_approved%';
+  end;
+  if not raised then raise exception '[5-5] 미승인 상태에서 열람됨'; end if;
+
+  -- 무관한 제3자는 요청 자체를 볼 수 없다
+  perform set_config('request.jwt.claims', json_build_object('sub', u_nobody::text)::text, true);
+  select count(*) into n from public.access_requests;
+  if n <> 0 then raise exception '[5-6] 제3자가 열람 요청을 조회 (%)', n; end if;
+
+  -- 협력사가 승인
+  perform set_config('request.jwt.claims', json_build_object('sub', u_sup::text)::text, true);
+  perform public.resolve_data_access(req_ok, 'approve', 72);
+
+  raised := false;
+  begin perform public.resolve_data_access(req_ok, 'reject');
+  exception when others then raised := sqlerrm like 'access_already_resolved%';
+  end;
+  if not raised then raise exception '[5-7] 중복 승인이 허용됨'; end if;
+
+  -- ===========================================================================
+  -- 6. 최소 정보 공개
+  -- ===========================================================================
+  select count(*) into n
+    from pg_proc p, unnest(p.proargnames) as argname
+   where p.proname = 'get_approved_evidence' and argname in ('quantity', 'unit_price', 'item_id');
+  if n <> 0 then raise exception '[6-1] 최소공개 위반: 수량·단가·품목이 반환 컬럼에 있다'; end if;
+
+  perform set_config('request.jwt.claims', json_build_object('sub', u_fin::text)::text, true);
+
+  select count(*) into n from public.inventory_transactions;
+  if n <> 0 then raise exception '[6-2] 금융기관이 원장 행에 직접 접근 (%)', n; end if;
+
+  select count(*) into n from public.data_hashes;
+  if n <> 0 then raise exception '[6-3] 금융기관이 해시 레코드를 조회 (%)', n; end if;
+
+  select count(*), max(amount) into n, v_amount from public.get_approved_evidence(req_ok);
+  if n <> 1 then raise exception '[6-4] 승인 범위 열람 결과 % 건 (기대 1)', n; end if;
+  if v_amount <> 45000 then raise exception '[6-5] 채권 금액 % (기대 45000)', v_amount; end if;
+
+  -- ===========================================================================
+  -- 7. 봉인 전달 (종단간)
+  -- ===========================================================================
+  raised := false;
+  begin perform public.register_public_key(jwk || jsonb_build_object('d', 'c2VjcmV0'));
+  exception when others then raised := sqlerrm like 'private_key_rejected%';
+  end;
+  if not raised then raise exception '[7-1] 비밀키 성분이 포함된 JWK 가 저장됨'; end if;
+
+  perform public.register_public_key(jwk);
+
+  perform set_config('request.jwt.claims', json_build_object('sub', u_sup::text)::text, true);
+
+  raised := false;
+  begin perform public.seal_evidence_transfer(req_ok, hash1, 'bad/path.sealed', 'a2V5', 'aXY=', 10);
+  exception when others then raised := sqlerrm like 'storage_path_mismatch%';
+  end;
+  if not raised then raise exception '[7-2] 잘못된 전달 경로가 허용됨'; end if;
+
+  raised := false;
+  begin perform public.seal_evidence_transfer(req_pending, hash_oos,
+    co_fin::text || '/' || req_pending::text || '/x.sealed', 'a2V5', 'aXY=', 10);
+  exception when others then raised := sqlerrm like 'access_not_approved%';
+  end;
+  if not raised then raise exception '[7-3] 미승인 요청으로 전달이 생성됨'; end if;
+
+  raised := false;
+  begin perform public.seal_evidence_transfer(req_ok, hash_oos,
+    co_fin::text || '/' || req_ok::text || '/y.sealed', 'a2V5', 'aXY=', 10);
+  exception when others then raised := sqlerrm like 'source_out_of_scope%';
+  end;
+  if not raised then raise exception '[7-4] 승인 범위 밖 증빙이 전달됨'; end if;
+
+  select id into transfer1 from public.seal_evidence_transfer(req_ok, hash1,
+    co_fin::text || '/' || req_ok::text || '/s1.sealed', 'd3JhcA==', 'aXZpdml2', 100);
+  select id into transfer2 from public.seal_evidence_transfer(req_ok, hash1,
+    co_fin::text || '/' || req_ok::text || '/s2.sealed', 'd3JhcDI=', 'aXZpdml2', 100);
+
+  raised := false;
+  begin perform public.record_transfer_verification(transfer1, good_hash);
+  exception when others then raised := sqlerrm like 'tenant_mismatch%';
+  end;
+  if not raised then raise exception '[7-5] 발신자가 자기 전달을 검증함'; end if;
+
+  perform set_config('request.jwt.claims', json_build_object('sub', u_fin::text)::text, true);
+
+  select * into rec from public.get_evidence_inbox() where transfer_id = transfer1;
+  if rec.commitment_hash <> good_hash then raise exception '[7-6] 커밋먼트 해시 불일치'; end if;
+  if rec.wrapped_key is null or rec.storage_path is null then
+    raise exception '[7-7] 유효 기간 내인데 봉인 키·경로가 제공되지 않음';
+  end if;
+
+  select matched into flag from public.record_transfer_verification(transfer1, bad_hash);
+  if flag then raise exception '[7-8] 불일치가 일치로 판정됨'; end if;
+
+  raised := false;
+  begin perform public.record_transfer_verification(transfer1, good_hash);
+  exception when others then raised := sqlerrm like 'transfer_already_verified%';
+  end;
+  if not raised then raise exception '[7-9] 재검증이 허용됨'; end if;
+
+  select matched into flag from public.record_transfer_verification(transfer2, good_hash);
+  if not flag then raise exception '[7-10] 일치가 불일치로 판정됨'; end if;
+
+  raised := false;
+  begin delete from public.evidence_transfers where id = transfer2;
+  exception when others then raised := true; end;
+  select count(*) into n from public.evidence_transfers where id = transfer2;
+  if not raised or n <> 1 then raise exception '[7-11] 전달 기록이 삭제됨'; end if;
+
+  -- ===========================================================================
+  -- 8. 키 자료
+  -- ===========================================================================
+  perform set_config('request.jwt.claims', json_build_object('sub', u_sup::text)::text, true);
+
+  txt := public.set_encryption_salt('ZGlmZmVyZW50LXNhbHQtMQ==');
+  if txt <> 'YXNzZXJ0LXRlc3Qtc2FsdA==' then
+    raise exception '[8-1] salt 가 두 번 설정됨 (%)', txt;
+  end if;
+
+  raised := false;
+  begin update public.companies set encryption_salt = 'b3RoZXItc2FsdC12YWx1ZQ==' where id = co_sup;
+  exception when others then raised := sqlerrm like 'immutable_encryption_salt%';
+  end;
+  if not raised then raise exception '[8-2] salt 변경이 차단되지 않음'; end if;
+
+  raised := false;
+  begin update public.companies set company_type = 'financial_institution' where id = co_sup;
+  exception when others then raised := sqlerrm like 'immutable_company_type%';
+  end;
+  if not raised then raise exception '[8-3] 기업 유형 변경(권한 상승)이 허용됨'; end if;
+
+  -- ===========================================================================
+  -- 9. 거래처 자동 연결
+  -- ===========================================================================
+  perform set_config('request.jwt.claims', json_build_object('sub', u_out::text)::text, true);
+  perform public.bootstrap_company_and_owner(
+    '6667778881', '단정미가입', '대표D', 'buyer', '담당D', 2::smallint, null, null);
+
+  select count(*) into n from public.partners
+   where id = p_unlinked and partner_company_id is not null;
+  if n <> 1 then raise exception '[9-1] 사업자등록번호 일치 거래처가 자동 연결되지 않음'; end if;
+
+  select count(*) into n from public.partners
+   where id = p_unlinked and verification_status = 'unverified';
+  if n <> 1 then raise exception '[9-2] 자동 연결이 확인 상태를 변경했다'; end if;
+
+  raised := false;
+  begin update public.partners set name = '조작' where id = p_unlinked;
+  exception when others then raised := sqlerrm like 'counterparty_may_only_update_verification%';
+  end;
+  if not raised then raise exception '[9-3] 연결된 상대 기업이 거래처 정보를 수정함'; end if;
+
+  perform set_config('request.jwt.claims', json_build_object('sub', u_sup::text)::text, true);
+  select public.request_delivery_confirmations(p_unlinked) into n;
+  if n <> 1 then raise exception '[9-4] 과거 납품 백필 % 건 (기대 1)', n; end if;
+
+  select public.request_delivery_confirmations(p_unlinked) into n;
+  if n <> 0 then raise exception '[9-5] 중복 백필 % 건 (기대 0)', n; end if;
+
+  -- ===========================================================================
+  -- 10. 직원 초대
+  -- ===========================================================================
+  select id into inv1 from public.invite_user('Assert-Buy@test.LOCAL', 'staff');
+
+  raised := false;
+  begin perform public.invite_user('assert-sup@test.local', 'staff');
+  exception when others then raised := sqlerrm like 'user_already_member%';
+  end;
+  if not raised then raise exception '[10-1] 기존 구성원 초대가 허용됨'; end if;
+
+  -- 초대 이메일과 다른 계정은 수락할 수 없다 (u_nobody 는 assert-nobody@…)
+  perform set_config('request.jwt.claims', json_build_object('sub', u_nobody::text)::text, true);
+  select count(*) into n from public.get_my_invitations();
+  if n <> 0 then raise exception '[10-2] 남의 초대가 조회됨 (%)', n; end if;
+
+  raised := false;
+  begin perform public.accept_invitation(inv1, '침입자');
+  exception when others then raised := sqlerrm like 'invitation_email_mismatch%';
+  end;
+  if not raised then raise exception '[10-3] 이메일 불일치 계정이 합류함'; end if;
+
+  -- ===========================================================================
+  -- 11. anon 권한
+  -- ===========================================================================
+  perform set_config('role', 'none', true);
+
+  select count(*) into n
+    from pg_class c join pg_namespace ns on ns.oid = c.relnamespace
+   where ns.nspname = 'public' and c.relkind in ('r','v')
+     and has_table_privilege('anon', c.oid, 'SELECT');
+  if n <> 0 then raise exception '[11-1] anon 이 읽을 수 있는 관계가 % 개 있다', n; end if;
+
+  select count(*) into n
+    from pg_proc p join pg_namespace ns on ns.oid = p.pronamespace
+   where ns.nspname = 'public' and has_function_privilege('anon', p.oid, 'EXECUTE');
+  if n <> 0 then raise exception '[11-2] anon 이 실행할 수 있는 함수가 % 개 있다', n; end if;
+
+  select count(*) into n
+    from pg_class c join pg_namespace ns on ns.oid = c.relnamespace
+   where ns.nspname = 'public' and c.relkind = 'r' and not c.relrowsecurity;
+  if n <> 0 then raise exception '[11-3] RLS 가 없는 테이블이 % 개 있다', n; end if;
+
+  raise notice 'ALL ASSERTIONS PASSED';
+end;
+$$;
+
+rollback;
