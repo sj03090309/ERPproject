@@ -305,6 +305,27 @@ cp .env.example .env.local   # Supabase URL / publishable key 입력
 npm run dev
 ```
 
+### 배포 (Vercel)
+
+```bash
+vercel link            # 프로젝트 연결 (최초 1회)
+vercel env add NEXT_PUBLIC_SUPABASE_URL production
+vercel env add NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY production
+vercel --prod
+```
+
+배포 후 **Supabase 대시보드에서 반드시 함께 설정**할 것:
+
+| 위치 | 설정 | 이유 |
+| --- | --- | --- |
+| Authentication → URL Configuration | Site URL 을 배포 도메인으로 | 이메일 확인 링크가 localhost 로 가지 않게 |
+| Authentication → URL Configuration | Redirect URLs 에 배포 도메인 추가 | 인증 콜백 허용 |
+
+`service_role` 키는 어디에도 넣지 않는다. 이 애플리케이션은 사용자 세션으로만 동작한다.
+
+**공개 배포 시 주의**: 아래 시드 계정의 비밀번호는 이 저장소에 적혀 있다. 공개 URL 로
+배포한다면 배포용 계정의 비밀번호는 반드시 저장소에 없는 값으로 교체할 것.
+
 ### 시드 데이터 (개발용)
 
 `supabase/seed.sql` 은 빈 DB 에서만 실행된다. 실제 RPC 를 그대로 호출하므로
