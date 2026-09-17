@@ -125,12 +125,36 @@ export const confirmationStatusSchema = z.enum(['pending', 'confirmed', 'dispute
 export const companyTypeSchema = z.enum(['supplier', 'buyer', 'financial_institution']);
 
 // 인증 · 온보딩 ---------------------------------------------------------------
+const emailField = z
+  .string()
+  .trim()
+  .refine((value) => /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(value), '이메일 형식이 올바르지 않습니다');
+
+/**
+ * 로그인용. 기존 비밀번호를 거부하면 안 되므로 형식만 느슨하게 본다.
+ * 실제 정책 판정은 Supabase Auth 가 한다.
+ */
 export const credentialsSchema = z.object({
-  email: z
+  email: emailField,
+  password: z.string().min(1, '비밀번호를 입력해 주세요').max(200),
+});
+
+// Supabase Auth 의 Email 프로바이더 정책(최소 길이 + 대소문자·숫자·기호)과 맞춘 값.
+// 대시보드 정책을 바꾸면 이 상수도 함께 조정해야 한다.
+export const PASSWORD_MIN_LENGTH = 8;
+const PASSWORD_SYMBOLS = /[!@#$%^&*()_+\-=[\]{};'\\:"|<>?,./`~]/;
+
+/** 회원가입용. 서버에 다녀오기 전에 같은 기준으로 먼저 걸러 준다. */
+export const signUpSchema = z.object({
+  email: emailField,
+  password: z
     .string()
-    .trim()
-    .refine((value) => /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(value), '이메일 형식이 올바르지 않습니다'),
-  password: z.string().min(8, '비밀번호는 8자 이상이어야 합니다').max(200),
+    .min(PASSWORD_MIN_LENGTH, `비밀번호는 ${PASSWORD_MIN_LENGTH}자 이상이어야 합니다`)
+    .max(200)
+    .refine((value) => /[a-z]/.test(value), '소문자를 포함해야 합니다')
+    .refine((value) => /[A-Z]/.test(value), '대문자를 포함해야 합니다')
+    .refine((value) => /\d/.test(value), '숫자를 포함해야 합니다')
+    .refine((value) => PASSWORD_SYMBOLS.test(value), '기호를 포함해야 합니다'),
 });
 
 export const bootstrapCompanySchema = z.object({
@@ -397,6 +421,7 @@ export function parseInput<S extends z.ZodType>(
 
 // 페이로드 타입 --------------------------------------------------------------
 export type CredentialsInput = z.input<typeof credentialsSchema>;
+export type SignUpInput = z.input<typeof signUpSchema>;
 export type BootstrapCompanyInput = z.input<typeof bootstrapCompanySchema>;
 export type CreatePartnerInput = z.input<typeof createPartnerSchema>;
 export type UpdatePartnerInput = z.input<typeof updatePartnerSchema>;

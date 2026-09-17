@@ -3,6 +3,7 @@
 import { useRouter } from 'next/navigation';
 import { useState, useTransition } from 'react';
 import { signIn, signUp } from '@/app/actions/auth';
+import { PASSWORD_MIN_LENGTH } from '@/lib/validation';
 import { Alert, Button, Card, Field, Input } from '@/components/ui';
 
 type Mode = 'signin' | 'signup';
@@ -13,17 +14,20 @@ export function LoginForm() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [message, setMessage] = useState<{ tone: 'danger' | 'ok'; text: string } | null>(null);
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string[]>>({});
   const [pending, startTransition] = useTransition();
 
   function submit(event: React.FormEvent) {
     event.preventDefault();
     setMessage(null);
+    setFieldErrors({});
 
     startTransition(async () => {
       if (mode === 'signup') {
         const result = await signUp({ email, password });
         if (!result.ok) {
           setMessage({ tone: 'danger', text: result.error.message });
+          setFieldErrors(result.error.fieldErrors ?? {});
           return;
         }
 
@@ -40,6 +44,7 @@ export function LoginForm() {
         const result = await signIn({ email, password });
         if (!result.ok) {
           setMessage({ tone: 'danger', text: result.error.message });
+          setFieldErrors(result.error.fieldErrors ?? {});
           return;
         }
       }
@@ -71,7 +76,7 @@ export function LoginForm() {
       }
     >
       <form className="space-y-3" onSubmit={submit}>
-        <Field label="이메일" required>
+        <Field label="이메일" error={fieldErrors.email?.[0]} required>
           <Input
             type="email"
             autoComplete="email"
@@ -82,13 +87,22 @@ export function LoginForm() {
           />
         </Field>
 
-        <Field label="비밀번호" hint={mode === 'signup' ? '8자 이상' : undefined} required>
+        <Field
+          label="비밀번호"
+          error={fieldErrors.password?.[0]}
+          hint={
+            mode === 'signup'
+              ? `${PASSWORD_MIN_LENGTH}자 이상 · 대문자·소문자·숫자·기호를 모두 포함`
+              : undefined
+          }
+          required
+        >
           <Input
             type="password"
             autoComplete={mode === 'signin' ? 'current-password' : 'new-password'}
             value={password}
             required
-            minLength={8}
+            minLength={mode === 'signup' ? PASSWORD_MIN_LENGTH : undefined}
             onChange={(event) => setPassword(event.target.value)}
           />
         </Field>

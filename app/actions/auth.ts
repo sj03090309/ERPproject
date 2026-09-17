@@ -1,14 +1,17 @@
 'use server';
 
 import { redirect } from 'next/navigation';
+import { AuthWeakPasswordError, type AuthError } from '@supabase/supabase-js';
 import { createSupabaseServerClient } from '@/lib/supabase/server';
 import { fail, ok, toActionError, type ActionResult } from '@/lib/errors';
 import {
   bootstrapCompanySchema,
   credentialsSchema,
   parseInput,
+  signUpSchema,
   type BootstrapCompanyInput,
   type CredentialsInput,
+  type SignUpInput,
 } from '@/lib/validation';
 import type { Company } from '@/types/erp';
 
@@ -51,6 +54,44 @@ export async function getSessionProfile(): Promise<
   };
 }
 
+/**
+ * Supabase Auth 오류 → 사용자 메시지.
+ * HTTP status 가 아니라 error.code 로 분기한다. 같은 422 안에
+ * '이미 등록된 이메일'과 '비밀번호 강도 미달'이 함께 들어오기 때문이다.
+ */
+function describeAuthError(error: AuthError): ActionResult<never> {
+  switch (error.code) {
+    case 'invalid_credentials':
+      return fail('UNAUTHENTICATED', '이메일 또는 비밀번호가 올바르지 않습니다.');
+    case 'email_not_confirmed':
+      return fail('UNAUTHENTICATED', '이메일 인증이 완료되지 않았습니다. 받은 메일에서 인증을 완료해 주세요.');
+    case 'user_already_exists':
+    case 'email_exists':
+      return fail('DUPLICATE', '이미 등록된 이메일입니다.');
+    case 'weak_password':
+      return fail('VALIDATION_FAILED', describeWeakPassword(error));
+    case 'over_request_rate_limit':
+    case 'over_email_send_rate_limit':
+      return fail('UNEXPECTED', '요청이 너무 많습니다. 잠시 후 다시 시도해 주세요.');
+    default:
+      return fail('UNEXPECTED', error.message);
+  }
+}
+
+/** 프로젝트의 비밀번호 정책(길이·문자 종류·유출 여부)에 따라 미달 사유가 달라진다 */
+function describeWeakPassword(error: AuthError): string {
+  const reasons = error instanceof AuthWeakPasswordError ? error.reasons : [];
+  const detail = [
+    reasons.includes('length') ? '길이가 부족합니다' : null,
+    reasons.includes('characters') ? '대소문자·숫자·기호를 모두 포함해야 합니다' : null,
+    reasons.includes('pwned') ? '유출된 적이 있는 비밀번호입니다' : null,
+  ]
+    .filter(Boolean)
+    .join(' · ');
+
+  return detail ? `비밀번호 요건 미달: ${detail}` : '비밀번호가 보안 요건을 만족하지 않습니다.';
+}
+
 export async function signIn(input: CredentialsInput): Promise<ActionResult<null>> {
   const parsed = parseInput(credentialsSchema, input);
   if (!parsed.ok) return parsed;
@@ -61,12 +102,7 @@ export async function signIn(input: CredentialsInput): Promise<ActionResult<null
     password: parsed.data.password,
   });
 
-  if (error) {
-    if (error.status === 400) {
-      return fail('UNAUTHENTICATED', '이메일 또는 비밀번호가 올바르지 않습니다.');
-    }
-    return fail('UNEXPECTED', error.message);
-  }
+  if (error) return describeAuthError(error);
 
   return ok(null);
 }
@@ -75,8 +111,8 @@ export interface SignUpResult {
   needsEmailConfirmation: boolean;
 }
 
-export async function signUp(input: CredentialsInput): Promise<ActionResult<SignUpResult>> {
-  const parsed = parseInput(credentialsSchema, input);
+export async function signUp(input: SignUpInput): Promise<ActionResult<SignUpResult>> {
+  const parsed = parseInput(signUpSchema, input);
   if (!parsed.ok) return parsed;
 
   const supabase = await createSupabaseServerClient();
@@ -85,12 +121,7 @@ export async function signUp(input: CredentialsInput): Promise<ActionResult<Sign
     password: parsed.data.password,
   });
 
-  if (error) {
-    if (error.status === 422) {
-      return fail('DUPLICATE', '이미 등록된 이메일입니다.');
-    }
-    return fail('UNEXPECTED', error.message);
-  }
+  if (error) return describeAuthError(error);
 
   // 프로젝트 설정에 따라 이메일 확인이 필요할 수 있다(세션이 발급되지 않는다)
   return ok({ needsEmailConfirmation: data.session === null });
