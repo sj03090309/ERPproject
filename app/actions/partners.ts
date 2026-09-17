@@ -1,0 +1,188 @@
+'use server';
+
+import { resolveActionContext } from '@/lib/auth';
+import { fail, ok, toActionError, type ActionResult } from '@/lib/errors';
+import {
+  createPartnerSchema,
+  listPartnersSchema,
+  parseInput,
+  partnerIdSchema,
+  respondPartnerVerificationSchema,
+  updatePartnerSchema,
+  type CreatePartnerInput,
+  type ListPartnersInput,
+  type PartnerIdInput,
+  type RespondPartnerVerificationInput,
+  type UpdatePartnerInput,
+} from '@/lib/validation';
+import type { Partner } from '@/types/erp';
+import type { TablesUpdate } from '@/types/database';
+
+/** 거래처 등록. 사업자등록번호는 체크디짓까지 검증하고, 테넌트 내 중복은 DB 제약으로 막는다. */
+export async function createPartner(input: CreatePartnerInput): Promise<ActionResult<Partner>> {
+  const parsed = parseInput(createPartnerSchema, input);
+  if (!parsed.ok) return parsed;
+
+  const context = await resolveActionContext();
+  if (!context.ok) return context;
+
+  const { supabase, companyId } = context.data;
+  const values = parsed.data;
+
+  if (values.partnerCompanyId === companyId) {
+    return fail('VALIDATION_FAILED', '자사를 거래처로 등록할 수 없습니다.');
+  }
+
+  const { data, error } = await supabase
+    .from('partners')
+    .insert({
+      company_id: companyId,
+      partner_company_id: values.partnerCompanyId ?? null,
+      name: values.name,
+      business_registration_number: values.businessRegistrationNumber ?? null,
+      representative_name: values.representativeName ?? null,
+      industry: values.industry ?? null,
+      address: values.address ?? null,
+      partner_type: values.partnerType,
+      contact_name: values.contactName ?? null,
+      contact_phone: values.contactPhone ?? null,
+      contact_email: values.contactEmail ?? null,
+      payment_method: values.paymentMethod,
+      payment_term_days: values.paymentTermDays,
+    })
+    .select()
+    .single();
+
+  if (error) return { ok: false, error: toActionError(error) };
+  return ok(data);
+}
+
+/**
+ * 거래처 부분 수정. 값을 주지 않은 항목은 변경하지 않는다.
+ * 거래관계 확인 상태는 이 액션으로 바꿀 수 없다(requestPartnerVerification / respondPartnerVerification).
+ */
+export async function updatePartner(input: UpdatePartnerInput): Promise<ActionResult<Partner>> {
+  const parsed = parseInput(updatePartnerSchema, input);
+  if (!parsed.ok) return parsed;
+
+  const context = await resolveActionContext();
+  if (!context.ok) return context;
+
+  const { supabase, companyId } = context.data;
+  const { id, ...values } = parsed.data;
+
+  if (values.partnerCompanyId === companyId) {
+    return fail('VALIDATION_FAILED', '자사를 거래처로 등록할 수 없습니다.');
+  }
+
+  const patch: TablesUpdate<'partners'> = {};
+  if (values.name !== undefined) patch.name = values.name;
+  if (values.partnerType !== undefined) patch.partner_type = values.partnerType;
+  if (values.partnerCompanyId !== undefined) patch.partner_company_id = values.partnerCompanyId;
+  if (values.businessRegistrationNumber !== undefined) {
+    patch.business_registration_number = values.businessRegistrationNumber;
+  }
+  if (values.representativeName !== undefined) patch.representative_name = values.representativeName;
+  if (values.industry !== undefined) patch.industry = values.industry;
+  if (values.address !== undefined) patch.address = values.address;
+  if (values.contactName !== undefined) patch.contact_name = values.contactName;
+  if (values.contactPhone !== undefined) patch.contact_phone = values.contactPhone;
+  if (values.contactEmail !== undefined) patch.contact_email = values.contactEmail;
+  if (values.paymentMethod !== undefined) patch.payment_method = values.paymentMethod;
+  if (values.paymentTermDays !== undefined) patch.payment_term_days = values.paymentTermDays;
+
+  if (Object.keys(patch).length === 0) {
+    return fail('VALIDATION_FAILED', '변경할 항목이 없습니다.');
+  }
+
+  const { data, error } = await supabase
+    .from('partners')
+    .update(patch)
+    .eq('id', id)
+    .eq('company_id', companyId)
+    .select()
+    .single();
+
+  if (error) {
+    if (error.code === 'PGRST116') return fail('NOT_FOUND', '거래처를 찾을 수 없습니다.');
+    return { ok: false, error: toActionError(error) };
+  }
+  return ok(data);
+}
+
+export async function listPartners(
+  input: ListPartnersInput = {},
+): Promise<ActionResult<{ rows: Partner[]; total: number }>> {
+  const parsed = parseInput(listPartnersSchema, input);
+  if (!parsed.ok) return parsed;
+
+  const context = await resolveActionContext();
+  if (!context.ok) return context;
+
+  const { supabase, companyId } = context.data;
+  const { partnerType, verificationStatus, search, limit, offset } = parsed.data;
+
+  let query = supabase
+    .from('partners')
+    .select('*', { count: 'exact' })
+    .eq('company_id', companyId)
+    .order('created_at', { ascending: false })
+    .range(offset, offset + limit - 1);
+
+  if (partnerType) {
+    // 'both' 로 등록된 거래처는 매입/매출 양쪽 조회에 모두 포함되어야 한다
+    query = partnerType === 'both' ? query.eq('partner_type', 'both') : query.in('partner_type', [partnerType, 'both']);
+  }
+  if (verificationStatus) query = query.eq('verification_status', verificationStatus);
+  if (search) query = query.ilike('name', `%${search}%`);
+
+  const { data, error, count } = await query;
+  if (error) return { ok: false, error: toActionError(error) };
+
+  return ok({ rows: data ?? [], total: count ?? 0 });
+}
+
+/** 상대 기업에 거래관계 확인을 요청한다 (unverified/pending → pending). */
+export async function requestPartnerVerification(
+  input: PartnerIdInput,
+): Promise<ActionResult<Partner>> {
+  const parsed = parseInput(partnerIdSchema, input);
+  if (!parsed.ok) return parsed;
+
+  const context = await resolveActionContext();
+  if (!context.ok) return context;
+
+  const { supabase, request } = context.data;
+
+  const { data, error } = await supabase.rpc('request_partner_verification', {
+    p_partner_id: parsed.data.partnerId,
+    p_ip_address: request.ipAddress ?? undefined,
+    p_user_agent: request.userAgent ?? undefined,
+  });
+
+  if (error) return { ok: false, error: toActionError(error) };
+  return ok(data as Partner);
+}
+
+/** 확인 요청을 받은 상대 기업이 거래관계를 확인/거부한다. */
+export async function respondPartnerVerification(
+  input: RespondPartnerVerificationInput,
+): Promise<ActionResult<Partner>> {
+  const parsed = parseInput(respondPartnerVerificationSchema, input);
+  if (!parsed.ok) return parsed;
+
+  const context = await resolveActionContext();
+  if (!context.ok) return context;
+
+  const { supabase, request } = context.data;
+
+  const { data, error } = await supabase.rpc('respond_partner_verification', {
+    p_partner_id: parsed.data.partnerId,
+    p_decision: parsed.data.decision,
+    p_ip_address: request.ipAddress ?? undefined,
+    p_user_agent: request.userAgent ?? undefined,
+  });
+
+  if (error) return { ok: false, error: toActionError(error) };
+  return ok(data as Partner);
+}

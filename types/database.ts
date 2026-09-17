@@ -1,0 +1,836 @@
+// 이 파일은 Supabase 스키마에서 생성됩니다. 직접 수정하지 마세요.
+// 재생성: supabase gen types typescript --project-id mjawogjncaxksgjrxput > types/database.ts
+
+export type Json =
+  | string
+  | number
+  | boolean
+  | null
+  | { [key: string]: Json | undefined }
+  | Json[]
+
+export type Database = {
+  // Allows to automatically instantiate createClient with right options
+  // instead of createClient<Database, { PostgrestVersion: 'XX' }>(URL, KEY)
+  __InternalSupabase: {
+    PostgrestVersion: "14.5"
+  }
+  public: {
+    Tables: {
+      audit_logs: {
+        Row: {
+          action: Database["public"]["Enums"]["audit_action"]
+          actor_company_id: string | null
+          actor_id: string | null
+          id: number
+          ip_address: unknown
+          metadata: Json
+          target_company_id: string | null
+          target_id: string | null
+          target_resource: string
+          timestamp: string
+          user_agent: string | null
+        }
+        Insert: {
+          action: Database["public"]["Enums"]["audit_action"]
+          actor_company_id?: string | null
+          actor_id?: string | null
+          id?: never
+          ip_address?: unknown
+          metadata?: Json
+          target_company_id?: string | null
+          target_id?: string | null
+          target_resource: string
+          timestamp?: string
+          user_agent?: string | null
+        }
+        Update: {
+          action?: Database["public"]["Enums"]["audit_action"]
+          actor_company_id?: string | null
+          actor_id?: string | null
+          id?: never
+          ip_address?: unknown
+          metadata?: Json
+          target_company_id?: string | null
+          target_id?: string | null
+          target_resource?: string
+          timestamp?: string
+          user_agent?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "audit_logs_actor_company_id_fkey"
+            columns: ["actor_company_id"]
+            isOneToOne: false
+            referencedRelation: "companies"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "audit_logs_actor_id_fkey"
+            columns: ["actor_id"]
+            isOneToOne: false
+            referencedRelation: "users"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "audit_logs_target_company_id_fkey"
+            columns: ["target_company_id"]
+            isOneToOne: false
+            referencedRelation: "companies"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      companies: {
+        Row: {
+          address: string | null
+          business_registration_number: string
+          company_type: Database["public"]["Enums"]["company_type"]
+          created_at: string
+          id: string
+          industry: string | null
+          name: string
+          representative_name: string
+          tier: number | null
+        }
+        Insert: {
+          address?: string | null
+          business_registration_number: string
+          company_type: Database["public"]["Enums"]["company_type"]
+          created_at?: string
+          id?: string
+          industry?: string | null
+          name: string
+          representative_name: string
+          tier?: number | null
+        }
+        Update: {
+          address?: string | null
+          business_registration_number?: string
+          company_type?: Database["public"]["Enums"]["company_type"]
+          created_at?: string
+          id?: string
+          industry?: string | null
+          name?: string
+          representative_name?: string
+          tier?: number | null
+        }
+        Relationships: []
+      }
+      delivery_confirmations: {
+        Row: {
+          confirmation_method: Database["public"]["Enums"]["confirmation_method"]
+          confirmed_at: string | null
+          confirming_company_id: string
+          created_at: string
+          dispute_reason: string | null
+          id: string
+          inventory_transaction_id: string
+          status: Database["public"]["Enums"]["confirmation_status"]
+        }
+        Insert: {
+          confirmation_method?: Database["public"]["Enums"]["confirmation_method"]
+          confirmed_at?: string | null
+          confirming_company_id: string
+          created_at?: string
+          dispute_reason?: string | null
+          id?: string
+          inventory_transaction_id: string
+          status?: Database["public"]["Enums"]["confirmation_status"]
+        }
+        Update: {
+          confirmation_method?: Database["public"]["Enums"]["confirmation_method"]
+          confirmed_at?: string | null
+          confirming_company_id?: string
+          created_at?: string
+          dispute_reason?: string | null
+          id?: string
+          inventory_transaction_id?: string
+          status?: Database["public"]["Enums"]["confirmation_status"]
+        }
+        Relationships: [
+          {
+            foreignKeyName: "delivery_confirmations_confirming_company_id_fkey"
+            columns: ["confirming_company_id"]
+            isOneToOne: false
+            referencedRelation: "companies"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "delivery_confirmations_inventory_transaction_id_fkey"
+            columns: ["inventory_transaction_id"]
+            isOneToOne: true
+            referencedRelation: "inventory_transactions"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      inventory_transactions: {
+        Row: {
+          amount: number | null
+          company_id: string
+          created_at: string
+          created_by: string
+          id: string
+          item_id: string
+          lot_number: string | null
+          partner_id: string | null
+          purchase_order_no: string | null
+          quantity: number
+          statement_no: string | null
+          tax_invoice_linked: boolean
+          tax_invoice_no: string | null
+          transaction_date: string
+          transaction_type: Database["public"]["Enums"]["transaction_type"]
+          unit_price: number
+          warehouse: string | null
+        }
+        Insert: {
+          amount?: number | null
+          company_id: string
+          created_at?: string
+          created_by: string
+          id?: string
+          item_id: string
+          lot_number?: string | null
+          partner_id?: string | null
+          purchase_order_no?: string | null
+          quantity: number
+          statement_no?: string | null
+          tax_invoice_linked?: boolean
+          tax_invoice_no?: string | null
+          transaction_date: string
+          transaction_type: Database["public"]["Enums"]["transaction_type"]
+          unit_price?: number
+          warehouse?: string | null
+        }
+        Update: {
+          amount?: number | null
+          company_id?: string
+          created_at?: string
+          created_by?: string
+          id?: string
+          item_id?: string
+          lot_number?: string | null
+          partner_id?: string | null
+          purchase_order_no?: string | null
+          quantity?: number
+          statement_no?: string | null
+          tax_invoice_linked?: boolean
+          tax_invoice_no?: string | null
+          transaction_date?: string
+          transaction_type?: Database["public"]["Enums"]["transaction_type"]
+          unit_price?: number
+          warehouse?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "inventory_transactions_company_id_fkey"
+            columns: ["company_id"]
+            isOneToOne: false
+            referencedRelation: "companies"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "inventory_transactions_created_by_fk"
+            columns: ["company_id", "created_by"]
+            isOneToOne: false
+            referencedRelation: "users"
+            referencedColumns: ["company_id", "id"]
+          },
+          {
+            foreignKeyName: "inventory_transactions_item_fk"
+            columns: ["company_id", "item_id"]
+            isOneToOne: false
+            referencedRelation: "inventory_balances"
+            referencedColumns: ["company_id", "item_id"]
+          },
+          {
+            foreignKeyName: "inventory_transactions_item_fk"
+            columns: ["company_id", "item_id"]
+            isOneToOne: false
+            referencedRelation: "items"
+            referencedColumns: ["company_id", "id"]
+          },
+          {
+            foreignKeyName: "inventory_transactions_partner_fk"
+            columns: ["company_id", "partner_id"]
+            isOneToOne: false
+            referencedRelation: "partners"
+            referencedColumns: ["company_id", "id"]
+          },
+        ]
+      }
+      items: {
+        Row: {
+          company_id: string
+          created_at: string
+          id: string
+          item_code: string
+          item_type: Database["public"]["Enums"]["item_type"]
+          name: string
+          safety_stock: number
+          spec: string | null
+          unit: string
+        }
+        Insert: {
+          company_id: string
+          created_at?: string
+          id?: string
+          item_code: string
+          item_type: Database["public"]["Enums"]["item_type"]
+          name: string
+          safety_stock?: number
+          spec?: string | null
+          unit?: string
+        }
+        Update: {
+          company_id?: string
+          created_at?: string
+          id?: string
+          item_code?: string
+          item_type?: Database["public"]["Enums"]["item_type"]
+          name?: string
+          safety_stock?: number
+          spec?: string | null
+          unit?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "items_company_id_fkey"
+            columns: ["company_id"]
+            isOneToOne: false
+            referencedRelation: "companies"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      partners: {
+        Row: {
+          address: string | null
+          business_registration_number: string | null
+          company_id: string
+          contact_email: string | null
+          contact_name: string | null
+          contact_phone: string | null
+          created_at: string
+          id: string
+          industry: string | null
+          name: string
+          partner_company_id: string | null
+          partner_type: Database["public"]["Enums"]["partner_type"]
+          payment_method: Database["public"]["Enums"]["payment_method"]
+          payment_term_days: number
+          representative_name: string | null
+          verification_status: Database["public"]["Enums"]["verification_status"]
+          verified_at: string | null
+        }
+        Insert: {
+          address?: string | null
+          business_registration_number?: string | null
+          company_id: string
+          contact_email?: string | null
+          contact_name?: string | null
+          contact_phone?: string | null
+          created_at?: string
+          id?: string
+          industry?: string | null
+          name: string
+          partner_company_id?: string | null
+          partner_type: Database["public"]["Enums"]["partner_type"]
+          payment_method?: Database["public"]["Enums"]["payment_method"]
+          payment_term_days?: number
+          representative_name?: string | null
+          verification_status?: Database["public"]["Enums"]["verification_status"]
+          verified_at?: string | null
+        }
+        Update: {
+          address?: string | null
+          business_registration_number?: string | null
+          company_id?: string
+          contact_email?: string | null
+          contact_name?: string | null
+          contact_phone?: string | null
+          created_at?: string
+          id?: string
+          industry?: string | null
+          name?: string
+          partner_company_id?: string | null
+          partner_type?: Database["public"]["Enums"]["partner_type"]
+          payment_method?: Database["public"]["Enums"]["payment_method"]
+          payment_term_days?: number
+          representative_name?: string | null
+          verification_status?: Database["public"]["Enums"]["verification_status"]
+          verified_at?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "partners_company_id_fkey"
+            columns: ["company_id"]
+            isOneToOne: false
+            referencedRelation: "companies"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "partners_partner_company_id_fkey"
+            columns: ["partner_company_id"]
+            isOneToOne: false
+            referencedRelation: "companies"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      users: {
+        Row: {
+          company_id: string
+          created_at: string
+          email: string
+          id: string
+          name: string
+          role: Database["public"]["Enums"]["user_role"]
+        }
+        Insert: {
+          company_id: string
+          created_at?: string
+          email: string
+          id: string
+          name: string
+          role?: Database["public"]["Enums"]["user_role"]
+        }
+        Update: {
+          company_id?: string
+          created_at?: string
+          email?: string
+          id?: string
+          name?: string
+          role?: Database["public"]["Enums"]["user_role"]
+        }
+        Relationships: [
+          {
+            foreignKeyName: "users_company_id_fkey"
+            columns: ["company_id"]
+            isOneToOne: false
+            referencedRelation: "companies"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+    }
+    Views: {
+      inventory_balances: {
+        Row: {
+          below_safety_stock: boolean | null
+          company_id: string | null
+          item_code: string | null
+          item_id: string | null
+          item_name: string | null
+          item_type: Database["public"]["Enums"]["item_type"] | null
+          last_transaction_date: string | null
+          quantity_on_hand: number | null
+          safety_stock: number | null
+          spec: string | null
+          total_inbound_quantity: number | null
+          total_outbound_amount: number | null
+          total_outbound_quantity: number | null
+          unit: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "items_company_id_fkey"
+            columns: ["company_id"]
+            isOneToOne: false
+            referencedRelation: "companies"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+    }
+    Functions: {
+      bootstrap_company_and_owner: {
+        Args: {
+          p_address?: string
+          p_business_registration_number: string
+          p_company_type: Database["public"]["Enums"]["company_type"]
+          p_industry?: string
+          p_name: string
+          p_representative_name: string
+          p_tier?: number
+          p_user_name: string
+        }
+        Returns: {
+          address: string | null
+          business_registration_number: string
+          company_type: Database["public"]["Enums"]["company_type"]
+          created_at: string
+          id: string
+          industry: string | null
+          name: string
+          representative_name: string
+          tier: number | null
+        }
+        SetofOptions: {
+          from: "*"
+          to: "companies"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
+      confirm_delivery: {
+        Args: {
+          p_confirmation_id: string
+          p_decision: string
+          p_dispute_reason?: string
+          p_ip_address?: unknown
+          p_user_agent?: string
+        }
+        Returns: {
+          confirmation_method: Database["public"]["Enums"]["confirmation_method"]
+          confirmed_at: string | null
+          confirming_company_id: string
+          created_at: string
+          dispute_reason: string | null
+          id: string
+          inventory_transaction_id: string
+          status: Database["public"]["Enums"]["confirmation_status"]
+        }
+        SetofOptions: {
+          from: "*"
+          to: "delivery_confirmations"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
+      record_inbound_transaction: {
+        Args: {
+          p_ip_address?: unknown
+          p_item_id: string
+          p_lot_number?: string
+          p_partner_id: string
+          p_purchase_order_no?: string
+          p_quantity: number
+          p_statement_no?: string
+          p_tax_invoice_no?: string
+          p_transaction_date: string
+          p_unit_price: number
+          p_user_agent?: string
+          p_warehouse?: string
+        }
+        Returns: {
+          amount: number | null
+          company_id: string
+          created_at: string
+          created_by: string
+          id: string
+          item_id: string
+          lot_number: string | null
+          partner_id: string | null
+          purchase_order_no: string | null
+          quantity: number
+          statement_no: string | null
+          tax_invoice_linked: boolean
+          tax_invoice_no: string | null
+          transaction_date: string
+          transaction_type: Database["public"]["Enums"]["transaction_type"]
+          unit_price: number
+          warehouse: string | null
+        }
+        SetofOptions: {
+          from: "*"
+          to: "inventory_transactions"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
+      record_outbound_transaction: {
+        Args: {
+          p_ip_address?: unknown
+          p_item_id: string
+          p_lot_number?: string
+          p_partner_id: string
+          p_purchase_order_no?: string
+          p_quantity: number
+          p_statement_no?: string
+          p_tax_invoice_no?: string
+          p_transaction_date: string
+          p_unit_price: number
+          p_user_agent?: string
+          p_warehouse?: string
+        }
+        Returns: {
+          amount: number | null
+          company_id: string
+          created_at: string
+          created_by: string
+          id: string
+          item_id: string
+          lot_number: string | null
+          partner_id: string | null
+          purchase_order_no: string | null
+          quantity: number
+          statement_no: string | null
+          tax_invoice_linked: boolean
+          tax_invoice_no: string | null
+          transaction_date: string
+          transaction_type: Database["public"]["Enums"]["transaction_type"]
+          unit_price: number
+          warehouse: string | null
+        }
+        SetofOptions: {
+          from: "*"
+          to: "inventory_transactions"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
+      request_partner_verification: {
+        Args: {
+          p_ip_address?: unknown
+          p_partner_id: string
+          p_user_agent?: string
+        }
+        Returns: {
+          address: string | null
+          business_registration_number: string | null
+          company_id: string
+          contact_email: string | null
+          contact_name: string | null
+          contact_phone: string | null
+          created_at: string
+          id: string
+          industry: string | null
+          name: string
+          partner_company_id: string | null
+          partner_type: Database["public"]["Enums"]["partner_type"]
+          payment_method: Database["public"]["Enums"]["payment_method"]
+          payment_term_days: number
+          representative_name: string | null
+          verification_status: Database["public"]["Enums"]["verification_status"]
+          verified_at: string | null
+        }
+        SetofOptions: {
+          from: "*"
+          to: "partners"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
+      respond_partner_verification: {
+        Args: {
+          p_decision: string
+          p_ip_address?: unknown
+          p_partner_id: string
+          p_user_agent?: string
+        }
+        Returns: {
+          address: string | null
+          business_registration_number: string | null
+          company_id: string
+          contact_email: string | null
+          contact_name: string | null
+          contact_phone: string | null
+          created_at: string
+          id: string
+          industry: string | null
+          name: string
+          partner_company_id: string | null
+          partner_type: Database["public"]["Enums"]["partner_type"]
+          payment_method: Database["public"]["Enums"]["payment_method"]
+          payment_term_days: number
+          representative_name: string | null
+          verification_status: Database["public"]["Enums"]["verification_status"]
+          verified_at: string | null
+        }
+        SetofOptions: {
+          from: "*"
+          to: "partners"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
+    }
+    Enums: {
+      audit_action:
+        | "partner.verification_requested"
+        | "partner.verification_confirmed"
+        | "inventory.inbound_recorded"
+        | "inventory.outbound_recorded"
+        | "delivery.confirmation_requested"
+        | "delivery.confirmed"
+        | "delivery.disputed"
+        | "hash.registered"
+        | "access.requested"
+        | "access.approved"
+        | "access.rejected"
+        | "access.expired"
+        | "verification.succeeded"
+        | "verification.failed"
+        | "data.transmitted"
+      company_type: "supplier" | "buyer" | "financial_institution"
+      confirmation_method: "in_platform" | "tax_invoice_match" | "manual_upload"
+      confirmation_status: "pending" | "confirmed" | "disputed"
+      item_type: "raw_material" | "wip" | "finished_goods"
+      partner_type: "vendor" | "customer" | "both"
+      payment_method: "cash" | "promissory_note" | "win_win_payment" | "other"
+      transaction_type: "inbound" | "outbound" | "adjustment"
+      user_role: "admin" | "staff"
+      verification_status: "unverified" | "pending" | "verified"
+    }
+    CompositeTypes: {
+      [_ in never]: never
+    }
+  }
+}
+
+type DatabaseWithoutInternals = Omit<Database, "__InternalSupabase">
+
+type DefaultSchema = DatabaseWithoutInternals[Extract<keyof Database, "public">]
+
+export type Tables<
+  DefaultSchemaTableNameOrOptions extends
+    | keyof (DefaultSchema["Tables"] & DefaultSchema["Views"])
+    | { schema: keyof DatabaseWithoutInternals },
+  TableName extends (DefaultSchemaTableNameOrOptions extends {
+    schema: keyof DatabaseWithoutInternals
+  }
+    ? keyof (DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"] &
+        DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Views"])
+    : never) = never,
+> = DefaultSchemaTableNameOrOptions extends {
+  schema: keyof DatabaseWithoutInternals
+}
+  ? (DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"] &
+      DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Views"])[TableName] extends {
+      Row: infer R
+    }
+    ? R
+    : never
+  : DefaultSchemaTableNameOrOptions extends keyof (DefaultSchema["Tables"] &
+        DefaultSchema["Views"])
+    ? (DefaultSchema["Tables"] &
+        DefaultSchema["Views"])[DefaultSchemaTableNameOrOptions] extends {
+        Row: infer R
+      }
+      ? R
+      : never
+    : never
+
+export type TablesInsert<
+  DefaultSchemaTableNameOrOptions extends
+    | keyof DefaultSchema["Tables"]
+    | { schema: keyof DatabaseWithoutInternals },
+  TableName extends (DefaultSchemaTableNameOrOptions extends {
+    schema: keyof DatabaseWithoutInternals
+  }
+    ? keyof DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"]
+    : never) = never,
+> = DefaultSchemaTableNameOrOptions extends {
+  schema: keyof DatabaseWithoutInternals
+}
+  ? DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"][TableName] extends {
+      Insert: infer I
+    }
+    ? I
+    : never
+  : DefaultSchemaTableNameOrOptions extends keyof DefaultSchema["Tables"]
+    ? DefaultSchema["Tables"][DefaultSchemaTableNameOrOptions] extends {
+        Insert: infer I
+      }
+      ? I
+      : never
+    : never
+
+export type TablesUpdate<
+  DefaultSchemaTableNameOrOptions extends
+    | keyof DefaultSchema["Tables"]
+    | { schema: keyof DatabaseWithoutInternals },
+  TableName extends (DefaultSchemaTableNameOrOptions extends {
+    schema: keyof DatabaseWithoutInternals
+  }
+    ? keyof DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"]
+    : never) = never,
+> = DefaultSchemaTableNameOrOptions extends {
+  schema: keyof DatabaseWithoutInternals
+}
+  ? DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"][TableName] extends {
+      Update: infer U
+    }
+    ? U
+    : never
+  : DefaultSchemaTableNameOrOptions extends keyof DefaultSchema["Tables"]
+    ? DefaultSchema["Tables"][DefaultSchemaTableNameOrOptions] extends {
+        Update: infer U
+      }
+      ? U
+      : never
+    : never
+
+export type Enums<
+  DefaultSchemaEnumNameOrOptions extends
+    | keyof DefaultSchema["Enums"]
+    | { schema: keyof DatabaseWithoutInternals },
+  EnumName extends (DefaultSchemaEnumNameOrOptions extends {
+    schema: keyof DatabaseWithoutInternals
+  }
+    ? keyof DatabaseWithoutInternals[DefaultSchemaEnumNameOrOptions["schema"]]["Enums"]
+    : never) = never,
+> = DefaultSchemaEnumNameOrOptions extends {
+  schema: keyof DatabaseWithoutInternals
+}
+  ? DatabaseWithoutInternals[DefaultSchemaEnumNameOrOptions["schema"]]["Enums"][EnumName]
+  : DefaultSchemaEnumNameOrOptions extends keyof DefaultSchema["Enums"]
+    ? DefaultSchema["Enums"][DefaultSchemaEnumNameOrOptions]
+    : never
+
+export type CompositeTypes<
+  PublicCompositeTypeNameOrOptions extends
+    | keyof DefaultSchema["CompositeTypes"]
+    | { schema: keyof DatabaseWithoutInternals },
+  CompositeTypeName extends (PublicCompositeTypeNameOrOptions extends {
+    schema: keyof DatabaseWithoutInternals
+  }
+    ? keyof DatabaseWithoutInternals[PublicCompositeTypeNameOrOptions["schema"]]["CompositeTypes"]
+    : never) = never,
+> = PublicCompositeTypeNameOrOptions extends {
+  schema: keyof DatabaseWithoutInternals
+}
+  ? DatabaseWithoutInternals[PublicCompositeTypeNameOrOptions["schema"]]["CompositeTypes"][CompositeTypeName]
+  : PublicCompositeTypeNameOrOptions extends keyof DefaultSchema["CompositeTypes"]
+    ? DefaultSchema["CompositeTypes"][PublicCompositeTypeNameOrOptions]
+    : never
+
+export const Constants = {
+  public: {
+    Enums: {
+      audit_action: [
+        "partner.verification_requested",
+        "partner.verification_confirmed",
+        "inventory.inbound_recorded",
+        "inventory.outbound_recorded",
+        "delivery.confirmation_requested",
+        "delivery.confirmed",
+        "delivery.disputed",
+        "hash.registered",
+        "access.requested",
+        "access.approved",
+        "access.rejected",
+        "access.expired",
+        "verification.succeeded",
+        "verification.failed",
+        "data.transmitted",
+      ],
+      company_type: ["supplier", "buyer", "financial_institution"],
+      confirmation_method: [
+        "in_platform",
+        "tax_invoice_match",
+        "manual_upload",
+      ],
+      confirmation_status: ["pending", "confirmed", "disputed"],
+      item_type: ["raw_material", "wip", "finished_goods"],
+      partner_type: ["vendor", "customer", "both"],
+      payment_method: ["cash", "promissory_note", "win_win_payment", "other"],
+      transaction_type: ["inbound", "outbound", "adjustment"],
+      user_role: ["admin", "staff"],
+      verification_status: ["unverified", "pending", "verified"],
+    },
+  },
+} as const

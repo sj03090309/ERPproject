@@ -1,0 +1,269 @@
+import { z } from 'zod';
+import { fail, ok, type ActionResult } from '@/lib/errors';
+
+// 숫자 제약 ------------------------------------------------------------------
+// DB 컬럼이 numeric(18,4) 이므로 정수부 14자리 / 소수부 4자리로 제한한다.
+const NUMERIC_18_4_MAX = 99_999_999_999_999;
+
+function hasAtMostFourDecimals(value: number): boolean {
+  const text = value.toString();
+  if (text.includes('e') || text.includes('E')) return false;
+  const fraction = text.split('.')[1] ?? '';
+  return fraction.length <= 4;
+}
+
+const decimalNumber = (label: string) =>
+  z
+    .number()
+    .finite(`${label}은(는) 유한한 숫자여야 합니다`)
+    .max(NUMERIC_18_4_MAX, `${label}이(가) 허용 범위를 초과했습니다`)
+    .refine(hasAtMostFourDecimals, `${label}은(는) 소수점 4자리까지만 입력할 수 있습니다`);
+
+export const quantitySchema = decimalNumber('수량').refine(
+  (value) => value > 0,
+  '수량은 0 보다 커야 합니다',
+);
+export const unitPriceSchema = decimalNumber('단가').refine(
+  (value) => value >= 0,
+  '단가는 0 이상이어야 합니다',
+);
+export const safetyStockSchema = decimalNumber('안전재고').refine(
+  (value) => value >= 0,
+  '안전재고는 0 이상이어야 합니다',
+);
+
+// 사업자등록번호 --------------------------------------------------------------
+const BRN_WEIGHTS = [1, 3, 7, 1, 3, 7, 1, 3, 5];
+
+/** 국세청 사업자등록번호 체크디짓 검증 */
+export function isValidBusinessRegistrationNumber(value: string): boolean {
+  const digits = value.replace(/\D/g, '');
+  if (!/^\d{10}$/.test(digits)) return false;
+
+  const numbers = [...digits].map(Number);
+  let sum = 0;
+  for (let index = 0; index < 9; index += 1) {
+    sum += numbers[index] * BRN_WEIGHTS[index];
+  }
+  sum += Math.floor((numbers[8] * 5) / 10);
+
+  return (10 - (sum % 10)) % 10 === numbers[9];
+}
+
+export const businessRegistrationNumberSchema = z
+  .string()
+  .transform((value) => value.replace(/\D/g, ''))
+  .refine((value) => /^\d{10}$/.test(value), '사업자등록번호는 숫자 10자리여야 합니다')
+  .refine(isValidBusinessRegistrationNumber, '유효하지 않은 사업자등록번호입니다');
+
+// 공통 필드 ------------------------------------------------------------------
+const requiredText = (label: string, max = 200) =>
+  z.string().trim().min(1, `${label}을(를) 입력해 주세요`).max(max, `${label}이(가) 너무 깁니다`);
+
+/** 빈 문자열은 null 로, 미지정(undefined)은 그대로 둔다 (PATCH 시 무시되도록) */
+const optionalText = (max = 500) =>
+  z
+    .string()
+    .trim()
+    .max(max, `입력값이 너무 깁니다 (최대 ${max}자)`)
+    .transform((value) => (value.length === 0 ? null : value))
+    .nullish();
+
+const optionalPhone = z
+  .string()
+  .trim()
+  .transform((value) => (value.length === 0 ? null : value))
+  .refine(
+    (value) => value === null || /^[0-9+\-()\s]{7,20}$/.test(value),
+    '연락처 형식이 올바르지 않습니다',
+  )
+  .nullish();
+
+// DB CHECK 제약과 동일한 패턴을 사용한다
+const optionalEmail = z
+  .string()
+  .trim()
+  .transform((value) => (value.length === 0 ? null : value))
+  .refine(
+    (value) => value === null || /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(value),
+    '이메일 형식이 올바르지 않습니다',
+  )
+  .nullish();
+
+/**
+ * 검색어는 PostgREST 필터 문자열(`or=(a.ilike.%x%,b.ilike.%x%)`)에 보간되므로
+ * 구분자·와일드카드 문자를 제거한다. (테넌트 격리는 RLS 가 담당하지만,
+ * 필터 구문 자체가 조작되는 것은 입력 단계에서 막는다.)
+ */
+const searchText = z
+  .string()
+  .trim()
+  .max(100, '검색어가 너무 깁니다')
+  .transform((value) => {
+    const cleaned = value
+      .replace(/[,.()%*:\\"'`]/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim();
+    return cleaned.length > 0 ? cleaned : undefined;
+  })
+  .optional();
+
+const dateString = z
+  .string()
+  .regex(/^\d{4}-\d{2}-\d{2}$/, '일자는 YYYY-MM-DD 형식이어야 합니다')
+  .refine((value) => {
+    const parsed = new Date(`${value}T00:00:00Z`);
+    return !Number.isNaN(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value;
+  }, '존재하지 않는 날짜입니다');
+
+export const partnerTypeSchema = z.enum(['vendor', 'customer', 'both']);
+export const paymentMethodSchema = z.enum(['cash', 'promissory_note', 'win_win_payment', 'other']);
+export const itemTypeSchema = z.enum(['raw_material', 'wip', 'finished_goods']);
+export const verificationStatusSchema = z.enum(['unverified', 'pending', 'verified']);
+export const confirmationStatusSchema = z.enum(['pending', 'confirmed', 'disputed']);
+
+// 거래처 ---------------------------------------------------------------------
+export const createPartnerSchema = z.object({
+  name: requiredText('거래처명'),
+  partnerType: partnerTypeSchema,
+  /** 상대가 플랫폼 가입 기업이면 해당 companies.id */
+  partnerCompanyId: z.uuid('기업 식별자 형식이 올바르지 않습니다').nullish(),
+  businessRegistrationNumber: businessRegistrationNumberSchema.nullish(),
+  representativeName: optionalText(100),
+  industry: optionalText(100),
+  address: optionalText(),
+  contactName: optionalText(100),
+  contactPhone: optionalPhone,
+  contactEmail: optionalEmail,
+  paymentMethod: paymentMethodSchema.default('cash'),
+  paymentTermDays: z
+    .number()
+    .int('결제 기일은 정수여야 합니다')
+    .min(0, '결제 기일은 0 이상이어야 합니다')
+    .max(365, '결제 기일은 365일 이내여야 합니다')
+    .default(60),
+});
+
+/**
+ * 부분 수정용. 값을 주지 않으면 변경하지 않고, null 을 주면 해당 항목을 비운다.
+ * verification_status 는 여기서 다루지 않는다(상대 기업 확인 절차 전용 RPC).
+ */
+export const updatePartnerSchema = z.object({
+  id: z.uuid('거래처 식별자 형식이 올바르지 않습니다'),
+  name: requiredText('거래처명').optional(),
+  partnerType: partnerTypeSchema.optional(),
+  partnerCompanyId: z.uuid('기업 식별자 형식이 올바르지 않습니다').nullable().optional(),
+  businessRegistrationNumber: businessRegistrationNumberSchema.nullable().optional(),
+  representativeName: optionalText(100),
+  industry: optionalText(100),
+  address: optionalText(),
+  contactName: optionalText(100),
+  contactPhone: optionalPhone,
+  contactEmail: optionalEmail,
+  paymentMethod: paymentMethodSchema.optional(),
+  paymentTermDays: z.number().int().min(0).max(365).optional(),
+});
+
+export const listPartnersSchema = z.object({
+  partnerType: partnerTypeSchema.optional(),
+  verificationStatus: verificationStatusSchema.optional(),
+  search: searchText,
+  limit: z.number().int().min(1).max(200).default(50),
+  offset: z.number().int().min(0).default(0),
+});
+
+export const partnerIdSchema = z.object({
+  partnerId: z.uuid('거래처 식별자 형식이 올바르지 않습니다'),
+});
+
+export const respondPartnerVerificationSchema = partnerIdSchema.extend({
+  decision: z.enum(['confirm', 'reject']),
+});
+
+// 품목 -----------------------------------------------------------------------
+export const createItemSchema = z.object({
+  itemCode: requiredText('품목코드', 50),
+  name: requiredText('품목명'),
+  spec: optionalText(200),
+  unit: z.string().trim().min(1, '단위를 입력해 주세요').max(20).default('EA'),
+  itemType: itemTypeSchema,
+  safetyStock: safetyStockSchema.default(0),
+});
+
+export const listItemsSchema = z.object({
+  itemType: itemTypeSchema.optional(),
+  search: searchText,
+  limit: z.number().int().min(1).max(200).default(50),
+  offset: z.number().int().min(0).default(0),
+});
+
+// 입출고 ---------------------------------------------------------------------
+const transactionBaseSchema = z.object({
+  itemId: z.uuid('품목 식별자 형식이 올바르지 않습니다'),
+  partnerId: z.uuid('거래처 식별자 형식이 올바르지 않습니다'),
+  quantity: quantitySchema,
+  unitPrice: unitPriceSchema,
+  transactionDate: dateString,
+  lotNumber: optionalText(50),
+  warehouse: optionalText(50),
+  statementNo: optionalText(50),
+  purchaseOrderNo: optionalText(50),
+  taxInvoiceNo: optionalText(50),
+});
+
+export const recordInboundSchema = transactionBaseSchema;
+export const recordOutboundSchema = transactionBaseSchema;
+
+export const getInventoryBalanceSchema = z.object({
+  itemId: z.uuid('품목 식별자 형식이 올바르지 않습니다').optional(),
+  includeHistory: z.boolean().default(false),
+  historyLimit: z.number().int().min(1).max(200).default(50),
+});
+
+// 납품 확인 ------------------------------------------------------------------
+export const confirmDeliverySchema = z
+  .object({
+    confirmationId: z.uuid('확인 요청 식별자 형식이 올바르지 않습니다'),
+    decision: z.enum(['confirm', 'dispute']),
+    disputeReason: z.string().trim().max(500).optional(),
+  })
+  .refine((value) => value.decision !== 'dispute' || (value.disputeReason?.length ?? 0) > 0, {
+    message: '이의제기 사유를 입력해 주세요',
+    path: ['disputeReason'],
+  });
+
+export const listDeliveryConfirmationsSchema = z.object({
+  status: confirmationStatusSchema.default('pending'),
+  limit: z.number().int().min(1).max(200).default(50),
+  offset: z.number().int().min(0).default(0),
+});
+
+// 검증 실행 헬퍼 --------------------------------------------------------------
+export function parseInput<S extends z.ZodType>(
+  schema: S,
+  input: unknown,
+): ActionResult<z.output<S>> {
+  const result = schema.safeParse(input);
+  if (result.success) {
+    return ok(result.data);
+  }
+
+  const flattened = z.flattenError(result.error);
+  return fail('VALIDATION_FAILED', flattened.formErrors[0] ?? '입력값을 확인해 주세요.', {
+    fieldErrors: flattened.fieldErrors as Record<string, string[]>,
+  });
+}
+
+// 페이로드 타입 --------------------------------------------------------------
+export type CreatePartnerInput = z.input<typeof createPartnerSchema>;
+export type UpdatePartnerInput = z.input<typeof updatePartnerSchema>;
+export type ListPartnersInput = z.input<typeof listPartnersSchema>;
+export type PartnerIdInput = z.input<typeof partnerIdSchema>;
+export type RespondPartnerVerificationInput = z.input<typeof respondPartnerVerificationSchema>;
+export type CreateItemInput = z.input<typeof createItemSchema>;
+export type ListItemsInput = z.input<typeof listItemsSchema>;
+export type RecordInboundInput = z.input<typeof recordInboundSchema>;
+export type RecordOutboundInput = z.input<typeof recordOutboundSchema>;
+export type GetInventoryBalanceInput = z.input<typeof getInventoryBalanceSchema>;
+export type ConfirmDeliveryInput = z.input<typeof confirmDeliverySchema>;
+export type ListDeliveryConfirmationsInput = z.input<typeof listDeliveryConfirmationsSchema>;
