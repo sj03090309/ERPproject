@@ -85,6 +85,70 @@ export async function recordOutboundTransaction(
   return ok(data as InventoryTransaction);
 }
 
+export interface OutboundDelivery {
+  id: string;
+  transactionDate: string;
+  amount: number | null;
+  statementNo: string | null;
+  taxInvoiceNo: string | null;
+  partnerName: string | null;
+  confirmationStatus: 'pending' | 'confirmed' | 'disputed' | null;
+  evidenceCount: number;
+}
+
+/**
+ * 출고(납품) 목록 — 증빙 등록·열람 요청의 대상이 되는 기록들.
+ * data_hashes 는 source_id 가 다형성 참조라 FK 임베드를 쓸 수 없어 별도로 집계한다.
+ */
+export async function listOutboundDeliveries(
+  limit = 100,
+): Promise<ActionResult<OutboundDelivery[]>> {
+  const context = await resolveActionContext();
+  if (!context.ok) return context;
+
+  const { supabase, companyId } = context.data;
+
+  const [transactions, hashes] = await Promise.all([
+    supabase
+      .from('inventory_transactions')
+      .select(
+        `id, transaction_date, amount, statement_no, tax_invoice_no,
+         partner:partners!inventory_transactions_partner_fk(name),
+         delivery_confirmation:delivery_confirmations(status)`,
+      )
+      .eq('company_id', companyId)
+      .eq('transaction_type', 'outbound')
+      .order('transaction_date', { ascending: false })
+      .limit(limit),
+    supabase
+      .from('data_hashes')
+      .select('source_id')
+      .eq('company_id', companyId)
+      .eq('source_type', 'inventory_transaction'),
+  ]);
+
+  if (transactions.error) return { ok: false, error: toActionError(transactions.error) };
+  if (hashes.error) return { ok: false, error: toActionError(hashes.error) };
+
+  const evidenceCounts = new Map<string, number>();
+  for (const row of hashes.data ?? []) {
+    evidenceCounts.set(row.source_id, (evidenceCounts.get(row.source_id) ?? 0) + 1);
+  }
+
+  return ok(
+    (transactions.data ?? []).map((row) => ({
+      id: row.id,
+      transactionDate: row.transaction_date,
+      amount: row.amount,
+      statementNo: row.statement_no,
+      taxInvoiceNo: row.tax_invoice_no,
+      partnerName: row.partner?.name ?? null,
+      confirmationStatus: row.delivery_confirmation?.status ?? null,
+      evidenceCount: evidenceCounts.get(row.id) ?? 0,
+    })),
+  );
+}
+
 export interface InventoryBalanceResult {
   balances: InventoryBalance[];
   history: InventoryTransactionWithRelations[];

@@ -1,8 +1,10 @@
 'use server';
 
+import { z } from 'zod';
 import { resolveActionContext } from '@/lib/auth';
 import { fail, ok, toActionError, type ActionResult } from '@/lib/errors';
 import {
+  businessRegistrationNumberSchema,
   createPartnerSchema,
   listPartnersSchema,
   parseInput,
@@ -17,6 +19,46 @@ import {
 } from '@/lib/validation';
 import type { Partner } from '@/types/erp';
 import type { TablesUpdate } from '@/types/database';
+
+export interface CompanyLookupResult {
+  id: string;
+  name: string;
+  companyType: 'supplier' | 'buyer' | 'financial_institution';
+  tier: number | null;
+}
+
+/**
+ * 사업자등록번호 완전 일치로 플랫폼 가입 기업을 찾는다.
+ * 거래처를 연결하면 거래관계 확인·납품 확인 절차를 쓸 수 있다.
+ */
+export async function lookupCompanyByBusinessNumber(
+  businessRegistrationNumber: string,
+): Promise<ActionResult<CompanyLookupResult | null>> {
+  const parsed = parseInput(
+    z.object({ businessRegistrationNumber: businessRegistrationNumberSchema }),
+    { businessRegistrationNumber },
+  );
+  if (!parsed.ok) return parsed;
+
+  const context = await resolveActionContext();
+  if (!context.ok) return context;
+
+  const { data, error } = await context.data.supabase.rpc('lookup_company_by_business_number', {
+    p_business_registration_number: parsed.data.businessRegistrationNumber,
+  });
+
+  if (error) return { ok: false, error: toActionError(error) };
+
+  const match = data?.[0];
+  if (!match) return ok(null);
+
+  return ok({
+    id: match.id,
+    name: match.name,
+    companyType: match.company_type,
+    tier: match.tier ?? null,
+  });
+}
 
 /** 거래처 등록. 사업자등록번호는 체크디짓까지 검증하고, 테넌트 내 중복은 DB 제약으로 막는다. */
 export async function createPartner(input: CreatePartnerInput): Promise<ActionResult<Partner>> {
@@ -140,6 +182,29 @@ export async function listPartners(
   if (error) return { ok: false, error: toActionError(error) };
 
   return ok({ rows: data ?? [], total: count ?? 0 });
+}
+
+/**
+ * 나를 거래처로 등록한 기업이 보낸 거래관계 확인 요청 목록.
+ * (내가 소유한 거래처가 아니라, 상대가 등록한 레코드 중 나를 가리키는 것들)
+ */
+export async function listVerificationRequests(): Promise<
+  ActionResult<Array<Partner & { owner: { id: string; name: string } | null }>>
+> {
+  const context = await resolveActionContext();
+  if (!context.ok) return context;
+
+  const { supabase, companyId } = context.data;
+
+  const { data, error } = await supabase
+    .from('partners')
+    .select('*, owner:companies!partners_company_id_fkey(id, name)')
+    .eq('partner_company_id', companyId)
+    .eq('verification_status', 'pending')
+    .order('created_at', { ascending: false });
+
+  if (error) return { ok: false, error: toActionError(error) };
+  return ok((data ?? []) as unknown as Array<Partner & { owner: { id: string; name: string } | null }>);
 }
 
 /** 상대 기업에 거래관계 확인을 요청한다 (unverified/pending → pending). */

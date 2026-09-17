@@ -122,6 +122,28 @@ export const itemTypeSchema = z.enum(['raw_material', 'wip', 'finished_goods']);
 export const verificationStatusSchema = z.enum(['unverified', 'pending', 'verified']);
 export const confirmationStatusSchema = z.enum(['pending', 'confirmed', 'disputed']);
 
+export const companyTypeSchema = z.enum(['supplier', 'buyer', 'financial_institution']);
+
+// 인증 · 온보딩 ---------------------------------------------------------------
+export const credentialsSchema = z.object({
+  email: z
+    .string()
+    .trim()
+    .refine((value) => /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(value), '이메일 형식이 올바르지 않습니다'),
+  password: z.string().min(8, '비밀번호는 8자 이상이어야 합니다').max(200),
+});
+
+export const bootstrapCompanySchema = z.object({
+  businessRegistrationNumber: businessRegistrationNumberSchema,
+  name: requiredText('기업명'),
+  representativeName: requiredText('대표자명', 100),
+  companyType: companyTypeSchema,
+  userName: requiredText('담당자명', 100),
+  tier: z.number().int().min(1).max(5).nullish(),
+  industry: optionalText(100),
+  address: optionalText(),
+});
+
 // 거래처 ---------------------------------------------------------------------
 export const createPartnerSchema = z.object({
   name: requiredText('거래처명'),
@@ -332,6 +354,31 @@ export const verifyAndShareDataSchema = z.object({
     .refine((value) => /^[A-Za-z0-9+/]+={0,2}$/.test(value), 'base64 형식이 올바르지 않습니다'),
 });
 
+// 감사 로그 ------------------------------------------------------------------
+export const listAuditLogsSchema = z.object({
+  action: z
+    .enum([
+      'partner.verification_requested',
+      'partner.verification_confirmed',
+      'inventory.inbound_recorded',
+      'inventory.outbound_recorded',
+      'delivery.confirmation_requested',
+      'delivery.confirmed',
+      'delivery.disputed',
+      'hash.registered',
+      'access.requested',
+      'access.approved',
+      'access.rejected',
+      'access.expired',
+      'verification.succeeded',
+      'verification.failed',
+      'data.transmitted',
+    ])
+    .optional(),
+  limit: z.number().int().min(1).max(200).default(100),
+  offset: z.number().int().min(0).default(0),
+});
+
 // 검증 실행 헬퍼 --------------------------------------------------------------
 export function parseInput<S extends z.ZodType>(
   schema: S,
@@ -349,6 +396,8 @@ export function parseInput<S extends z.ZodType>(
 }
 
 // 페이로드 타입 --------------------------------------------------------------
+export type CredentialsInput = z.input<typeof credentialsSchema>;
+export type BootstrapCompanyInput = z.input<typeof bootstrapCompanySchema>;
 export type CreatePartnerInput = z.input<typeof createPartnerSchema>;
 export type UpdatePartnerInput = z.input<typeof updatePartnerSchema>;
 export type ListPartnersInput = z.input<typeof listPartnersSchema>;
@@ -368,3 +417,4 @@ export type ResolveDataAccessInput = z.input<typeof resolveDataAccessSchema>;
 export type ListAccessRequestsInput = z.input<typeof listAccessRequestsSchema>;
 export type AccessRequestIdInput = z.input<typeof accessRequestIdSchema>;
 export type VerifyAndShareDataInput = z.input<typeof verifyAndShareDataSchema>;
+export type ListAuditLogsInput = z.input<typeof listAuditLogsSchema>;

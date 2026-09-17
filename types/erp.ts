@@ -11,6 +11,7 @@ export type AuditLog = Tables<'audit_logs'>;
 export type InventoryBalance = Tables<'inventory_balances'>;
 export type DataHash = Tables<'data_hashes'>;
 export type AccessRequest = Tables<'access_requests'>;
+export type ReceivableSummary = Tables<'receivable_summary'>;
 
 // 열거형 별칭 ---------------------------------------------------------------
 type Enums = Database['public']['Enums'];

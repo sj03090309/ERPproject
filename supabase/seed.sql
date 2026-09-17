@@ -1,0 +1,215 @@
+-- =============================================================================
+-- 개발용 시드 데이터
+-- =============================================================================
+-- 목적: 화면과 권한 경계를 실제로 눌러 보기 위한 최소 시나리오.
+--
+-- 방식: postgres 로 실행하되 request.jwt.claims 를 세팅해 각 사용자를 흉내내고,
+--       실제 RPC(bootstrap / record_outbound / confirm_delivery / request_data_access …)를
+--       그대로 호출한다. 그래야 트리거·감사 로그까지 현실과 같은 상태가 된다.
+--
+-- 계정 (비밀번호 공통: REDACTED_TEST_PASSWORD)
+--   supplier@erp.test  협력사   (주)한빛정밀    3차
+--   buyer@erp.test     구매기업 대성모빌리티(주) 1차
+--   bank@erp.test      금융기관 한국상생은행
+--
+-- 주의: 운영 DB 에서 실행하지 말 것. 사업자등록번호는 체크디짓만 맞춘 가상의 번호다.
+-- =============================================================================
+
+do $$
+declare
+  v_password text := 'REDACTED_TEST_PASSWORD';
+  v_user_supplier uuid := gen_random_uuid();
+  v_user_buyer uuid := gen_random_uuid();
+  v_user_bank uuid := gen_random_uuid();
+  v_co_supplier uuid;
+  v_co_buyer uuid;
+  v_co_bank uuid;
+  v_item_bracket uuid;
+  v_item_housing uuid;
+  v_item_coil uuid;
+  v_partner_buyer uuid;
+  v_partner_vendor uuid;
+  v_partner_unlinked uuid;
+  v_tx1 uuid;
+  v_tx2 uuid;
+  v_tx3 uuid;
+  v_conf uuid;
+  v_request uuid;
+begin
+  if exists (select 1 from public.companies) then
+    raise exception 'DB 에 이미 데이터가 있습니다. 시드는 빈 DB 에서만 실행하세요.';
+  end if;
+
+  -- 1) 인증 사용자 ------------------------------------------------------------
+  -- 토큰 컬럼을 NULL 로 두면 GoTrue 가 문자열 변환에 실패해
+  -- 로그인 시 "Database error querying schema" 가 발생한다. 반드시 빈 문자열로 넣는다.
+  insert into auth.users (
+    instance_id, id, aud, role, email, encrypted_password,
+    email_confirmed_at, created_at, updated_at, raw_app_meta_data, raw_user_meta_data,
+    confirmation_token, recovery_token, email_change_token_new, email_change,
+    email_change_token_current, email_change_confirm_status,
+    phone_change, phone_change_token, reauthentication_token,
+    is_sso_user, is_anonymous
+  )
+  select
+    '00000000-0000-0000-0000-000000000000',
+    seed.id,
+    'authenticated',
+    'authenticated',
+    seed.email,
+    extensions.crypt(v_password, extensions.gen_salt('bf')),
+    now(), now(), now(),
+    '{"provider":"email","providers":["email"]}'::jsonb,
+    '{}'::jsonb,
+    '', '', '', '',
+    '', 0,
+    '', '', '',
+    false, false
+  from (values
+    (v_user_supplier, 'supplier@erp.test'),
+    (v_user_buyer, 'buyer@erp.test'),
+    (v_user_bank, 'bank@erp.test')
+  ) as seed(id, email);
+
+  insert into auth.identities (provider_id, user_id, identity_data, provider, last_sign_in_at, created_at, updated_at)
+  select
+    u.id::text,
+    u.id,
+    jsonb_build_object('sub', u.id::text, 'email', u.email, 'email_verified', true),
+    'email',
+    now(), now(), now()
+  from auth.users u
+  where u.id in (v_user_supplier, v_user_buyer, v_user_bank);
+
+  -- 2) 기업 등록 (실제 온보딩 RPC) --------------------------------------------
+  perform set_config('request.jwt.claims', json_build_object('sub', v_user_supplier::text)::text, true);
+  select id into v_co_supplier from public.bootstrap_company_and_owner(
+    '1234567891', '(주)한빛정밀', '김성호', 'supplier', '박지훈', 3::smallint,
+    '자동차부품 정밀가공', '경기도 화성시 동진로 118'
+  );
+
+  perform set_config('request.jwt.claims', json_build_object('sub', v_user_buyer::text)::text, true);
+  select id into v_co_buyer from public.bootstrap_company_and_owner(
+    '2018123454', '대성모빌리티(주)', '이정우', 'buyer', '최유진', 1::smallint,
+    '자동차 모듈 제조', '울산광역시 북구 염포로 700'
+  );
+
+  perform set_config('request.jwt.claims', json_build_object('sub', v_user_bank::text)::text, true);
+  select id into v_co_bank from public.bootstrap_company_and_owner(
+    '1048151232', '한국상생은행', '정민석', 'financial_institution', '오세영', null,
+    '은행업', '서울특별시 중구 을지로 55'
+  );
+
+  -- 3) 협력사: 품목 · 거래처 --------------------------------------------------
+  perform set_config('request.jwt.claims', json_build_object('sub', v_user_supplier::text)::text, true);
+
+  insert into public.items (company_id, item_code, name, spec, unit, item_type, safety_stock)
+  values
+    (v_co_supplier, 'A-101', '정밀가공 브라켓', 'SUS304 · t3.0', 'EA', 'finished_goods', 200),
+    (v_co_supplier, 'A-102', '모터 하우징', 'AL6061 · 가공품', 'EA', 'finished_goods', 150),
+    (v_co_supplier, 'R-201', 'SUS304 코일', '폭 1200 · t3.0', 'KG', 'raw_material', 1000);
+
+  select id into v_item_bracket from public.items where company_id = v_co_supplier and item_code = 'A-101';
+  select id into v_item_housing from public.items where company_id = v_co_supplier and item_code = 'A-102';
+  select id into v_item_coil from public.items where company_id = v_co_supplier and item_code = 'R-201';
+
+  insert into public.partners (
+    company_id, partner_company_id, name, business_registration_number, representative_name,
+    partner_type, contact_name, contact_phone, contact_email, payment_method, payment_term_days
+  )
+  values (
+    v_co_supplier, v_co_buyer, '대성모빌리티(주)', '2018123454', '이정우',
+    'customer', '최유진', '052-200-1100', 'buyer@erp.test', 'promissory_note', 60
+  )
+  returning id into v_partner_buyer;
+
+  insert into public.partners (
+    company_id, name, business_registration_number, representative_name,
+    partner_type, payment_method, payment_term_days
+  )
+  values (
+    v_co_supplier, '삼정소재(주)', '3141592650', '한상우',
+    'vendor', 'cash', 30
+  )
+  returning id into v_partner_vendor;
+
+  insert into public.partners (
+    company_id, name, partner_type, payment_method, payment_term_days
+  )
+  values (v_co_supplier, '태산기전(주)', 'customer', 'promissory_note', 90)
+  returning id into v_partner_unlinked;
+
+  -- 거래관계 확인: 요청(협력사) → 응답(구매기업)
+  perform public.request_partner_verification(v_partner_buyer);
+
+  perform set_config('request.jwt.claims', json_build_object('sub', v_user_buyer::text)::text, true);
+  perform public.respond_partner_verification(v_partner_buyer, 'confirm');
+
+  -- 4) 원자재 입고 · 생산 입고 -------------------------------------------------
+  perform set_config('request.jwt.claims', json_build_object('sub', v_user_supplier::text)::text, true);
+
+  perform public.record_inbound_transaction(
+    v_item_coil, v_partner_vendor, 5000, 4200, current_date - 40,
+    'COIL-2608', '자재창고', 'ST-IN-2608', 'PO-HB-0801', null
+  );
+
+  -- 생산 완료 입고는 재고조정으로 기록한다 (거래 상대방이 없는 증감)
+  insert into public.inventory_transactions
+    (company_id, item_id, transaction_type, quantity, unit_price, transaction_date, warehouse, created_by)
+  values
+    (v_co_supplier, v_item_bracket, 'adjustment', 1500, 8500, current_date - 35, '완제품창고', v_user_supplier),
+    (v_co_supplier, v_item_housing, 'adjustment', 800, 12400, current_date - 33, '완제품창고', v_user_supplier);
+
+  -- 5) 납품(출고) 4건 ---------------------------------------------------------
+  select id into v_tx1 from public.record_outbound_transaction(
+    v_item_bracket, v_partner_buyer, 300, 8500, current_date - 28,
+    'LOT-A101-0820', '완제품창고', 'ST-2026-0820', 'PO-DS-1180', '20260820-0001'
+  );
+
+  select id into v_tx2 from public.record_outbound_transaction(
+    v_item_bracket, v_partner_buyer, 450, 8500, current_date - 17,
+    'LOT-A101-0831', '완제품창고', 'ST-2026-0831', 'PO-DS-1204', '20260831-0002'
+  );
+
+  select id into v_tx3 from public.record_outbound_transaction(
+    v_item_housing, v_partner_buyer, 200, 12400, current_date - 7,
+    'LOT-A102-0910', '완제품창고', 'ST-2026-0910', 'PO-DS-1233', null
+  );
+
+  -- 미가입 거래처 납품: 확인 요청이 생성되지 않는다 (자가 입력 상태)
+  perform public.record_outbound_transaction(
+    v_item_bracket, v_partner_unlinked, 120, 8500, current_date - 2,
+    'LOT-A101-0915', '완제품창고', 'ST-2026-0915', null, null
+  );
+
+  -- 6) 구매기업: 납품 확인 2건 (1건은 대기 상태로 남긴다) ----------------------
+  perform set_config('request.jwt.claims', json_build_object('sub', v_user_buyer::text)::text, true);
+
+  select id into v_conf from public.delivery_confirmations where inventory_transaction_id = v_tx1;
+  perform public.confirm_delivery(v_conf, 'confirm');
+
+  select id into v_conf from public.delivery_confirmations where inventory_transaction_id = v_tx2;
+  perform public.confirm_delivery(v_conf, 'confirm');
+
+  -- 7) 금융기관: 열람 요청 2건 -------------------------------------------------
+  perform set_config('request.jwt.claims', json_build_object('sub', v_user_bank::text)::text, true);
+
+  select id into v_request from public.request_data_access(
+    v_co_supplier,
+    array[v_tx1, v_tx2],
+    '매출채권 담보대출 심사 (한도 5,000만원)'
+  );
+
+  perform public.request_data_access(
+    v_co_supplier,
+    array[v_tx3],
+    '추가 납품 확인 후 한도 증액 심사'
+  );
+
+  -- 8) 협력사: 첫 번째 요청만 승인 (72시간) -----------------------------------
+  perform set_config('request.jwt.claims', json_build_object('sub', v_user_supplier::text)::text, true);
+  perform public.resolve_data_access(v_request, 'approve', 72);
+
+  raise notice '시드 완료: 협력사 %, 구매기업 %, 금융기관 %', v_co_supplier, v_co_buyer, v_co_bank;
+end;
+$$;

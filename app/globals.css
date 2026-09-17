@@ -1,26 +1,77 @@
 @import "tailwindcss";
 
+/*
+ * 디자인 방향: 재무 장부에 가까운 밀도와 정확성.
+ * 금액·수량은 항상 tabular-nums 로 자리수를 맞추고, 색은 상태 전달에만 쓴다.
+ * 다크 모드는 도입하지 않는다(문서 성격 + 상태색 대비 유지).
+ */
+
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
+  --background: #fbfbfc;
+  --surface: #ffffff;
+  --foreground: #16181d;
+  --muted: #5c6470;
+  --subtle: #8b939f;
+  --border: #e3e5ea;
+  --border-strong: #cfd3da;
+
+  --accent: #1f3f7a;
+  --accent-hover: #182f5c;
+  --accent-soft: #eef2fa;
+
+  --ok: #17673f;
+  --ok-soft: #e8f4ed;
+  --warn: #8a5a00;
+  --warn-soft: #fdf3e2;
+  --danger: #a32222;
+  --danger-soft: #fceded;
 }
 
 @theme inline {
   --color-background: var(--background);
+  --color-surface: var(--surface);
   --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+  --color-muted: var(--muted);
+  --color-subtle: var(--subtle);
+  --color-line: var(--border);
+  --color-line-strong: var(--border-strong);
+  --color-accent: var(--accent);
+  --color-accent-hover: var(--accent-hover);
+  --color-accent-soft: var(--accent-soft);
+  --color-ok: var(--ok);
+  --color-ok-soft: var(--ok-soft);
+  --color-warn: var(--warn);
+  --color-warn-soft: var(--warn-soft);
+  --color-danger: var(--danger);
+  --color-danger-soft: var(--danger-soft);
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
+html {
+  color-scheme: light;
 }
 
 body {
   background: var(--background);
   color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  font-family: -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Pretendard",
+    "Malgun Gothic", "Segoe UI", Roboto, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+/* 금액·수량·식별자: 자리수 정렬 */
+.tnum {
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: "tnum";
+}
+
+.mono {
+  font-family: ui-monospace, SFMono-Regular, "SF Mono", Menlo, monospace;
+  font-variant-numeric: tabular-nums;
+}
+
+*:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
 }

@@ -549,6 +549,31 @@ export type Database = {
           },
         ]
       }
+      receivable_summary: {
+        Row: {
+          company_id: string | null
+          confirmed_amount: number | null
+          confirmed_count: number | null
+          delivery_count: number | null
+          disputed_amount: number | null
+          disputed_count: number | null
+          last_delivery_date: string | null
+          pending_amount: number | null
+          pending_count: number | null
+          total_amount: number | null
+          unconfirmable_amount: number | null
+          unconfirmable_count: number | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "inventory_transactions_company_id_fkey"
+            columns: ["company_id"]
+            isOneToOne: false
+            referencedRelation: "companies"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
     }
     Functions: {
       bootstrap_company_and_owner: {
@@ -628,6 +653,15 @@ export type Database = {
           tax_invoice_linked: boolean
           tax_invoice_no: string
           transaction_date: string
+        }[]
+      }
+      lookup_company_by_business_number: {
+        Args: { p_business_registration_number: string }
+        Returns: {
+          company_type: Database["public"]["Enums"]["company_type"]
+          id: string
+          name: string
+          tier: number
         }[]
       }
       log_evidence_transmission: {

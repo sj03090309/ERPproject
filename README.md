@@ -31,7 +31,8 @@
 - [x] **Part 1. ERP 기본 모듈** — companies / users / partners / items / inventory_transactions / delivery_confirmations / inventory_balances
 - [x] 감사 로그 기반 인프라 (`audit_logs`, append-only)
 - [x] **Part 2. 증빙·보안 모듈** — data_hashes / access_requests / 클라이언트 암호화 / 해시 대조 라우팅
-- [ ] UI (로그인·온보딩·ERP 화면·열람 승인 화면)
+- [x] **UI** — 로그인·온보딩, ERP 화면(거래처·품목·입출고·납품확인), 증빙 워크벤치, 열람 승인, 감사 로그
+- [ ] 금융기관 수신 채널 연동, 키 보관 UX, 거래처 초대 흐름
 
 ## ERD (Part 1)
 
@@ -224,6 +225,31 @@ DB 함수는 `error_token: 사람이 읽는 메시지` 형태로 예외를 던�
 액션은 한 번만 호출한다. 모든 RPC 는 `SECURITY INVOKER` 이므로 **RLS 를 우회하지 않으며**,
 감사 로그의 내용을 클라이언트가 임의로 지정할 수 없다.
 
+## 화면
+
+| 경로 | 역할 | 내용 |
+| --- | --- | --- |
+| `/login` | 공통 | 이메일·비밀번호 로그인 / 계정 생성 |
+| `/onboarding` | 공통 | 기업 등록 (사업자등록번호·기업 유형은 이후 변경 불가) |
+| `/dashboard` | 협력사·구매기업 | **확인된 채권 / 확인 대기 / 자가 입력** 금액 구분, 처리 대기 건수 |
+| `/dashboard` | 금융기관 | 승인 대기 중인 요청 현황 |
+| `/partners` | 협력사·구매기업 | 거래처 등록(사업자번호로 가입 여부 조회), 거래관계 확인 요청·응답 |
+| `/items` | 협력사·구매기업 | 품목 마스터 + 현재고(원장 집계) + 안전재고 미달 표시 |
+| `/inventory` | 협력사·구매기업 | 입출고 기록, 출고별 증빙 상태 |
+| `/deliveries` | 거래 상대방 | 받은 납품 확인 요청 처리 (확인 / 이의제기) |
+| `/evidence` | 협력사 | 키 유도 → 암호화 업로드 → 해시 등록 → 복호화·대조·전달 |
+| `/access` | 협력사 | 열람 요청 승인(기간 선택) + 금융기관에 전달할 거래 식별자 |
+| `/access` | 금융기관 | 열람 요청 생성 + 승인된 범위의 증빙 열람 |
+| `/audit` | 공통 | 감사 로그 (내가 행위자인 기록 + 내 데이터가 대상인 기록) |
+
+금융기관 계정에는 ERP 화면이 아예 노출되지 않는다(`app/(app)/layout.tsx` 의 내비게이션 분기).
+
+### 증빙 워크벤치의 키 취급
+
+암구문에서 PBKDF2(600,000회)로 키를 유도하고, **키·암구문·평문은 서버로 전송하지 않는다.**
+키는 화면 메모리에만 존재하며 `localStorage` 에도 저장하지 않는다(XSS 노출 방지).
+같은 키를 다시 만들려면 salt 가 필요하므로, 운영에서는 salt 보관 UX 를 정해야 한다.
+
 ## 개발
 
 ```bash
@@ -231,6 +257,20 @@ npm install
 cp .env.example .env.local   # Supabase URL / publishable key 입력
 npm run dev
 ```
+
+### 시드 데이터 (개발용)
+
+`supabase/seed.sql` 은 빈 DB 에서만 실행된다. 실제 RPC 를 그대로 호출하므로
+트리거·감사 로그까지 현실과 같은 상태가 만들어진다.
+
+| 계정 | 역할 | 기업 |
+| --- | --- | --- |
+| `supplier@erp.test` | 협력사 (3차) | (주)한빛정밀 |
+| `buyer@erp.test` | 구매기업 (1차) | 대성모빌리티(주) |
+| `bank@erp.test` | 금융기관 | 한국상생은행 |
+
+비밀번호는 공통 `REDACTED_TEST_PASSWORD` 이며, 사업자등록번호는 체크디짓만 맞춘 가상의 번호다.
+**운영 DB 에서 실행하지 말 것.**
 
 ```bash
 npm run typecheck   # tsc --noEmit
@@ -260,7 +300,21 @@ npm run build
 0016_evidence_rpcs.sql              증빙·열람 RPC (대조·전송·만료)
 0017_storage_evidence_bucket.sql    evidence 버킷 + Storage RLS
 0018_hardening_part2.sql            anon 권한 회수 (Part 2 객체)
+0019_receivable_summary.sql         매출채권 증빙 강도 요약 VIEW
+0020_company_lookup.sql             거래처 연결용 기업 조회 (완전 일치)
+0021_fix_function_grants.sql        함수 권한 정정 + 기본 권한 회수
 ```
+
+### Supabase 기본 권한에 대한 주의
+
+Supabase 는 `ALTER DEFAULT PRIVILEGES` 로 `public` 스키마의 **신규 함수·테이블에
+`anon` / `authenticated` 권한을 자동 부여**한다. 그래서 `REVOKE ALL ... FROM PUBLIC` 만으로는
+역할별 부여가 남는다 — `PUBLIC` 의사 롤과 `anon` 롤은 다르다.
+
+실제로 이 문제로 `lookup_company_by_business_number` 가 `anon` 에게,
+`expire_access_requests` 가 `authenticated` 에게 열려 있었고 `0021` 에서 정정했다.
+같은 마이그레이션에서 기본 권한 자체를 회수했으므로 이후 추가되는 객체는
+`anon` 권한을 자동으로 받지 않는다. 익명 접근이 필요해지면 명시적으로 `GRANT` 해야 한다.
 
 타입 재생성:
 
@@ -298,7 +352,14 @@ supabase gen types typescript --project-id mjawogjncaxksgjrxput > types/database
 - **큰 원본 처리**: Server Action 본문 한도(12MB)에 맞춰 약 8MB 까지만 검증·전달한다.
   그 이상은 서명 URL 기반 직접 전송 경로가 필요하다.
 - **`expire_access_requests()` 스케줄 미설정**: `pg_cron` 등으로 주기 실행을 붙이면 좋다
-  (보안상 필수는 아니다 — 만료는 시각 비교로 강제된다).
+  (보안상 필수는 아니다 — 만료는 시각 비교로 강제된다). 실행 권한은 `service_role` 에만 있다.
+- **사업자등록번호 조회 빈도 제한 없음**: `lookup_company_by_business_number` 는 완전 일치만
+  허용하고 상호·유형만 반환하지만, "이 번호가 가입했는지"는 드러난다. 운영에서는 호출 빈도
+  제한을 두는 것이 좋다.
+- **Supabase Auth 권장 설정**: 유출된 비밀번호 차단(HaveIBeenPwned 연동)이 비활성 상태다.
+  대시보드 → Authentication → Password 에서 켜는 것을 권장한다. 이메일 확인 정책도 함께 검토.
+- **거래처 초대 흐름 없음**: 미가입 거래처는 상대방 확인을 받을 수 없어 자가 입력 기록으로 남는다.
+  초대 메일 또는 세금계산서 대조(`confirmation_method = 'tax_invoice_match'`) 경로가 필요하다.
 - **세션 갱신 미들웨어 없음**: `middleware.ts` 로 Supabase 세션 리프레시를 붙이는 것이 좋다.
 - **기존 기업에 직원 추가(초대) 흐름 없음**: `bootstrap_company_and_owner` 는 최초 admin 1명만 만든다.
 - **DB 소유자(`postgres`) 통제**: 트리거는 테이블 소유자가 비활성화할 수 있다.
