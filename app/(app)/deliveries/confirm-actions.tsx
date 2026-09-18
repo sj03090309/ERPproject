@@ -54,6 +54,11 @@ export function ConfirmDeliveryActions({ confirmationId }: { confirmationId: str
             취소
           </Button>
         </div>
+        {reason.trim().length === 0 ? (
+          <p className="text-[12px] text-subtle">
+            사유를 적어야 확정할 수 있습니다. 이 사유는 상대방에게 그대로 전달됩니다.
+          </p>
+        ) : null}
         {error ? <p className="text-[12px] text-danger">{error}</p> : null}
       </div>
     );

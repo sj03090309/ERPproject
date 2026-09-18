@@ -362,7 +362,13 @@ export const confirmDeliverySchema = z
   });
 
 export const listDeliveryConfirmationsSchema = z.object({
-  status: confirmationStatusSchema.default('pending'),
+  /**
+   * 하나 또는 여러 상태. 이의제기는 확인과 함께 '처리 완료'로 묶어 보여줘야 한다 —
+   * 자기가 한 처리인데 목록에서 사라지면 기록이 없는 것처럼 보인다.
+   */
+  status: z
+    .union([confirmationStatusSchema, z.array(confirmationStatusSchema).min(1)])
+    .default('pending'),
   limit: z.number().int().min(1).max(200).default(50),
   offset: z.number().int().min(0).default(0),
 });

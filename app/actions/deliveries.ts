@@ -64,7 +64,7 @@ export async function listDeliveryConfirmations(
       { count: 'exact' },
     )
     .eq('confirming_company_id', companyId)
-    .eq('status', status)
+    .in('status', Array.isArray(status) ? status : [status])
     .order('created_at', { ascending: false })
     .range(offset, offset + limit - 1);
 

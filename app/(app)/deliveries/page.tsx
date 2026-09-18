@@ -14,7 +14,7 @@ import { ConfirmDeliveryActions } from './confirm-actions';
 export default async function DeliveriesPage() {
   const [pending, resolved] = await Promise.all([
     listDeliveryConfirmations({ status: 'pending', limit: 100 }),
-    listDeliveryConfirmations({ status: 'confirmed', limit: 50 }),
+    listDeliveryConfirmations({ status: ['confirmed', 'disputed'], limit: 50 }),
   ]);
 
   return (
@@ -87,7 +87,7 @@ export default async function DeliveriesPage() {
 
       {resolved.ok && resolved.data.rows.length > 0 ? (
         <section className="mt-8">
-          <h2 className="mb-3 font-semibold">최근 확인 완료</h2>
+          <h2 className="mb-3 font-semibold">최근 처리 내역</h2>
           <Table
             head={
               <>
@@ -95,7 +95,7 @@ export default async function DeliveriesPage() {
                 <th>명세서</th>
                 <th className="text-right">금액</th>
                 <th>상태</th>
-                <th>확인 시각</th>
+                <th>처리 시각</th>
               </>
             }
           >
@@ -110,9 +110,13 @@ export default async function DeliveriesPage() {
                 </td>
                 <td>
                   <ConfirmationBadge status={row.status} />
+                  {row.dispute_reason ? (
+                    <p className="mt-1 max-w-64 text-[12px] text-muted">{row.dispute_reason}</p>
+                  ) : null}
                 </td>
                 <td className="tnum whitespace-nowrap text-muted">
-                  {formatDateTime(row.confirmed_at)}
+                  {/* 이의제기는 confirmed_at 이 비어 있다 (확인이 아니므로) */}
+                  {formatDateTime(row.confirmed_at ?? row.created_at)}
                 </td>
               </tr>
             ))}
