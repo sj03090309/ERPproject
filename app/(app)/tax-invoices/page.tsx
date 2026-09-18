@@ -37,6 +37,10 @@ export default async function TaxInvoicesPage() {
                 · 승인번호는 국세청이 부여하며, 앞 8자리가 작성일자와 맞는지 검증합니다.
               </li>
               <li>
+                · <b>월합계 세금계산서</b>도 인식합니다. 작성월 전체 납품의 합계가 공급가액과
+                같으면 그 납품들이 한 장에 묶입니다.
+              </li>
+              <li>
                 · 공급자는 매입세금계산서를 등록할 수 없습니다. 자기 자신을 확인해 줄 수 없다는 뜻입니다.
               </li>
             </ul>
@@ -67,6 +71,7 @@ export default async function TaxInvoicesPage() {
                   const counterpart = isSupplier
                     ? invoice.buyer_business_number
                     : invoice.supplier_business_number;
+                  const matchCount = invoices.data.matchCounts[invoice.id] ?? 0;
 
                   return (
                     <tr key={invoice.id}>
@@ -88,7 +93,11 @@ export default async function TaxInvoicesPage() {
                       <td>
                         {invoice.matched_at ? (
                           <Badge tone="ok">
-                            {isSupplier ? '납품 기록 연결' : '상대 계산서와 일치'}
+                            {isSupplier
+                              ? matchCount > 1
+                                ? `월합계 · 납품 ${matchCount}건`
+                                : '납품 기록 연결'
+                              : '상대 계산서와 일치'}
                           </Badge>
                         ) : (
                           <Badge tone="warn">대조 안 됨</Badge>

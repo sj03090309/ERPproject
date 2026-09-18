@@ -1,5 +1,6 @@
 'use server';
 
+import { headers } from 'next/headers';
 import { redirect } from 'next/navigation';
 import { AuthWeakPasswordError, type AuthError } from '@supabase/supabase-js';
 import { createSupabaseServerClient } from '@/lib/supabase/server';
@@ -12,6 +13,8 @@ import {
 import {
   bootstrapCompanySchema,
   credentialsSchema,
+  emailOnlySchema,
+  newPasswordSchema,
   parseInput,
   signUpSchema,
   type BootstrapCompanyInput,
@@ -284,4 +287,67 @@ async function recordVerificationAttempt(
     p_verification_expires_at:
       verification.outcome === 'matched' ? verification.expiresAt : undefined,
   });
+}
+
+/**
+ * 비밀번호 재설정 메일 발송.
+ *
+ * 이 메일만은 Supabase Auth 가 보낸다. 알림 메일(0037)은 우리가 DB 에서 직접 보내지만,
+ * 재설정 링크에는 Auth 가 발급하는 일회용 토큰이 들어가야 하므로 그쪽 경로를 써야 한다.
+ *
+ * 이메일 존재 여부를 알려 주지 않는다. 등록되지 않은 주소를 넣어도 같은 응답을 돌려준다 —
+ * 그러지 않으면 이 화면이 가입 여부 확인 도구가 된다.
+ */
+export async function requestPasswordReset(input: { email: string }): Promise<ActionResult<null>> {
+  const parsed = parseInput(emailOnlySchema, input);
+  if (!parsed.ok) return parsed;
+
+  const supabase = await createSupabaseServerClient();
+  const origin = await resolveSiteOrigin();
+
+  const { error } = await supabase.auth.resetPasswordForEmail(parsed.data.email, {
+    // SSR 환경에서는 token_hash 를 서버에서 교환한다. /auth/confirm 이 그 역할을 한다.
+    redirectTo: `${origin}/auth/confirm?next=/reset-password`,
+  });
+
+  // 발송 한도만 사용자에게 알린다. 그 밖의 오류는 존재 여부를 유추할 수 있게 하므로 숨긴다.
+  if (error && (error.code === 'over_email_send_rate_limit' || error.code === 'over_request_rate_limit')) {
+    return fail('RATE_LIMITED', '요청이 너무 많습니다. 잠시 후 다시 시도해 주세요.');
+  }
+
+  return ok(null);
+}
+
+/** 재설정 링크로 들어와 세션이 생긴 상태에서 새 비밀번호를 지정한다 */
+export async function updatePassword(input: { password: string }): Promise<ActionResult<null>> {
+  const parsed = parseInput(newPasswordSchema, input);
+  if (!parsed.ok) return parsed;
+
+  const supabase = await createSupabaseServerClient();
+  const { data: auth } = await supabase.auth.getUser();
+
+  if (!auth.user) {
+    return fail('UNAUTHENTICATED', '재설정 링크가 만료되었습니다. 메일을 다시 요청해 주세요.');
+  }
+
+  const { error } = await supabase.auth.updateUser({ password: parsed.data.password });
+  if (error) return describeAuthError(error);
+
+  return ok(null);
+}
+
+/**
+ * 메일에 넣을 링크의 출처.
+ * NEXT_PUBLIC_SITE_URL 이 있으면 그것을 쓰고, 없으면 요청 헤더에서 만든다
+ * (로컬 개발에서 별도 설정 없이 동작하게 하기 위한 것이다).
+ */
+async function resolveSiteOrigin(): Promise<string> {
+  const configured = process.env.NEXT_PUBLIC_SITE_URL;
+  if (configured) return configured.replace(/\/$/, '');
+
+  const headerList = await headers();
+  const host = headerList.get('x-forwarded-host') ?? headerList.get('host') ?? 'localhost:3000';
+  const protocol = headerList.get('x-forwarded-proto') ?? (host.startsWith('localhost') ? 'http' : 'https');
+
+  return `${protocol}://${host}`;
 }

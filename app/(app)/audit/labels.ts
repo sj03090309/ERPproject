@@ -28,6 +28,7 @@ export const AUDIT_ACTION_LABEL: Record<AuditAction, string> = {
   'tax_invoice.registered': '세금계산서 등록',
   'tax_invoice.matched': '세금계산서 · 납품 기록 연결',
   'tax_invoice.cross_verified': '세금계산서 양방향 대조',
+  'company.lookup': '거래처 기업 조회',
 };
 
 export const AUDIT_ACTION_TONE: Record<AuditAction, 'neutral' | 'ok' | 'warn' | 'danger' | 'accent'> = {
@@ -58,4 +59,5 @@ export const AUDIT_ACTION_TONE: Record<AuditAction, 'neutral' | 'ok' | 'warn' | 
   'tax_invoice.registered': 'neutral',
   'tax_invoice.matched': 'accent',
   'tax_invoice.cross_verified': 'ok',
+  'company.lookup': 'neutral',
 };

@@ -51,6 +51,7 @@ declare
   tok_nobody text; tok_expired text; tok_exp_past timestamptz;
   bva_id bigint;
   ti_sup public.tax_invoices; ti_buy public.tax_invoices; approval text;
+  ti_agg public.tax_invoices; agg_eom date; agg_approval text;
   -- 작업 변수
   n integer; v_amount numeric; txt text; flag boolean; raised boolean;
   rec record;
@@ -685,7 +686,7 @@ begin
 
   select count(*) into n
     from public.notification_outbox
-   where status not in ('skipped', 'pending', 'sent', 'failed');
+   where status not in ('skipped', 'pending', 'sent', 'failed', 'unknown');
   if n <> 0 then raise exception '[13-7] 알 수 없는 발송 상태가 있다'; end if;
 
   -- 납품 확인 요청은 건마다 메일이 나가면 스팸이 된다. 같은 공급사 건은 1시간에 한 통.
@@ -735,9 +736,10 @@ begin
   -- 매출계산서 등록 → 자사 원장에 자동 연결
   select * into ti_sup from public.register_tax_invoice(
     'supplier', approval, current_date - 3, '8881112222', '9992223331', 30000, 3000);
-  if ti_sup.inventory_transaction_id is distinct from tx_out2 then
-    raise exception '[14-3] 매출계산서가 원장에 연결되지 않았다';
-  end if;
+  select count(*) into n
+    from public.tax_invoice_matches
+   where tax_invoice_id = ti_sup.id and inventory_transaction_id = tx_out2;
+  if n <> 1 then raise exception '[14-3] 매출계산서가 원장에 연결되지 않았다'; end if;
 
   -- 같은 테넌트가 같은 승인번호를 두 번 등록할 수 없다
   begin
@@ -821,6 +823,83 @@ begin
     from pg_class c join pg_namespace ns on ns.oid = c.relnamespace
    where ns.nspname = 'public' and c.relkind = 'r' and not c.relrowsecurity;
   if n <> 0 then raise exception '[11-3] RLS 가 없는 테이블이 % 개 있다', n; end if;
+
+  -- ===========================================================================
+  -- 15. 월합계 세금계산서
+  -- ===========================================================================
+  -- 이 그룹은 납품을 더 만들기 때문에 맨 끝에 둔다. 앞선 건수 단정들이 이미 끝난 뒤여야
+  -- 영향을 주지 않는다.
+  --
+  -- 두 달 전을 쓴다. 픽스처의 납품(current_date -3, -5)이 오늘 날짜에 따라 이번 달이나
+  -- 지난 달에 걸릴 수 있어, 그 달을 피해야 후보 집합이 깨끗하다.
+  agg_eom := (date_trunc('month', current_date) - interval '1 month' - interval '1 day')::date;
+  agg_approval := to_char(agg_eom, 'YYYYMMDD') || '3333333300000003';
+
+  perform set_config('role', 'authenticated', true);
+  perform set_config('request.jwt.claims', json_build_object('sub', u_sup::text)::text, true);
+
+  -- 금액이 모두 같은 납품 3건. 단건 일치 후보가 셋이므로 '정확히 하나'가 아니고,
+  -- 따라서 월합계 경로로 넘어가야 한다.
+  perform public.record_outbound_transaction(
+    item_a, p_customer, 10, 1500, date_trunc('month', agg_eom)::date + 4);
+  perform public.record_outbound_transaction(
+    item_a, p_customer, 10, 1500, date_trunc('month', agg_eom)::date + 11);
+  perform public.record_outbound_transaction(
+    item_a, p_customer, 10, 1500, date_trunc('month', agg_eom)::date + 19);
+
+  select * into ti_agg from public.register_tax_invoice(
+    'supplier', agg_approval, agg_eom, '8881112222', '9992223331', 45000, 4500);
+
+  select count(*) into n from public.tax_invoice_matches where tax_invoice_id = ti_agg.id;
+  if n <> 3 then raise exception '[15-1] 월합계가 % 건에만 연결됨 (기대 3)', n; end if;
+
+  if ti_agg.matched_at is null then raise exception '[15-2] 월합계 계산서가 대조되지 않았다'; end if;
+
+  -- 한 납품이 두 장에 잡히면 이중 증빙이 된다
+  begin
+    raised := false;
+    perform public.register_tax_invoice(
+      'supplier', to_char(agg_eom, 'YYYYMMDD') || '4444444400000004',
+      agg_eom, '8881112222', '9992223331', 45000, 4500);
+  exception when others then raised := true;
+  end;
+  select count(*) into n
+    from public.tax_invoice_matches m
+    join public.inventory_transactions it on it.id = m.inventory_transaction_id
+   where it.transaction_date >= date_trunc('month', agg_eom)::date
+     and it.transaction_date <= agg_eom;
+  if n <> 3 then raise exception '[15-3] 같은 납품이 두 장에 연결됨 (% 건)', n; end if;
+
+  -- 구매기업이 같은 값으로 등록하면 3건이 한꺼번에 확인된다
+  perform set_config('request.jwt.claims', json_build_object('sub', u_buy::text)::text, true);
+  perform public.register_tax_invoice(
+    'buyer', agg_approval, agg_eom, '8881112222', '9992223331', 45000, 4500);
+
+  perform set_config('role', 'none', true);
+
+  select count(*) into n
+    from public.delivery_confirmations dc
+    join public.tax_invoice_matches m on m.inventory_transaction_id = dc.inventory_transaction_id
+   where m.tax_invoice_id = ti_agg.id
+     and dc.status = 'confirmed'
+     and dc.confirmation_method = 'tax_invoice_match';
+  if n <> 3 then raise exception '[15-4] 월합계 확인이 % 건 (기대 3)', n; end if;
+
+  -- 연결은 한 번 생기면 바꿀 수 없다
+  begin
+    raised := false;
+    update public.tax_invoice_matches set inventory_transaction_id = tx_in
+     where tax_invoice_id = ti_agg.id;
+  exception when others then raised := true;
+  end;
+  if not raised then raise exception '[15-5] 세금계산서 연결이 수정됨'; end if;
+
+  -- 채권 요약이 월합계를 중복 집계하지 않는다
+  -- (계산서 한 장에 납품 3건이므로, 계산서를 직접 조인하면 금액이 부풀어 오른다)
+  select total_amount into v_amount from public.receivable_summary where company_id = co_sup;
+  if v_amount <> 45000 + 45000 + 30000 + 15000 then
+    raise exception '[15-6] 채권 합계가 % (기대 135000) — 중복 집계 의심', v_amount;
+  end if;
 
   raise notice 'ALL ASSERTIONS PASSED';
 end;

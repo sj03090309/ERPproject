@@ -544,11 +544,14 @@ export type Database = {
       }
       notification_outbox: {
         Row: {
+          attempts: number
           body_text: string
           created_at: string
           dedupe_key: string | null
           error: string | null
           id: number
+          last_attempt_at: string | null
+          response_status: number | null
           kind: Database["public"]["Enums"]["notification_kind"]
           net_request_id: number | null
           sent_at: string | null
@@ -558,11 +561,14 @@ export type Database = {
           to_email: string
         }
         Insert: {
+          attempts?: number
           body_text: string
           created_at?: string
           dedupe_key?: string | null
           error?: string | null
           id?: never
+          last_attempt_at?: string | null
+          response_status?: number | null
           kind: Database["public"]["Enums"]["notification_kind"]
           net_request_id?: number | null
           sent_at?: string | null
@@ -572,11 +578,14 @@ export type Database = {
           to_email: string
         }
         Update: {
+          attempts?: number
           body_text?: string
           created_at?: string
           dedupe_key?: string | null
           error?: string | null
           id?: never
+          last_attempt_at?: string | null
+          response_status?: number | null
           kind?: Database["public"]["Enums"]["notification_kind"]
           net_request_id?: number | null
           sent_at?: string | null
@@ -723,13 +732,36 @@ export type Database = {
           },
         ]
       }
+      tax_invoice_matches: {
+        Row: {
+          company_id: string
+          id: string
+          inventory_transaction_id: string
+          matched_at: string
+          tax_invoice_id: string
+        }
+        Insert: {
+          company_id: string
+          id?: string
+          inventory_transaction_id: string
+          matched_at?: string
+          tax_invoice_id: string
+        }
+        Update: {
+          company_id?: string
+          id?: string
+          inventory_transaction_id?: string
+          matched_at?: string
+          tax_invoice_id?: string
+        }
+        Relationships: []
+      }
       tax_invoices: {
         Row: {
           buyer_business_number: string
           company_id: string
           created_at: string
           id: string
-          inventory_transaction_id: string | null
           issue_date: string
           matched_at: string | null
           nts_approval_number: string
@@ -745,7 +777,6 @@ export type Database = {
           company_id: string
           created_at?: string
           id?: string
-          inventory_transaction_id?: string | null
           issue_date: string
           matched_at?: string | null
           nts_approval_number: string
@@ -761,7 +792,6 @@ export type Database = {
           company_id?: string
           created_at?: string
           id?: string
-          inventory_transaction_id?: string | null
           issue_date?: string
           matched_at?: string | null
           nts_approval_number?: string
@@ -1180,7 +1210,6 @@ export type Database = {
           company_id: string
           created_at: string
           id: string
-          inventory_transaction_id: string | null
           issue_date: string
           matched_at: string | null
           nts_approval_number: string
@@ -1476,6 +1505,7 @@ export type Database = {
         | "tax_invoice.registered"
         | "tax_invoice.matched"
         | "tax_invoice.cross_verified"
+        | "company.lookup"
       business_verification_outcome: "matched" | "mismatched" | "api_error"
       company_type: "supplier" | "buyer" | "financial_institution"
       confirmation_method: "in_platform" | "tax_invoice_match" | "manual_upload"
@@ -1485,7 +1515,7 @@ export type Database = {
         | "delivery.confirmation_requested"
         | "partner.verification_requested"
         | "access.requested"
-      notification_status: "pending" | "sent" | "failed" | "skipped"
+      notification_status: "pending" | "sent" | "failed" | "skipped" | "unknown"
       tax_invoice_role: "supplier" | "buyer"
       hash_data_type:
         | "tax_invoice"
@@ -1656,6 +1686,7 @@ export const Constants = {
         "tax_invoice.registered",
         "tax_invoice.matched",
         "tax_invoice.cross_verified",
+        "company.lookup",
       ],
       business_verification_outcome: ["matched", "mismatched", "api_error"],
       notification_kind: [
@@ -1664,7 +1695,7 @@ export const Constants = {
         "partner.verification_requested",
         "access.requested",
       ],
-      notification_status: ["pending", "sent", "failed", "skipped"],
+      notification_status: ["pending", "sent", "failed", "skipped", "unknown"],
       tax_invoice_role: ["supplier", "buyer"],
       company_type: ["supplier", "buyer", "financial_institution"],
       confirmation_method: [

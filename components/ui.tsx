@@ -319,6 +319,22 @@ export const ITEM_TYPE_LABEL: Record<string, string> = {
   finished_goods: '완제품',
 };
 
+/**
+ * 선택 목록은 라벨 맵에서 파생시킨다.
+ * 같은 값 집합을 화면마다 손으로 적으면 반드시 어긋난다 — 실제로 품목 구분이
+ * 등록 폼에서는 '반제품', 수정 폼에서는 '재공품' 으로 갈렸던 적이 있다.
+ */
+function toOptions(labels: Record<string, string>): { value: string; label: string }[] {
+  return Object.entries(labels).map(([value, label]) => ({ value, label }));
+}
+
+export const ITEM_TYPE_OPTIONS = toOptions(ITEM_TYPE_LABEL);
+export const PARTNER_TYPE_OPTIONS = toOptions(PARTNER_TYPE_LABEL);
+export const PAYMENT_METHOD_OPTIONS = toOptions(PAYMENT_METHOD_LABEL);
+export const VERIFICATION_STATUS_OPTIONS = Object.entries(VERIFICATION_LABEL).map(
+  ([value, { label }]) => ({ value, label }),
+);
+
 export const TRANSACTION_TYPE_LABEL: Record<string, string> = {
   inbound: '입고',
   outbound: '출고(납품)',

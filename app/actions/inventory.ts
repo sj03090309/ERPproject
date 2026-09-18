@@ -165,7 +165,7 @@ export async function getInventoryBalance(
   if (!context.ok) return context;
 
   const { supabase, companyId } = context.data;
-  const { itemId, includeHistory, historyLimit } = parsed.data;
+  const { itemId, itemType, search, includeHistory, historyLimit } = parsed.data;
 
   let balanceQuery = supabase
     .from('inventory_balances')
@@ -174,6 +174,9 @@ export async function getInventoryBalance(
     .order('item_code', { ascending: true });
 
   if (itemId) balanceQuery = balanceQuery.eq('item_id', itemId);
+  if (itemType) balanceQuery = balanceQuery.eq('item_type', itemType);
+  // search 는 zod 에서 PostgREST 필터 문자를 걸러 낸 값이다 (lib/validation.ts 의 searchText)
+  if (search) balanceQuery = balanceQuery.or(`item_code.ilike.%${search}%,item_name.ilike.%${search}%`);
 
   const { data: balances, error: balanceError } = await balanceQuery;
   if (balanceError) return { ok: false, error: toActionError(balanceError) };

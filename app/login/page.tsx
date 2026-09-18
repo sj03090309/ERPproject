@@ -2,8 +2,12 @@ import { redirect } from 'next/navigation';
 import { getSessionProfile } from '@/app/actions/auth';
 import { LoginForm } from './login-form';
 
-export default async function LoginPage() {
-  const session = await getSessionProfile();
+export default async function LoginPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ error?: string }>;
+}) {
+  const [session, params] = await Promise.all([getSessionProfile(), searchParams]);
   if (session.authenticated) {
     redirect(session.profile ? '/dashboard' : '/onboarding');
   }
@@ -41,7 +45,7 @@ export default async function LoginPage() {
           </ul>
         </section>
 
-        <LoginForm />
+        <LoginForm linkError={params.error} />
       </div>
     </main>
   );

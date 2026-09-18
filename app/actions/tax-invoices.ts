@@ -16,8 +16,8 @@ import type { TaxInvoice } from '@/types/erp';
 
 export interface RegisterTaxInvoiceResult {
   invoice: TaxInvoice;
-  /** 매출계산서가 자사 원장의 납품과 연결되었는가 */
-  matchedToLedger: boolean;
+  /** 매출계산서에 연결된 납품 건수. 월합계 계산서면 2건 이상이 된다. */
+  matchedDeliveryCount: number;
   /** 매입계산서가 상대 매출계산서와 대조되어 납품 확인이 성립했는가 */
   crossVerified: boolean;
 }
@@ -60,17 +60,30 @@ export async function registerTaxInvoice(
   revalidatePath('/inventory');
   revalidatePath('/deliveries');
 
+  // 연결된 납품 건수는 별도 테이블에 있다 (월합계 계산서는 여러 건을 덮는다).
+  const { count } = await supabase
+    .from('tax_invoice_matches')
+    .select('id', { count: 'exact', head: true })
+    .eq('tax_invoice_id', invoice.id);
+
   return ok({
     invoice,
-    matchedToLedger: invoice.inventory_transaction_id !== null,
-    // 매입계산서는 원장에 연결되지 않는다. matched_at 만 서면 대조가 성립한 것이다.
+    matchedDeliveryCount: count ?? 0,
+    // 매입계산서는 자사 원장에 연결되지 않는다. matched_at 만 서면 대조가 성립한 것이다.
     crossVerified: invoice.role === 'buyer' && invoice.matched_at !== null,
   });
 }
 
+export interface TaxInvoiceListResult {
+  rows: TaxInvoice[];
+  total: number;
+  /** 계산서별 연결된 납품 건수 (월합계면 2건 이상) */
+  matchCounts: Record<string, number>;
+}
+
 export async function listTaxInvoices(
   input: ListTaxInvoicesInput = {},
-): Promise<ActionResult<{ rows: TaxInvoice[]; total: number }>> {
+): Promise<ActionResult<TaxInvoiceListResult>> {
   const parsed = parseInput(listTaxInvoicesSchema, input);
   if (!parsed.ok) return parsed;
 
@@ -92,7 +105,24 @@ export async function listTaxInvoices(
   const { data, error, count } = await query;
   if (error) return { ok: false, error: toActionError(error) };
 
-  return ok({ rows: data ?? [], total: count ?? 0 });
+  const rows = data ?? [];
+  const matchCounts: Record<string, number> = {};
+
+  if (rows.length > 0) {
+    const { data: matches } = await supabase
+      .from('tax_invoice_matches')
+      .select('tax_invoice_id')
+      .in(
+        'tax_invoice_id',
+        rows.map((row) => row.id),
+      );
+
+    for (const match of matches ?? []) {
+      matchCounts[match.tax_invoice_id] = (matchCounts[match.tax_invoice_id] ?? 0) + 1;
+    }
+  }
+
+  return ok({ rows, total: count ?? 0, matchCounts });
 }
 
 /** 아직 대조되지 않은 계산서만 지울 수 있다 (RLS 정책 + 가드가 함께 강제한다) */

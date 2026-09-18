@@ -54,14 +54,23 @@ export function TaxInvoiceForm({ ownBusinessNumber }: { ownBusinessNumber: strin
         return;
       }
 
-      const { matchedToLedger, crossVerified } = result.data;
+      const { matchedDeliveryCount, crossVerified } = result.data;
 
       if (crossVerified) {
         setNotice('상대가 등록한 매출세금계산서와 일치했습니다. 해당 납품이 확인 처리되었습니다.');
-      } else if (matchedToLedger) {
-        setNotice('자사 납품 기록과 연결했습니다. 구매기업이 매입세금계산서를 등록하면 확인이 성립합니다.');
+      } else if (matchedDeliveryCount === 1) {
+        setNotice('자사 납품 1건과 연결했습니다. 구매기업이 매입세금계산서를 등록하면 확인이 성립합니다.');
+      } else if (matchedDeliveryCount > 1) {
+        setNotice(
+          `월합계로 인식해 자사 납품 ${matchedDeliveryCount}건과 연결했습니다. ` +
+            '구매기업이 매입세금계산서를 등록하면 그 ' +
+            `${matchedDeliveryCount}건이 한꺼번에 확인됩니다.`,
+        );
       } else {
-        setNotice('등록했습니다. 대응하는 기록을 찾지 못해 아직 대조되지 않았습니다.');
+        setNotice(
+          '등록했습니다. 대응하는 납품을 찾지 못해 아직 대조되지 않았습니다. ' +
+            '금액이 정확히 같은 납품 1건, 또는 작성월 전체 납품의 합계가 공급가액과 같아야 연결됩니다.',
+        );
       }
 
       (event.target as HTMLFormElement).reset();

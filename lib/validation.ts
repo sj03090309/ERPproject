@@ -169,6 +169,15 @@ export const signUpSchema = z.object({
     .refine((value) => PASSWORD_SYMBOLS.test(value), '기호를 포함해야 합니다'),
 });
 
+export const emailOnlySchema = z.object({
+  email: emailField,
+});
+
+/** 재설정 시에도 가입과 같은 강도를 요구한다 */
+export const newPasswordSchema = z.object({
+  password: signUpSchema.shape.password,
+});
+
 export const bootstrapCompanySchema = z.object({
   businessRegistrationNumber: businessRegistrationNumberSchema,
   name: requiredText('기업명'),
@@ -295,6 +304,19 @@ export const createItemSchema = z.object({
   safetyStock: safetyStockSchema.default(0),
 });
 
+export const itemIdSchema = z.object({
+  id: z.uuid('품목 식별자 형식이 올바르지 않습니다'),
+});
+
+/** 부분 수정. 값을 주지 않으면 변경하지 않는다. 품목코드는 원장 참조의 기준이라 바꾸지 않는다. */
+export const updateItemSchema = itemIdSchema.extend({
+  name: requiredText('품목명').optional(),
+  spec: optionalText(200),
+  unit: z.string().trim().min(1, '단위를 입력해 주세요').max(20).optional(),
+  itemType: itemTypeSchema.optional(),
+  safetyStock: safetyStockSchema.optional(),
+});
+
 export const listItemsSchema = z.object({
   itemType: itemTypeSchema.optional(),
   search: searchText,
@@ -321,6 +343,8 @@ export const recordOutboundSchema = transactionBaseSchema;
 
 export const getInventoryBalanceSchema = z.object({
   itemId: z.uuid('품목 식별자 형식이 올바르지 않습니다').optional(),
+  itemType: itemTypeSchema.optional(),
+  search: searchText,
   includeHistory: z.boolean().default(false),
   historyLimit: z.number().int().min(1).max(200).default(50),
 });
@@ -539,6 +563,8 @@ export function parseInput<S extends z.ZodType>(
 export type CredentialsInput = z.input<typeof credentialsSchema>;
 export type SignUpInput = z.input<typeof signUpSchema>;
 export type BootstrapCompanyInput = z.input<typeof bootstrapCompanySchema>;
+export type EmailOnlyInput = z.input<typeof emailOnlySchema>;
+export type NewPasswordInput = z.input<typeof newPasswordSchema>;
 export type RegisterTaxInvoiceInput = z.input<typeof registerTaxInvoiceSchema>;
 export type ListTaxInvoicesInput = z.input<typeof listTaxInvoicesSchema>;
 export type TaxInvoiceIdInput = z.input<typeof taxInvoiceIdSchema>;
@@ -548,6 +574,8 @@ export type ListPartnersInput = z.input<typeof listPartnersSchema>;
 export type PartnerIdInput = z.input<typeof partnerIdSchema>;
 export type RespondPartnerVerificationInput = z.input<typeof respondPartnerVerificationSchema>;
 export type CreateItemInput = z.input<typeof createItemSchema>;
+export type UpdateItemInput = z.input<typeof updateItemSchema>;
+export type ItemIdInput = z.input<typeof itemIdSchema>;
 export type ListItemsInput = z.input<typeof listItemsSchema>;
 export type RecordInboundInput = z.input<typeof recordInboundSchema>;
 export type RecordOutboundInput = z.input<typeof recordOutboundSchema>;

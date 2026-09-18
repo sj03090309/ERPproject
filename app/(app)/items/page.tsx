@@ -1,18 +1,34 @@
 import { getInventoryBalance } from '@/app/actions/inventory';
+import { listItemTransactionCounts } from '@/app/actions/items';
+import { FilterBar } from '@/components/filter-bar';
 import {
   Alert,
   Badge,
   EmptyRow,
   ITEM_TYPE_LABEL,
+  ITEM_TYPE_OPTIONS,
   PageHeader,
   Table,
   formatDate,
   formatQuantity,
 } from '@/components/ui';
 import { ItemCreateForm } from './item-create-form';
+import { ItemRowActions } from './item-row-actions';
 
-export default async function ItemsPage() {
-  const balances = await getInventoryBalance({ includeHistory: false });
+export default async function ItemsPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ search?: string; itemType?: string }>;
+}) {
+  const params = await searchParams;
+  const [balances, txCounts] = await Promise.all([
+    getInventoryBalance({
+      includeHistory: false,
+      search: params.search,
+      itemType: params.itemType as never,
+    }),
+    listItemTransactionCounts(),
+  ]);
 
   return (
     <>
@@ -23,6 +39,11 @@ export default async function ItemsPage() {
 
       <div className="grid gap-6 lg:grid-cols-[1fr_340px] lg:items-start">
         <div>
+          <FilterBar
+            searchPlaceholder="품목코드 · 품목명"
+            selects={[{ name: 'itemType', label: '구분', options: ITEM_TYPE_OPTIONS }]}
+          />
+
           {!balances.ok ? (
             <Alert tone="danger">{balances.error.message}</Alert>
           ) : (
@@ -35,6 +56,7 @@ export default async function ItemsPage() {
                   <th className="text-right">현재고</th>
                   <th className="text-right">안전재고</th>
                   <th>최근 거래</th>
+                  <th />
                 </>
               }
             >
@@ -61,10 +83,30 @@ export default async function ItemsPage() {
                     <td className="tnum whitespace-nowrap text-muted">
                       {formatDate(item.last_transaction_date)}
                     </td>
+                    <td className="text-right">
+                      <ItemRowActions
+                        item={{
+                          id: item.item_id ?? '',
+                          itemCode: item.item_code ?? '',
+                          name: item.item_name ?? '',
+                          spec: item.spec,
+                          unit: item.unit ?? 'EA',
+                          itemType: item.item_type ?? 'raw_material',
+                          safetyStock: Number(item.safety_stock ?? 0),
+                          transactionCount: txCounts.ok
+                            ? (txCounts.data[item.item_id ?? ''] ?? 0)
+                            : 0,
+                        }}
+                      />
+                    </td>
                   </tr>
                 ))
               ) : (
-                <EmptyRow colSpan={6}>등록된 품목이 없습니다.</EmptyRow>
+                <EmptyRow colSpan={7}>
+                  {params.search || params.itemType
+                    ? '조건에 맞는 품목이 없습니다.'
+                    : '등록된 품목이 없습니다.'}
+                </EmptyRow>
               )}
             </Table>
           )}

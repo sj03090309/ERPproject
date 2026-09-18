@@ -271,6 +271,24 @@ const TOKEN_MAP: Record<string, { code: ErrorCode; message: string }> = {
     message: '개업일자는 변경할 수 없습니다.',
   },
 
+  // 거래처·품목 정리
+  lookup_rate_limited: {
+    code: 'RATE_LIMITED',
+    message: '거래처 조회가 너무 많습니다. 잠시 후 다시 시도해 주세요.',
+  },
+  item_in_use: {
+    code: 'VALIDATION_FAILED',
+    message: '입출고 기록이 있는 품목은 삭제할 수 없습니다. 원장의 근거가 사라지기 때문입니다.',
+  },
+  partner_in_use: {
+    code: 'VALIDATION_FAILED',
+    message: '거래 기록이 있는 거래처는 삭제할 수 없습니다. 원장의 근거가 사라지기 때문입니다.',
+  },
+  immutable_tax_invoice_match: {
+    code: 'IMMUTABLE_RECORD',
+    message: '세금계산서 연결은 변경·삭제할 수 없습니다.',
+  },
+
   // 세금계산서 대조
   invalid_approval_number: {
     code: 'VALIDATION_FAILED',

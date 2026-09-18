@@ -1,8 +1,10 @@
 import {
+  listPartnerTransactionCounts,
   listPartners,
   listUnconfirmedDeliveries,
   listVerificationRequests,
 } from '@/app/actions/partners';
+import { FilterBar } from '@/components/filter-bar';
 import {
   Alert,
   Badge,
@@ -10,6 +12,8 @@ import {
   EmptyRow,
   PageHeader,
   PARTNER_TYPE_LABEL,
+  PARTNER_TYPE_OPTIONS,
+  VERIFICATION_STATUS_OPTIONS,
   PAYMENT_METHOD_LABEL,
   Table,
   VerificationBadge,
@@ -18,13 +22,25 @@ import {
 } from '@/components/ui';
 import { BackfillConfirmationsButton } from './backfill-button';
 import { PartnerCreateForm } from './partner-create-form';
+import { PartnerRowActions } from './partner-row-actions';
 import { RequestVerificationButton, RespondVerificationButtons } from './verification-buttons';
 
-export default async function PartnersPage() {
-  const [partners, incoming, unconfirmed] = await Promise.all([
-    listPartners({ limit: 200 }),
+export default async function PartnersPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ search?: string; partnerType?: string; verificationStatus?: string }>;
+}) {
+  const params = await searchParams;
+  const [partners, incoming, unconfirmed, txCounts] = await Promise.all([
+    listPartners({
+      limit: 200,
+      search: params.search,
+      partnerType: params.partnerType as never,
+      verificationStatus: params.verificationStatus as never,
+    }),
     listVerificationRequests(),
     listUnconfirmedDeliveries(),
+    listPartnerTransactionCounts(),
   ]);
 
   const unconfirmedByPartner = new Map(
@@ -64,6 +80,14 @@ export default async function PartnersPage() {
 
       <div className="grid gap-6 lg:grid-cols-[1fr_360px] lg:items-start">
         <div>
+          <FilterBar
+            searchPlaceholder="거래처명 · 사업자등록번호"
+            selects={[
+              { name: 'partnerType', label: '구분', options: PARTNER_TYPE_OPTIONS },
+              { name: 'verificationStatus', label: '거래관계', options: VERIFICATION_STATUS_OPTIONS },
+            ]}
+          />
+
           {!partners.ok ? (
             <Alert tone="danger">{partners.error.message}</Alert>
           ) : (
@@ -128,13 +152,32 @@ export default async function PartnersPage() {
                             count={unconfirmedByPartner.get(partner.id)!.deliveryCount}
                           />
                         ) : null}
+                        <PartnerRowActions
+                          partner={{
+                            id: partner.id,
+                            name: partner.name,
+                            partnerType: partner.partner_type,
+                            businessRegistrationNumber: partner.business_registration_number,
+                            contactName: partner.contact_name,
+                            contactPhone: partner.contact_phone,
+                            contactEmail: partner.contact_email,
+                            paymentMethod: partner.payment_method,
+                            paymentTermDays: partner.payment_term_days,
+                            linked: partner.partner_company_id !== null,
+                            transactionCount: txCounts.ok
+                              ? (txCounts.data[partner.id] ?? 0)
+                              : 0,
+                          }}
+                        />
                       </div>
                     </td>
                   </tr>
                 ))
               ) : (
                 <EmptyRow colSpan={6}>
-                  등록된 거래처가 없습니다. 오른쪽에서 첫 거래처를 등록해 주세요.
+                  {params.search || params.partnerType || params.verificationStatus
+                    ? '조건에 맞는 거래처가 없습니다.'
+                    : '등록된 거래처가 없습니다. 오른쪽에서 첫 거래처를 등록해 주세요.'}
                 </EmptyRow>
               )}
             </Table>

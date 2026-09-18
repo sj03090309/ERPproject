@@ -7,8 +7,24 @@ import {
   lookupCompanyByBusinessNumber,
   type CompanyLookupResult,
 } from '@/app/actions/partners';
-import { Alert, Button, Card, Field, Input, Select, COMPANY_TYPE_LABEL } from '@/components/ui';
+import {
+  Alert,
+  Button,
+  Card,
+  COMPANY_TYPE_LABEL,
+  Field,
+  Input,
+  PARTNER_TYPE_OPTIONS,
+  PAYMENT_METHOD_OPTIONS,
+  Select,
+} from '@/components/ui';
 import type { PartnerType, PaymentMethod } from '@/types/erp';
+
+/** 처음 등록하는 사람에게는 구분의 의미를 덧붙여 주는 편이 낫다 */
+const PARTNER_TYPE_HINT: Record<string, string> = {
+  customer: ' (납품 대상)',
+  vendor: ' (자재 공급)',
+};
 
 export function PartnerCreateForm() {
   const router = useRouter();
@@ -123,9 +139,12 @@ export function PartnerCreateForm() {
         <div className="grid grid-cols-2 gap-3">
           <Field label="구분" required>
             <Select name="partnerType" defaultValue="customer">
-              <option value="customer">매출처 (납품 대상)</option>
-              <option value="vendor">매입처 (자재 공급)</option>
-              <option value="both">매입·매출 모두</option>
+              {PARTNER_TYPE_OPTIONS.map((option) => (
+                <option key={option.value} value={option.value}>
+                  {option.label}
+                  {PARTNER_TYPE_HINT[option.value] ?? ''}
+                </option>
+              ))}
             </Select>
           </Field>
 
@@ -135,10 +154,11 @@ export function PartnerCreateForm() {
 
           <Field label="결제수단">
             <Select name="paymentMethod" defaultValue="promissory_note">
-              <option value="cash">현금</option>
-              <option value="promissory_note">어음</option>
-              <option value="win_win_payment">상생결제</option>
-              <option value="other">기타</option>
+              {PAYMENT_METHOD_OPTIONS.map((option) => (
+                <option key={option.value} value={option.value}>
+                  {option.label}
+                </option>
+              ))}
             </Select>
           </Field>
 

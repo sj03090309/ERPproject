@@ -3,7 +3,7 @@
 import { useRouter } from 'next/navigation';
 import { useState, useTransition } from 'react';
 import { createItem } from '@/app/actions/items';
-import { Alert, Button, Card, Field, Input, Select } from '@/components/ui';
+import { Alert, Button, Card, Field, Input, ITEM_TYPE_OPTIONS, Select } from '@/components/ui';
 import type { ItemType } from '@/types/erp';
 
 export function ItemCreateForm() {
@@ -59,9 +59,11 @@ export function ItemCreateForm() {
         <div className="grid grid-cols-3 gap-3">
           <Field label="구분" required>
             <Select name="itemType" defaultValue="finished_goods">
-              <option value="raw_material">원자재</option>
-              <option value="wip">반제품</option>
-              <option value="finished_goods">완제품</option>
+              {ITEM_TYPE_OPTIONS.map((option) => (
+                <option key={option.value} value={option.value}>
+                  {option.label}
+                </option>
+              ))}
             </Select>
           </Field>
 

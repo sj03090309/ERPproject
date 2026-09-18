@@ -1,5 +1,6 @@
 'use server';
 
+import { revalidatePath } from 'next/cache';
 import { z } from 'zod';
 import { resolveActionContext } from '@/lib/auth';
 import { fail, ok, toActionError, type ActionResult } from '@/lib/errors';
@@ -315,4 +316,67 @@ export async function requestDeliveryConfirmations(
 
   if (error) return { ok: false, error: toActionError(error) };
   return ok(data as number);
+}
+
+/**
+ * 거래처 삭제. 거래 기록이 있으면 거부한다.
+ *
+ * 연결된 상대 기업이 있는 거래처도 지울 수 있다 — 연결은 '이 번호가 그 기업'이라는
+ * 사실일 뿐이고, 거래처 목록에서 빼는 것은 우리 쪽 정리다. 다만 원장이 참조하는
+ * 거래처는 지울 수 없다. 납품 기록이 누구에게 간 것인지 알 수 없게 되기 때문이다.
+ */
+export async function deletePartner(input: PartnerIdInput): Promise<ActionResult<null>> {
+  const parsed = parseInput(partnerIdSchema, input);
+  if (!parsed.ok) return parsed;
+
+  const context = await resolveActionContext();
+  if (!context.ok) return context;
+
+  const { supabase, companyId } = context.data;
+
+  const { count } = await supabase
+    .from('inventory_transactions')
+    .select('id', { count: 'exact', head: true })
+    .eq('company_id', companyId)
+    .eq('partner_id', parsed.data.partnerId);
+
+  if ((count ?? 0) > 0) {
+    return fail(
+      'VALIDATION_FAILED',
+      `거래 기록 ${count}건이 있는 거래처는 삭제할 수 없습니다. 원장의 근거가 사라지기 때문입니다.`,
+    );
+  }
+
+  const { error } = await supabase
+    .from('partners')
+    .delete()
+    .eq('id', parsed.data.partnerId)
+    .eq('company_id', companyId);
+
+  if (error) return { ok: false, error: toActionError(error) };
+
+  revalidatePath('/partners');
+  return ok(null);
+}
+
+/** 거래처별 거래 기록 수. 삭제 가능 여부를 화면에서 미리 보여주기 위한 값이다. */
+export async function listPartnerTransactionCounts(): Promise<ActionResult<Record<string, number>>> {
+  const context = await resolveActionContext();
+  if (!context.ok) return context;
+
+  const { supabase, companyId } = context.data;
+
+  const { data, error } = await supabase
+    .from('inventory_transactions')
+    .select('partner_id')
+    .eq('company_id', companyId);
+
+  if (error) return { ok: false, error: toActionError(error) };
+
+  const counts: Record<string, number> = {};
+  for (const row of data ?? []) {
+    if (row.partner_id) counts[row.partner_id] = (counts[row.partner_id] ?? 0) + 1;
+  }
+
+  return ok(counts);
 }
