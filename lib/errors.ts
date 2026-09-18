@@ -271,6 +271,32 @@ const TOKEN_MAP: Record<string, { code: ErrorCode; message: string }> = {
     message: '개업일자는 변경할 수 없습니다.',
   },
 
+  // 세금계산서 대조
+  invalid_approval_number: {
+    code: 'VALIDATION_FAILED',
+    message: '국세청 승인번호는 숫자 24자리여야 합니다.',
+  },
+  approval_number_date_mismatch: {
+    code: 'VALIDATION_FAILED',
+    message: '승인번호 앞 8자리가 작성일자와 다릅니다. 사업자등록증이 아니라 세금계산서를 보고 입력해 주세요.',
+  },
+  tax_invoice_role_mismatch: {
+    code: 'FORBIDDEN',
+    message: '매출세금계산서의 공급자와 매입세금계산서의 공급받는자는 자사여야 합니다.',
+  },
+  tax_invoice_is_evidence: {
+    code: 'IMMUTABLE_RECORD',
+    message: '대조가 끝난 세금계산서는 삭제할 수 없습니다.',
+  },
+  tax_invoice_already_matched: {
+    code: 'ALREADY_RESOLVED',
+    message: '이미 대조된 세금계산서입니다.',
+  },
+  immutable_tax_invoice: {
+    code: 'IMMUTABLE_RECORD',
+    message: '세금계산서 내용은 변경할 수 없습니다.',
+  },
+
   // 직원 초대
   invitation_not_found: { code: 'NOT_FOUND', message: '초대를 찾을 수 없습니다.' },
   invitation_expired: { code: 'ACCESS_EXPIRED', message: '초대가 만료되었습니다.' },

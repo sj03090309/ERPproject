@@ -10,6 +10,7 @@ const SUPPLIER_NAV = [
   { href: '/items', label: '품목' },
   { href: '/inventory', label: '입출고' },
   { href: '/deliveries', label: '납품 확인' },
+  { href: '/tax-invoices', label: '세금계산서' },
   { href: '/evidence', label: '증빙' },
   { href: '/access', label: '열람 요청' },
   { href: '/audit', label: '감사 로그' },

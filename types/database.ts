@@ -723,6 +723,57 @@ export type Database = {
           },
         ]
       }
+      tax_invoices: {
+        Row: {
+          buyer_business_number: string
+          company_id: string
+          created_at: string
+          id: string
+          inventory_transaction_id: string | null
+          issue_date: string
+          matched_at: string | null
+          nts_approval_number: string
+          registered_by: string | null
+          role: Database["public"]["Enums"]["tax_invoice_role"]
+          supplier_business_number: string
+          supply_amount: number
+          tax_amount: number
+          total_amount: number | null
+        }
+        Insert: {
+          buyer_business_number: string
+          company_id: string
+          created_at?: string
+          id?: string
+          inventory_transaction_id?: string | null
+          issue_date: string
+          matched_at?: string | null
+          nts_approval_number: string
+          registered_by?: string | null
+          role: Database["public"]["Enums"]["tax_invoice_role"]
+          supplier_business_number: string
+          supply_amount: number
+          tax_amount?: number
+          total_amount?: never
+        }
+        Update: {
+          buyer_business_number?: string
+          company_id?: string
+          created_at?: string
+          id?: string
+          inventory_transaction_id?: string | null
+          issue_date?: string
+          matched_at?: string | null
+          nts_approval_number?: string
+          registered_by?: string | null
+          role?: Database["public"]["Enums"]["tax_invoice_role"]
+          supplier_business_number?: string
+          supply_amount?: number
+          tax_amount?: number
+          total_amount?: never
+        }
+        Relationships: []
+      }
       users: {
         Row: {
           company_id: string
@@ -801,6 +852,10 @@ export type Database = {
           total_amount: number | null
           unconfirmable_amount: number | null
           unconfirmable_count: number | null
+          tax_invoice_confirmed_amount: number | null
+          tax_invoice_confirmed_count: number | null
+          tax_invoiced_only_amount: number | null
+          tax_invoiced_only_count: number | null
         }
         Relationships: [
           {
@@ -1108,6 +1163,35 @@ export type Database = {
           isSetofReturn: false
         }
       }
+      register_tax_invoice: {
+        Args: {
+          p_buyer_business_number: string
+          p_ip_address?: unknown
+          p_issue_date: string
+          p_nts_approval_number: string
+          p_role: Database["public"]["Enums"]["tax_invoice_role"]
+          p_supplier_business_number: string
+          p_supply_amount: number
+          p_tax_amount?: number
+          p_user_agent?: string
+        }
+        Returns: {
+          buyer_business_number: string
+          company_id: string
+          created_at: string
+          id: string
+          inventory_transaction_id: string | null
+          issue_date: string
+          matched_at: string | null
+          nts_approval_number: string
+          registered_by: string | null
+          role: Database["public"]["Enums"]["tax_invoice_role"]
+          supplier_business_number: string
+          supply_amount: number
+          tax_amount: number
+          total_amount: number | null
+        }[]
+      }
       register_data_hash: {
         Args: {
           p_data_type: Database["public"]["Enums"]["hash_data_type"]
@@ -1389,6 +1473,9 @@ export type Database = {
         | "user.joined"
         | "company.registered"
         | "company.business_verified"
+        | "tax_invoice.registered"
+        | "tax_invoice.matched"
+        | "tax_invoice.cross_verified"
       business_verification_outcome: "matched" | "mismatched" | "api_error"
       company_type: "supplier" | "buyer" | "financial_institution"
       confirmation_method: "in_platform" | "tax_invoice_match" | "manual_upload"
@@ -1399,6 +1486,7 @@ export type Database = {
         | "partner.verification_requested"
         | "access.requested"
       notification_status: "pending" | "sent" | "failed" | "skipped"
+      tax_invoice_role: "supplier" | "buyer"
       hash_data_type:
         | "tax_invoice"
         | "transaction_statement"
@@ -1565,6 +1653,9 @@ export const Constants = {
         "user.joined",
         "company.registered",
         "company.business_verified",
+        "tax_invoice.registered",
+        "tax_invoice.matched",
+        "tax_invoice.cross_verified",
       ],
       business_verification_outcome: ["matched", "mismatched", "api_error"],
       notification_kind: [
@@ -1574,6 +1665,7 @@ export const Constants = {
         "access.requested",
       ],
       notification_status: ["pending", "sent", "failed", "skipped"],
+      tax_invoice_role: ["supplier", "buyer"],
       company_type: ["supplier", "buyer", "financial_institution"],
       confirmation_method: [
         "in_platform",

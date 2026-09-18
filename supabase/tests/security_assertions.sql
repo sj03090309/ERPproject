@@ -50,6 +50,7 @@ declare
   tok_exp timestamptz; tok_sup text; tok_buy text; tok_fin text; tok_out text;
   tok_nobody text; tok_expired text; tok_exp_past timestamptz;
   bva_id bigint;
+  ti_sup public.tax_invoices; ti_buy public.tax_invoices; approval text;
   -- 작업 변수
   n integer; v_amount numeric; txt text; flag boolean; raised boolean;
   rec record;
@@ -699,6 +700,106 @@ begin
     from public.notification_outbox
    where kind = 'access.requested' and target_company_id = co_sup;
   if n <> 2 then raise exception '[13-9] 열람 요청 알림 % 건 (기대 2)', n; end if;
+
+  -- ===========================================================================
+  -- 14. 세금계산서 대조
+  -- ===========================================================================
+  -- 핵심: 공급자 혼자서는 확인을 만들 수 없다. 구매기업이 자기 매입계산서를 올려야
+  -- 비로소 성립한다. 그 경계가 DB 에서 강제되는지 본다.
+  approval := to_char(current_date - 3, 'YYYYMMDD') || '1111111100000001';
+
+  perform set_config('role', 'authenticated', true);
+  perform set_config('request.jwt.claims', json_build_object('sub', u_sup::text)::text, true);
+
+  -- 승인번호 앞 8자리는 작성연월일이다
+  begin
+    raised := false;
+    perform public.register_tax_invoice(
+      'supplier', '199901011111111100000009', current_date - 3,
+      '8881112222', '9992223331', 30000, 3000);
+  exception when others then raised := sqlerrm like 'approval_number_date_mismatch%';
+  end;
+  if not raised then raise exception '[14-1] 작성일자와 다른 승인번호가 통과함'; end if;
+
+  -- 공급자가 '자기가 판 거래'의 매입계산서를 만들 수는 없다.
+  -- (자기가 산 거래의 매입계산서는 당연히 정상이다 — 막는 것은 역할 사칭뿐이다.)
+  -- 이 검사가 자가 확인 경로를 닫는다.
+  begin
+    raised := false;
+    perform public.register_tax_invoice(
+      'buyer', approval, current_date - 3, '8881112222', '9992223331', 30000, 3000);
+  exception when others then raised := sqlerrm like 'tax_invoice_role_mismatch%';
+  end;
+  if not raised then raise exception '[14-2] 공급자가 남의 자리에서 매입계산서를 등록함'; end if;
+
+  -- 매출계산서 등록 → 자사 원장에 자동 연결
+  select * into ti_sup from public.register_tax_invoice(
+    'supplier', approval, current_date - 3, '8881112222', '9992223331', 30000, 3000);
+  if ti_sup.inventory_transaction_id is distinct from tx_out2 then
+    raise exception '[14-3] 매출계산서가 원장에 연결되지 않았다';
+  end if;
+
+  -- 같은 테넌트가 같은 승인번호를 두 번 등록할 수 없다
+  begin
+    raised := false;
+    perform public.register_tax_invoice(
+      'supplier', approval, current_date - 3, '8881112222', '9992223331', 30000, 3000);
+  exception when others then raised := true;
+  end;
+  if not raised then raise exception '[14-4] 같은 승인번호가 중복 등록됨'; end if;
+
+  -- 공급자 혼자서는 확인이 성립하지 않는다
+  select count(*) into n
+    from public.delivery_confirmations
+   where inventory_transaction_id = tx_out2 and status = 'confirmed';
+  if n <> 0 then raise exception '[14-5] 공급자 등록만으로 확인이 성립했다'; end if;
+
+  -- 금액이 다른 매입계산서는 대조되지 않는다
+  perform set_config('request.jwt.claims', json_build_object('sub', u_buy::text)::text, true);
+  perform public.register_tax_invoice(
+    'buyer', to_char(current_date - 3, 'YYYYMMDD') || '2222222200000002',
+    current_date - 3, '8881112222', '9992223331', 99999, 9999);
+
+  select count(*) into n
+    from public.delivery_confirmations
+   where inventory_transaction_id = tx_out2 and status = 'confirmed';
+  if n <> 0 then raise exception '[14-6] 값이 다른 계산서로 확인이 성립했다'; end if;
+
+  -- 구매기업이 같은 값으로 등록하면 확인이 성립한다
+  select * into ti_buy from public.register_tax_invoice(
+    'buyer', approval, current_date - 3, '8881112222', '9992223331', 30000, 3000);
+  if ti_buy.matched_at is null then raise exception '[14-7] 양방향 대조가 성립하지 않았다'; end if;
+
+  select count(*) into n
+    from public.delivery_confirmations
+   where inventory_transaction_id = tx_out2
+     and status = 'confirmed'
+     and confirmation_method = 'tax_invoice_match';
+  if n <> 1 then raise exception '[14-8] 세금계산서 근거 확인이 기록되지 않았다'; end if;
+
+  -- 대조가 끝난 계산서는 증거다. 지울 수 없다.
+  -- RLS 는 예외를 던지지 않고 행을 걸러내므로 '예외가 났는가'가 아니라
+  -- '행이 그대로 있는가'로 확인한다.
+  begin
+    delete from public.tax_invoices where id = ti_buy.id;
+  exception when others then null;
+  end;
+  select count(*) into n from public.tax_invoices where id = ti_buy.id;
+  if n <> 1 then raise exception '[14-9] 대조된 계산서가 삭제됨'; end if;
+
+  -- 내용은 처음부터 끝까지 바꿀 수 없다 (UPDATE 권한 자체가 없다)
+  begin
+    update public.tax_invoices set supply_amount = 1 where id = ti_buy.id;
+  exception when others then null;
+  end;
+  select count(*) into n from public.tax_invoices where id = ti_buy.id and supply_amount = 30000;
+  if n <> 1 then raise exception '[14-10] 세금계산서 내용이 수정됨'; end if;
+
+  -- 남의 계산서는 보이지 않는다
+  select count(*) into n from public.tax_invoices where company_id = co_sup;
+  if n <> 0 then raise exception '[14-11] 타 테넌트 세금계산서가 보임 (%)', n; end if;
+
+  perform set_config('role', 'none', true);
 
   -- ===========================================================================
   -- 11. anon 권한

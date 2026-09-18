@@ -182,6 +182,51 @@ export const bootstrapCompanySchema = z.object({
   address: optionalText(),
 });
 
+// 세금계산서 -----------------------------------------------------------------
+export const taxInvoiceRoleSchema = z.enum(['supplier', 'buyer']);
+
+/**
+ * 국세청 승인번호: 24자리 = 작성연월일(8) + 시스템사업자 표준인증번호(8) + 발급일련번호(8).
+ * 하이픈이 섞여 들어오는 일이 잦아 숫자만 남긴다.
+ */
+export const ntsApprovalNumberSchema = z
+  .string()
+  .transform((value) => value.replace(/\D/g, ''))
+  .refine((value) => /^\d{24}$/.test(value), '국세청 승인번호는 숫자 24자리여야 합니다');
+
+export const registerTaxInvoiceSchema = z
+  .object({
+    role: taxInvoiceRoleSchema,
+    ntsApprovalNumber: ntsApprovalNumberSchema,
+    issueDate: dateString,
+    supplierBusinessNumber: businessRegistrationNumberSchema,
+    buyerBusinessNumber: businessRegistrationNumberSchema,
+    supplyAmount: decimalNumber('공급가액').refine((v) => v > 0, '공급가액은 0 보다 커야 합니다'),
+    taxAmount: decimalNumber('세액')
+      .refine((v) => v >= 0, '세액은 0 이상이어야 합니다')
+      .default(0),
+  })
+  .refine(
+    (v) => v.supplierBusinessNumber !== v.buyerBusinessNumber,
+    { message: '공급자와 공급받는자가 같을 수 없습니다', path: ['buyerBusinessNumber'] },
+  )
+  .refine(
+    // 승인번호 앞 8자리는 작성연월일이다. 여기서 걸러 주지 않으면
+    // DB 제약에 걸려 원인을 알기 어려운 오류가 난다.
+    (v) => v.ntsApprovalNumber.slice(0, 8) === v.issueDate.replace(/-/g, ''),
+    { message: '승인번호 앞 8자리가 작성일자와 다릅니다', path: ['ntsApprovalNumber'] },
+  );
+
+export const listTaxInvoicesSchema = z.object({
+  role: taxInvoiceRoleSchema.optional(),
+  limit: z.number().int().min(1).max(200).default(100),
+  offset: z.number().int().min(0).default(0),
+});
+
+export const taxInvoiceIdSchema = z.object({
+  id: z.uuid('세금계산서 식별자 형식이 올바르지 않습니다'),
+});
+
 // 거래처 ---------------------------------------------------------------------
 export const createPartnerSchema = z.object({
   name: requiredText('거래처명'),
@@ -494,6 +539,9 @@ export function parseInput<S extends z.ZodType>(
 export type CredentialsInput = z.input<typeof credentialsSchema>;
 export type SignUpInput = z.input<typeof signUpSchema>;
 export type BootstrapCompanyInput = z.input<typeof bootstrapCompanySchema>;
+export type RegisterTaxInvoiceInput = z.input<typeof registerTaxInvoiceSchema>;
+export type ListTaxInvoicesInput = z.input<typeof listTaxInvoicesSchema>;
+export type TaxInvoiceIdInput = z.input<typeof taxInvoiceIdSchema>;
 export type CreatePartnerInput = z.input<typeof createPartnerSchema>;
 export type UpdatePartnerInput = z.input<typeof updatePartnerSchema>;
 export type ListPartnersInput = z.input<typeof listPartnersSchema>;

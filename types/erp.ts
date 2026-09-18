@@ -14,6 +14,7 @@ export type AccessRequest = Tables<'access_requests'>;
 export type ReceivableSummary = Tables<'receivable_summary'>;
 export type EvidenceTransfer = Tables<'evidence_transfers'>;
 export type UserInvitation = Tables<'user_invitations'>;
+export type TaxInvoice = Tables<'tax_invoices'>;
 
 /** 수신함 행 (get_evidence_inbox). 만료 후에는 봉인 키·경로가 비어 온다. */
 export type EvidenceInboxRow =
@@ -35,6 +36,7 @@ export type AuditAction = Enums['audit_action'];
 export type HashDataType = Enums['hash_data_type'];
 export type HashSourceType = Enums['hash_source_type'];
 export type AccessRequestStatus = Enums['access_request_status'];
+export type TaxInvoiceRole = Enums['tax_invoice_role'];
 
 /**
  * 금융기관에 공개되는 최소 집합 (get_approved_evidence 반환 행).

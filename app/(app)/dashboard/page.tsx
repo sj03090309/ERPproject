@@ -119,7 +119,11 @@ export default async function DashboardPage() {
             <Stat
               label="확인된 매출채권"
               value={formatCurrency(receivables?.confirmed_amount ?? 0)}
-              hint={`${receivables?.confirmed_count ?? 0}건 · 전체의 ${confirmedRatio}%`}
+              hint={
+                Number(receivables?.tax_invoice_confirmed_count ?? 0) > 0
+                  ? `${receivables?.confirmed_count ?? 0}건 · 그중 세금계산서 대조 ${receivables?.tax_invoice_confirmed_count}건`
+                  : `${receivables?.confirmed_count ?? 0}건 · 전체의 ${confirmedRatio}%`
+              }
               tone="ok"
             />
             <Stat
@@ -131,7 +135,11 @@ export default async function DashboardPage() {
             <Stat
               label="자가 입력 상태"
               value={formatCurrency(receivables?.unconfirmable_amount ?? 0)}
-              hint={`${receivables?.unconfirmable_count ?? 0}건 · 미가입 거래처`}
+              hint={
+                Number(receivables?.tax_invoiced_only_count ?? 0) > 0
+                  ? `${receivables?.unconfirmable_count ?? 0}건 · 세금계산서만 있는 납품 ${receivables?.tax_invoiced_only_count}건`
+                  : `${receivables?.unconfirmable_count ?? 0}건 · 미가입 거래처`
+              }
             />
             <Stat
               label="등록된 증빙"
@@ -196,7 +204,10 @@ export default async function DashboardPage() {
             <div className="mt-4">
               <Alert tone="info" title="자가 입력 상태의 납품이 있습니다">
                 거래처가 플랫폼에 가입되어 있지 않으면 상대방 확인을 받을 수 없습니다. 거래처를
-                초대하거나 세금계산서 대조로 확인 경로를 만들어야 금융기관 심사에 쓸 수 있습니다.
+                초대하거나, <Link href="/tax-invoices" className="font-medium text-accent hover:underline">
+                  세금계산서 대조
+                </Link>
+                로 확인 경로를 만들어야 금융기관 심사에 쓸 수 있습니다.
               </Alert>
             </div>
           ) : null}
