@@ -542,6 +542,51 @@ export type Database = {
           },
         ]
       }
+      notification_outbox: {
+        Row: {
+          body_text: string
+          created_at: string
+          dedupe_key: string | null
+          error: string | null
+          id: number
+          kind: Database["public"]["Enums"]["notification_kind"]
+          net_request_id: number | null
+          sent_at: string | null
+          status: Database["public"]["Enums"]["notification_status"]
+          subject: string
+          target_company_id: string | null
+          to_email: string
+        }
+        Insert: {
+          body_text: string
+          created_at?: string
+          dedupe_key?: string | null
+          error?: string | null
+          id?: never
+          kind: Database["public"]["Enums"]["notification_kind"]
+          net_request_id?: number | null
+          sent_at?: string | null
+          status?: Database["public"]["Enums"]["notification_status"]
+          subject: string
+          target_company_id?: string | null
+          to_email: string
+        }
+        Update: {
+          body_text?: string
+          created_at?: string
+          dedupe_key?: string | null
+          error?: string | null
+          id?: never
+          kind?: Database["public"]["Enums"]["notification_kind"]
+          net_request_id?: number | null
+          sent_at?: string | null
+          status?: Database["public"]["Enums"]["notification_status"]
+          subject?: string
+          target_company_id?: string | null
+          to_email?: string
+        }
+        Relationships: []
+      }
       partners: {
         Row: {
           address: string | null
@@ -868,6 +913,10 @@ export type Database = {
           isOneToOne: true
           isSetofReturn: false
         }
+      }
+      notification_delivery_enabled: {
+        Args: Record<PropertyKey, never>
+        Returns: boolean
       }
       record_business_verification_attempt: {
         Args: {
@@ -1344,6 +1393,12 @@ export type Database = {
       company_type: "supplier" | "buyer" | "financial_institution"
       confirmation_method: "in_platform" | "tax_invoice_match" | "manual_upload"
       confirmation_status: "pending" | "confirmed" | "disputed"
+      notification_kind:
+        | "user.invited"
+        | "delivery.confirmation_requested"
+        | "partner.verification_requested"
+        | "access.requested"
+      notification_status: "pending" | "sent" | "failed" | "skipped"
       hash_data_type:
         | "tax_invoice"
         | "transaction_statement"
@@ -1512,6 +1567,13 @@ export const Constants = {
         "company.business_verified",
       ],
       business_verification_outcome: ["matched", "mismatched", "api_error"],
+      notification_kind: [
+        "user.invited",
+        "delivery.confirmation_requested",
+        "partner.verification_requested",
+        "access.requested",
+      ],
+      notification_status: ["pending", "sent", "failed", "skipped"],
       company_type: ["supplier", "buyer", "financial_institution"],
       confirmation_method: [
         "in_platform",

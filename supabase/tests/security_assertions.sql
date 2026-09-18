@@ -639,6 +639,68 @@ begin
   if n <> 1 then raise exception '[12-19] 계정 삭제로 행위자 정보가 지워졌다'; end if;
 
   -- ===========================================================================
+  -- 13. 알림 메일 (수신자 주소 비공개 · 본래 작업 보호)
+  -- ===========================================================================
+  -- 이 테스트는 메일을 실제로 보내지 않는다. pg_net 은 요청을 큐 테이블에 넣으므로
+  -- BEGIN … ROLLBACK 안에서는 발송이 취소된다(확인함: 롤백 후 응답 행 0건).
+
+  -- 아웃박스에는 수신자 주소가 들어 있다. 어떤 테넌트도 읽을 수 없어야 한다 —
+  -- 읽을 수 있으면 "거래처를 만들고 출고를 찍어 상대 기업 관리자 메일을 수집"이 가능해진다.
+  if has_table_privilege('authenticated', 'public.notification_outbox', 'select') then
+    raise exception '[13-1] authenticated 가 알림 아웃박스를 읽을 수 있다';
+  end if;
+  if has_table_privilege('anon', 'public.notification_outbox', 'select') then
+    raise exception '[13-2] anon 이 알림 아웃박스를 읽을 수 있다';
+  end if;
+
+  -- 수신자 조회와 발송 함수도 앱 롤에서 닿을 수 없어야 한다
+  perform set_config('role', 'authenticated', true);
+  perform set_config('request.jwt.claims', json_build_object('sub', u_sup::text)::text, true);
+
+  begin
+    raised := false;
+    perform app.company_admin_emails(co_buy);
+  exception when others then raised := true;
+  end;
+  if not raised then raise exception '[13-3] 타 기업 관리자 이메일을 조회할 수 있다'; end if;
+
+  begin
+    raised := false;
+    perform app.enqueue_notification('user.invited', 'x@example.org', '제목', '본문');
+  exception when others then raised := true;
+  end;
+  if not raised then raise exception '[13-4] 임의 발송이 가능하다'; end if;
+
+  perform set_config('role', 'none', true);
+
+  -- 발송 설정이 없어도 초대·확인 요청 자체는 성립해야 한다(알림은 부가 기능)
+  select count(*) into n from public.user_invitations where id = inv1;
+  if n <> 1 then raise exception '[13-5] 알림 때문에 초대가 생성되지 않았다'; end if;
+
+  select count(*) into n
+    from public.notification_outbox
+   where kind = 'user.invited' and to_email = 'assert-buy@test.local';
+  if n <> 1 then raise exception '[13-6] 초대 알림이 기록되지 않았다 (%)', n; end if;
+
+  select count(*) into n
+    from public.notification_outbox
+   where status not in ('skipped', 'pending', 'sent', 'failed');
+  if n <> 0 then raise exception '[13-7] 알 수 없는 발송 상태가 있다'; end if;
+
+  -- 납품 확인 요청은 건마다 메일이 나가면 스팸이 된다. 같은 공급사 건은 1시간에 한 통.
+  -- 픽스처에서 확인 요청을 2건(tx_out1, tx_out2) 만들었으므로 1건만 남아야 한다.
+  select count(*) into n
+    from public.notification_outbox
+   where kind = 'delivery.confirmation_requested' and target_company_id = co_buy;
+  if n <> 1 then raise exception '[13-8] 납품 확인 알림 중복 방지 실패 (% 건)', n; end if;
+
+  -- 열람 요청은 건마다 알려야 한다(중복 방지 대상이 아니다). 픽스처에서 2건.
+  select count(*) into n
+    from public.notification_outbox
+   where kind = 'access.requested' and target_company_id = co_sup;
+  if n <> 2 then raise exception '[13-9] 열람 요청 알림 % 건 (기대 2)', n; end if;
+
+  -- ===========================================================================
   -- 11. anon 권한
   -- ===========================================================================
   perform set_config('role', 'none', true);

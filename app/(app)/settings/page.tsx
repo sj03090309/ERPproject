@@ -1,6 +1,7 @@
 import { getSessionProfile } from '@/app/actions/auth';
 import { getCompanyKeyStatus } from '@/app/actions/keys';
 import { listCompanyMembers, listInvitations } from '@/app/actions/members';
+import { isNotificationDeliveryEnabled } from '@/app/actions/notifications';
 import {
   Alert,
   Badge,
@@ -14,11 +15,12 @@ import { MemberManager } from './member-manager';
 import { RecipientKeyManager } from './recipient-key-manager';
 
 export default async function SettingsPage() {
-  const [session, keyStatus, members, invitations] = await Promise.all([
+  const [session, keyStatus, members, invitations, mailEnabled] = await Promise.all([
     getSessionProfile(),
     getCompanyKeyStatus(),
     listCompanyMembers(),
     listInvitations(),
+    isNotificationDeliveryEnabled(),
   ]);
 
   const profile = session.authenticated ? session.profile : null;
@@ -122,6 +124,19 @@ export default async function SettingsPage() {
       </div>
 
       <div className="mt-4">
+        {mailEnabled ? (
+          <Alert tone="ok" title="알림 메일이 발송됩니다">
+            초대 · 납품 확인 요청 · 열람 요청이 생기면 상대 기업 관리자에게 메일이 나갑니다.
+            수신자 주소는 데이터베이스 안에서만 처리되며 이 화면을 포함해 어디에도 노출되지 않습니다.
+          </Alert>
+        ) : (
+          <Alert tone="warn" title="알림 메일이 발송되지 않습니다">
+            발송 설정이 아직 없습니다. 초대를 만들거나 확인을 요청한 뒤에는 상대방에게 직접
+            알려 주셔야 합니다. (설정하면 그 즉시 자동으로 나갑니다 — 재배포가 필요 없습니다)
+          </Alert>
+        )}
+
+        <div className="mt-4" />
         <MemberManager
           members={members.ok ? members.data : []}
           invitations={invitations.ok ? invitations.data : []}
