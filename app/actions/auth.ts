@@ -5,6 +5,11 @@ import { AuthWeakPasswordError, type AuthError } from '@supabase/supabase-js';
 import { createSupabaseServerClient } from '@/lib/supabase/server';
 import { fail, ok, toActionError, type ActionResult } from '@/lib/errors';
 import {
+  verifyBusinessRegistration,
+  type BusinessVerificationFailure,
+  type BusinessVerificationResult,
+} from '@/lib/nts';
+import {
   bootstrapCompanySchema,
   credentialsSchema,
   parseInput,
@@ -20,7 +25,16 @@ export interface SessionProfile {
   email: string;
   name: string;
   role: 'admin' | 'staff';
-  company: Pick<Company, 'id' | 'name' | 'company_type' | 'tier' | 'business_registration_number'>;
+  company: Pick<
+    Company,
+    | 'id'
+    | 'name'
+    | 'company_type'
+    | 'tier'
+    | 'business_registration_number'
+    | 'business_start_date'
+    | 'business_verified_at'
+  >;
 }
 
 /** 로그인 여부와 소속 기업까지 한 번에 확인한다. 미가입·미온보딩은 null 로 구분해 반환. */
@@ -35,7 +49,7 @@ export async function getSessionProfile(): Promise<
   const { data: profile } = await supabase
     .from('users')
     .select(
-      'id, name, email, role, companies!inner(id, name, company_type, tier, business_registration_number)',
+      'id, name, email, role, companies!inner(id, name, company_type, tier, business_registration_number, business_start_date, business_verified_at)',
     )
     .eq('id', data.user.id)
     .maybeSingle();
@@ -70,6 +84,10 @@ function describeAuthError(error: AuthError): ActionResult<never> {
       return fail('DUPLICATE', '이미 등록된 이메일입니다.');
     case 'weak_password':
       return fail('VALIDATION_FAILED', describeWeakPassword(error));
+    // Supabase 는 실재하지 않는 도메인(.test, example.com 등)을 거부한다.
+    // 원문이 영어이므로 그대로 노출하지 않는다.
+    case 'email_address_invalid':
+      return fail('VALIDATION_FAILED', '사용할 수 없는 이메일 주소입니다. 회사 메일 주소를 입력해 주세요.');
     case 'over_request_rate_limit':
     case 'over_email_send_rate_limit':
       return fail('UNEXPECTED', '요청이 너무 많습니다. 잠시 후 다시 시도해 주세요.');
@@ -133,9 +151,24 @@ export async function signOut(): Promise<void> {
   redirect('/login');
 }
 
+/** 시간당 진위확인 시도 상한. DB 의 record_business_verification_attempt 와 같은 값. */
+const VERIFICATION_ATTEMPTS_PER_HOUR = 10;
+
+/** 조회 실패 사유별 안내. 사용자가 다시 시도해야 하는지, 기다려야 하는지가 달라진다. */
+const VERIFICATION_FAILURE_MESSAGE: Record<BusinessVerificationFailure, string> = {
+  not_configured: '국세청 조회 설정이 완료되지 않았습니다. 운영자에게 문의해 주세요.',
+  unauthorized: '국세청 조회 인증에 실패했습니다. 운영자에게 문의해 주세요.',
+  quota_exceeded: '오늘의 국세청 조회 한도를 초과했습니다. 잠시 후 다시 시도해 주세요.',
+  timeout: '국세청 조회가 응답하지 않았습니다. 잠시 후 다시 시도해 주세요.',
+  unavailable: '국세청 조회를 이용할 수 없습니다. 잠시 후 다시 시도해 주세요.',
+};
+
 /**
  * 기업 등록 + 최초 admin 연결.
- * companies 에는 INSERT 정책이 없으므로 이 RPC 만이 기업을 만들 수 있다.
+ *
+ * companies 에는 INSERT 정책이 없으므로 이 RPC 만이 기업을 만들 수 있고,
+ * 그 RPC 는 국세청 진위확인을 통과했다는 서명 토큰을 요구한다. 토큰은 서버 전용
+ * 키로만 만들 수 있으므로, 이 서버 액션을 건너뛰고 RPC 를 직접 호출해도 통과할 수 없다.
  */
 export async function bootstrapCompany(
   input: BootstrapCompanyInput,
@@ -146,12 +179,62 @@ export async function bootstrapCompany(
   const supabase = await createSupabaseServerClient();
   const values = parsed.data;
 
+  const { data: auth } = await supabase.auth.getUser();
+  if (!auth.user) return fail('UNAUTHENTICATED', '로그인이 필요합니다.');
+
+  const userId = auth.user.id;
+
+  // 국세청 호출 전에 먼저 막는다. DB 도 같은 상한을 강제하지만, 그쪽은 조회가
+  // 끝난 뒤에야 걸리므로 일일 호출 한도가 그만큼 먼저 소진된다.
+  const throttled = await hasExceededVerificationQuota(supabase, userId);
+  if (throttled) {
+    return fail(
+      'RATE_LIMITED',
+      `진위확인 시도가 너무 많습니다. 1시간에 ${VERIFICATION_ATTEMPTS_PER_HOUR}회까지 가능합니다.`,
+    );
+  }
+
+  const verification = await verifyBusinessRegistration(
+    {
+      businessRegistrationNumber: values.businessRegistrationNumber,
+      businessStartDate: values.businessStartDate,
+      representativeName: values.representativeName,
+    },
+    userId,
+  );
+
+  // 성공·실패 모두 남긴다. 같은 번호에 실패가 쌓이는 것은 사칭 시도의 신호이고,
+  // 그 번호의 실제 소유 기업이 자기 화면에서 볼 수 있어야 한다.
+  await recordVerificationAttempt(supabase, values, verification);
+
+  if (verification.outcome === 'api_error') {
+    return fail('UNEXPECTED', VERIFICATION_FAILURE_MESSAGE[verification.failure]);
+  }
+
+  if (verification.outcome === 'mismatched') {
+    return fail(
+      'VALIDATION_FAILED',
+      `국세청에 등록된 정보와 일치하지 않습니다 (${verification.detail}). ` +
+        '사업자등록번호 · 개업일자 · 대표자명을 사업자등록증과 대조해 주세요.',
+      {
+        fieldErrors: {
+          businessRegistrationNumber: ['국세청 조회 결과와 일치하지 않습니다'],
+          businessStartDate: ['사업자등록증의 개업일자와 같아야 합니다'],
+          representativeName: ['사업자등록증의 대표자명과 같아야 합니다'],
+        },
+      },
+    );
+  }
+
   const { data, error } = await supabase.rpc('bootstrap_company_and_owner', {
     p_business_registration_number: values.businessRegistrationNumber,
     p_name: values.name,
     p_representative_name: values.representativeName,
     p_company_type: values.companyType,
     p_user_name: values.userName,
+    p_business_start_date: values.businessStartDate,
+    p_verification_token: verification.token,
+    p_verification_expires_at: verification.expiresAt,
     p_tier: values.companyType === 'financial_institution' ? undefined : (values.tier ?? undefined),
     p_industry: values.industry ?? undefined,
     p_address: values.address ?? undefined,
@@ -159,4 +242,46 @@ export async function bootstrapCompany(
 
   if (error) return { ok: false, error: toActionError(error) };
   return ok(data as Company);
+}
+
+type SupabaseServerClient = Awaited<ReturnType<typeof createSupabaseServerClient>>;
+
+/** RLS 로 본인 시도만 보인다. 판정 자체는 DB 함수가 다시 한 번 강제한다. */
+async function hasExceededVerificationQuota(
+  supabase: SupabaseServerClient,
+  userId: string,
+): Promise<boolean> {
+  const since = new Date(Date.now() - 60 * 60 * 1000).toISOString();
+
+  const { count, error } = await supabase
+    .from('business_verification_attempts')
+    .select('id', { count: 'exact', head: true })
+    .eq('attempted_by', userId)
+    .gt('attempted_at', since);
+
+  // 집계에 실패하면 막지 않는다. 최종 상한은 DB 함수가 강제한다.
+  if (error) return false;
+  return (count ?? 0) >= VERIFICATION_ATTEMPTS_PER_HOUR;
+}
+
+/**
+ * 시도 기록. 기록에 실패해도 가입을 막지는 않는다 — 감사 자료를 남기지 못한 것이지
+ * 검증에 실패한 것이 아니고, 기업 등록의 판정은 DB 가 토큰으로 따로 내린다.
+ */
+async function recordVerificationAttempt(
+  supabase: SupabaseServerClient,
+  values: { businessRegistrationNumber: string; businessStartDate: string; representativeName: string },
+  verification: BusinessVerificationResult,
+): Promise<void> {
+  await supabase.rpc('record_business_verification_attempt', {
+    p_business_registration_number: values.businessRegistrationNumber,
+    p_outcome: verification.outcome,
+    p_detail: verification.detail,
+    p_business_start_date: values.businessStartDate,
+    p_representative_name: values.representativeName,
+    // 'matched' 기록은 서명 토큰이 있어야만 남는다(성공 기록 위조 방지).
+    p_verification_token: verification.outcome === 'matched' ? verification.token : undefined,
+    p_verification_expires_at:
+      verification.outcome === 'matched' ? verification.expiresAt : undefined,
+  });
 }

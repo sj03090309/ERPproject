@@ -6,6 +6,9 @@ import { bootstrapCompany } from '@/app/actions/auth';
 import { Alert, Button, Card, Field, Input, Select } from '@/components/ui';
 import type { CompanyType } from '@/types/erp';
 
+/** 개업일자 입력 상한. 서버(zod)·DB 와 같은 기준(UTC 오늘)을 쓴다. */
+const todayIso = new Date().toISOString().slice(0, 10);
+
 export function OnboardingForm() {
   const router = useRouter();
   const [companyType, setCompanyType] = useState<CompanyType>('supplier');
@@ -26,6 +29,7 @@ export function OnboardingForm() {
         businessRegistrationNumber: String(form.get('businessRegistrationNumber') ?? ''),
         name: String(form.get('name') ?? ''),
         representativeName: String(form.get('representativeName') ?? ''),
+        businessStartDate: String(form.get('businessStartDate') ?? ''),
         companyType,
         userName: String(form.get('userName') ?? ''),
         tier: tierValue ? Number(tierValue) : null,
@@ -78,8 +82,22 @@ export function OnboardingForm() {
             <Input name="name" required placeholder="○○정밀" />
           </Field>
 
-          <Field label="대표자명" error={fieldErrors.representativeName?.[0]} required>
+          <Field
+            label="대표자명"
+            hint="사업자등록증과 같아야 합니다"
+            error={fieldErrors.representativeName?.[0]}
+            required
+          >
             <Input name="representativeName" required />
+          </Field>
+
+          <Field
+            label="개업일자"
+            hint="사업자등록증의 개업연월일"
+            error={fieldErrors.businessStartDate?.[0]}
+            required
+          >
+            <Input name="businessStartDate" type="date" required max={todayIso} />
           </Field>
 
           <Field label="담당자명" hint="이 계정의 사용자 이름" error={fieldErrors.userName?.[0]} required>
@@ -108,10 +126,15 @@ export function OnboardingForm() {
           <Input name="address" />
         </Field>
 
+        <Alert tone="info" title="입력한 사업자 정보는 국세청에 조회됩니다">
+          사업자등록번호 · 개업일자 · 대표자명이 국세청 등록 정보와 일치할 때만 기업이 만들어집니다.
+          거래 상대방과 금융기관이 보게 될 정보이므로, 사업자등록증을 보고 그대로 입력해 주세요.
+        </Alert>
+
         {error ? <Alert tone="danger">{error}</Alert> : null}
 
         <Button type="submit" disabled={pending}>
-          {pending ? '등록 중…' : '기업 등록하고 시작하기'}
+          {pending ? '국세청 확인 중…' : '진위확인하고 기업 등록'}
         </Button>
       </form>
     </Card>

@@ -23,6 +23,8 @@ export const AUDIT_ACTION_LABEL: Record<AuditAction, string> = {
   'user.invited': '직원 초대',
   'user.invitation_revoked': '초대 취소',
   'user.joined': '직원 합류',
+  'company.registered': '기업 등록',
+  'company.business_verified': '국세청 사업자 진위확인',
 };
 
 export const AUDIT_ACTION_TONE: Record<AuditAction, 'neutral' | 'ok' | 'warn' | 'danger' | 'accent'> = {
@@ -48,4 +50,6 @@ export const AUDIT_ACTION_TONE: Record<AuditAction, 'neutral' | 'ok' | 'warn' | 
   'user.invited': 'neutral',
   'user.invitation_revoked': 'neutral',
   'user.joined': 'ok',
+  'company.registered': 'neutral',
+  'company.business_verified': 'ok',
 };

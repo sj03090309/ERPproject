@@ -37,9 +37,10 @@
 - [x] **종단간 봉인 전달** — 금융기관 공개키로 봉인, 플랫폼은 암호문만 중계, 수신 측이 직접 대조
 - [x] **거래처 자동 연결** — 미가입 거래처가 가입하면 과거 채권도 증빙으로 승격 가능
 - [x] **직원 초대** — 이메일 일치 기반 합류 (service_role 키 없이)
-- [x] **회귀 테스트** — 보안 경계 40개 단정 (`supabase/tests/security_assertions.sql`)
+- [x] **사업자등록번호 소유 검증** — 국세청 진위확인 API 연동, 검증 강제 지점은 DB 안에 있다
+- [x] **회귀 테스트** — 보안 경계 74개 단정 (`supabase/tests/security_assertions.sql`)
 - [x] **만료 스케줄** — `pg_cron` 10분 간격 상태 정리
-- [ ] 배포(Vercel), 사업자등록번호 소유 검증
+- [ ] 배포(Vercel), 초대·확인 요청 알림 메일, 세금계산서 자동 대조
 
 ## ERD (Part 1)
 
@@ -197,8 +198,7 @@
 | 열람 요청은 금융기관만 생성 | `app.access_requests_guard` + INSERT 정책 |
 | 요청의 주체·대상·범위는 사후 변경 불가 | `app.access_requests_guard` (승인 후 범위 확대 차단) |
 | 만료는 배치가 아니라 시각으로 판정 | `expires_at > now()` 조건을 함수·헬퍼에서 직접 검사 |
-| 해시 대조 결과를 클라이언트가 주장할 수 없다 | 비교를 `verify_data_hash` 안에서 수행 |
-| 검증 없는 전송 기록 불가 | `log_evidence_transmission` 이 선행 `verification.succeeded` 로그를 요구 |
+| 해시 대조 결과를 클라이언트가 주장할 수 없다 | 대조를 `record_transfer_verification` 안에서 수행 (수신 기업만 호출 가능) |
 | 암호화 블롭만 업로드 | evidence·transfers 버킷 `allowed_mime_types = application/octet-stream` |
 | 봉인 전달의 방향은 열람 요청이 결정 | `app.evidence_transfers_guard` (대상↔요청자 역할 고정) |
 | 봉인 시점의 공개키와 기록이 일치해야 한다 | 가드가 `public_key_registered_at` 대조 (키 교체 시 재봉인 요구) |
@@ -209,6 +209,10 @@
 | 자동 연결은 사업자등록번호 일치만 근거로 한다 | `app.partners_guard` (다른 컬럼이 하나라도 바뀌면 거부) |
 | 초대만으로는 권한이 없다 | `accept_invitation` 이 auth 이메일과 초대 이메일을 대조 |
 | 초대는 한 번만 처리된다 | 부분 유니크 인덱스 + 가드(수락·취소 후 변경 불가) |
+| 국세청 진위확인 없이는 기업을 만들 수 없다 | `bootstrap_company_and_owner` 가 서버 전용 키로 서명된 토큰을 요구 |
+| 검증 토큰을 남이 쓰거나 수명을 늘릴 수 없다 | 호출자 `auth.uid()` 와 만료시각이 서명 대상에 포함 |
+| 진위확인 '성공' 기록을 위조할 수 없다 | `record_business_verification_attempt` 가 `matched` 에만 토큰을 요구 |
+| 진위확인 기록과 개업일자는 사후 변경 불가 | `app.companies_guard` + 시도 기록 테이블 append-only |
 
 ## Server Actions (Part 1)
 
@@ -396,10 +400,15 @@ Supabase SQL Editor 또는 psql 에서 파일 전체를 실행한다. `BEGIN …
 있어 데이터가 남지 않으며, 성공 시 `ALL ASSERTIONS PASSED` NOTICE 가 출력된다.
 실패하면 어떤 단정이 깨졌는지(`[7-4] 범위 밖 증빙이 전달됨` 형태) 알려주고 전체가 롤백된다.
 
-40개 단정이 다음을 확인한다: 테넌트 격리 · 자가 확인/검증 차단 · 재고 부족 거부 ·
+74개 단정이 다음을 확인한다: 테넌트 격리 · 자가 확인/검증 차단 · 재고 부족 거부 ·
 확인·해시 등록 후 원장 불변 · 감사 로그 append-only · 열람 범위 검증 · 최소 정보 공개 ·
 봉인 전달 방향·범위·경로·재검증 차단 · salt/기업유형 불변 · 거래처 자동 연결 ·
-초대 이메일 일치 · anon 권한 0.
+초대 이메일 일치 · anon 권한 0 · **사업자등록 진위확인 우회 차단**(토큰 없음/위조/타인 토큰/
+만료/만료 연장/다른 개업일자) · 진위확인 기록 불변 · append-only 가 계정 삭제를 막지 않음.
+
+이 테스트는 국세청 API 를 호출하지 않는다. 확인하는 것은 "검증이 DB 에서 강제되는가"이며,
+토큰은 `app.business_verification_token()` 으로 직접 만들어 넣는다(그 함수는 `authenticated`
+에게 revoke 되어 있으므로, 테스트도 role 을 바꾸기 전에 미리 만들어 둔다).
 
 테스트가 "막혀야 하는 것이 막히는가"를 볼 때 주의점: **RLS 는 위반을 예외로 알리지 않고
 행을 조용히 걸러낸다.** 그래서 어떤 단정은 '예외가 났는가'가 아니라 '값이 변하지 않았는가'로
@@ -421,6 +430,59 @@ Supabase 는 `ALTER DEFAULT PRIVILEGES` 로 `public` 스키마의 **신규 함�
 ```bash
 supabase gen types typescript --project-id mjawogjncaxksgjrxput > types/database.ts
 ```
+
+### 사업자등록 진위확인은 왜 DB 가 강제하는가
+
+`bootstrap_company_and_owner` 는 `authenticated` 에게 EXECUTE 가 열려 있다. 즉 로그인한
+사용자는 `POST /rest/v1/rpc/bootstrap_company_and_owner` 로 이 함수를 직접 호출할 수 있고,
+Next.js 서버 액션은 통째로 건너뛸 수 있다. 검증을 애플리케이션에만 두면 우회 가능한 장식이 된다.
+
+그래서 검증 결과를 **서명된 토큰**으로 만들어 DB 가 직접 확인한다.
+
+```
+브라우저 → 서버 액션 → 국세청 진위확인 API
+                         valid=01 인 경우에만
+                       ↓
+              HMAC-SHA256(서버 전용 키,
+                'nts.v1|사업자등록번호|개업일자|대표자명|user_id|만료시각')
+                       ↓
+        bootstrap_company_and_owner(…, token, expires_at)
+                       ↓
+              DB 가 같은 키로 다시 계산해 대조 → 불일치면 거부
+```
+
+- 서명 키는 **Supabase Vault** 에 있고 `anon`·`authenticated` 는 vault 에 접근할 수 없다.
+  따라서 클라이언트는 토큰을 만들 수 없다.
+- 서명 대상에 **호출자 user_id** 가 들어가므로 남의 토큰을 주워 쓸 수 없다.
+- 서명 대상에 **만료시각**이 들어가므로 만료를 늘려 재사용할 수 없다(수명 상한 1시간).
+- 토큰은 서버 액션 안에서 만들어 바로 소비된다. 클라이언트로 내려가지 않는다.
+
+**이 API 가 증명하는 것과 증명하지 않는 것.** 국세청 진위확인은 "사업자등록번호 + 개업일자 +
+대표자명" 조합이 국세청 등록 정보와 일치하는지만 답한다. 호출자가 그 기업의 직원임을
+증명하지는 않는다. 완전한 소유 증명에는 사업자등록증 확인이나 공동인증서가 추가로 필요하다.
+이 단계에서 막히는 것은 "아무 번호나 적어서 가입"이며, 그것만으로도 거래처 자동 연결과
+납품 확인 요청이 엉뚱한 기업에 붙는 사고는 사라진다.
+
+**시도 기록.** 성공·실패 모두 `business_verification_attempts` 에 남는다(append-only).
+같은 번호에 실패가 쌓이는 것은 사칭 시도의 신호이므로, 그 번호의 **실제 소유 기업도**
+자기 화면에서 그 기록을 볼 수 있다. 한 계정당 시간당 10회로 제한한다 —
+국세청 API 의 일일 호출 한도를 한 사람이 소진시키지 못하게 하기 위해서다.
+
+**필요한 환경 변수** (둘 다 서버 전용, 클라이언트 번들에 들어가면 빌드가 실패한다)
+
+| 이름 | 값 |
+| --- | --- |
+| `NTS_BUSINESS_VALIDATION_API_KEY` | 공공데이터포털 "사업자등록정보 진위확인" 일반 인증키 |
+| `BUSINESS_VERIFICATION_SECRET` | 토큰 서명 키. Vault 의 `business_verification_hmac_key` 와 **같은 값** |
+
+Vault 등록은 SQL Editor 에서 한 번 수행한다.
+
+```sql
+select vault.create_secret(
+  '<64자 이상 난수>', 'business_verification_hmac_key', '사업자 진위확인 토큰 서명 키');
+```
+
+키가 없으면 기업 등록이 전부 실패한다(fail-closed). 의도한 동작이다.
 
 ## 설계 결정 메모
 
@@ -454,7 +516,27 @@ supabase gen types typescript --project-id mjawogjncaxksgjrxput > types/database
 
 ## 남은 작업 / 알려진 제약
 
-- **UI 없음**: 현재는 스키마 + 서버 액션 레이어까지다. 화면 작업 시 `revalidatePath` 연결이 필요하다.
+### 기능
+- **초대·확인 요청 알림 메일을 보내지 않는다**: 초대를 만들거나 납품 확인을 요청해도 상대에게
+  메일이 가지 않아 관리자가 직접 알려야 한다. (Supabase Auth 의 초대 메일은 `service_role` 키를
+  요구하므로 이 애플리케이션의 원칙과 충돌한다. 외부 발송 서비스 연동이 필요하다)
+- **세금계산서 대조 경로 미구현**: `confirmation_method = 'tax_invoice_match'` 는 스키마에만 있다.
+  국세청 전자세금계산서 연동으로 상대방 확인을 자동화할 수 있다.
+- **거래처·품목 수정·삭제 UI 없음**: 서버 액션은 있으나 화면에 버튼이 없다.
+
+### 사업자등록 진위확인의 한계
+- **소유 증명이 아니다**: 국세청 API 는 "사업자등록번호 + 개업일자 + 대표자명" 조합의 일치만
+  확인한다. 이 셋은 거래명세서·세금계산서에 적혀 있는 값이므로, 거래 관계에 있는 사람은 알 수 있다.
+  실제 소유를 확인하려면 사업자등록증 사본 검토나 공동인증서가 추가로 필요하다.
+- **일일 호출 한도**: 공공데이터포털 개발계정은 일일 호출 수에 제한이 있다. 계정당 시간당 10회로
+  막아 두었으나, 가입이 몰리면 한도에 닿을 수 있다. 운영 전에 활용신청 등급을 올려야 한다.
+- **서명 키 회전 절차 없음**: `BUSINESS_VERIFICATION_SECRET` 과 Vault 값을 동시에 바꿔야 하며,
+  그 사이에 진행 중이던 가입은 실패한다(최대 15분). 무중단 회전은 키 버전 병행 검증이 필요하다.
+- **시드 데이터는 검증을 거치지 않는다**: `seed.sql` 의 사업자등록번호는 가상의 번호이므로
+  postgres 권한으로 토큰을 직접 만들어 넣는다. 그 사실이 `business_verification_attempts` 에
+  기록으로 남는다.
+
+### 운영
 - **비밀키 보관은 파일 다운로드 방식**: 금융기관이 키쌍을 만들면 비밀키 JSON 을 내려받아
   직접 보관한다. 운영에서는 HSM·외부 KMS 연동을 검토해야 한다. 비밀키를 서버로 보내는 경로가
   생기면 이 시스템의 전제가 무너진다.
@@ -462,33 +544,47 @@ supabase gen types typescript --project-id mjawogjncaxksgjrxput > types/database
   무관하지만, 버킷 한도(50MB)를 넘는 문서는 분할 업로드 경로가 필요하다.
 - **전달 실패 시 고아 블롭**: 봉인 업로드 성공 후 DB 등록이 실패하면 transfers 버킷에 읽을 수
   없는 블롭이 남는다(전달 레코드가 없으면 수신 기업도 접근 불가). 주기적 정리가 필요하다.
-- **`expire_access_requests()` 스케줄 미설정**: `pg_cron` 등으로 주기 실행을 붙이면 좋다
-  (보안상 필수는 아니다 — 만료는 시각 비교로 강제된다). 실행 권한은 `service_role` 에만 있다.
+- **원장을 작성한 계정은 삭제할 수 없다**: `inventory_transactions.created_by` 의 FK 가 삭제를
+  막는다. 거래 기록의 작성자를 남기려는 의도지만, 계정 삭제 요청이 오면 별도 처리가 필요하다.
+  (append-only 트리거가 계정 삭제를 막던 문제는 0036 에서 해소했다 — 아래 참고)
 - **사업자등록번호 조회 빈도 제한 없음**: `lookup_company_by_business_number` 는 완전 일치만
   허용하고 상호·유형만 반환하지만, "이 번호가 가입했는지"는 드러난다. 운영에서는 호출 빈도
   제한을 두는 것이 좋다.
-- **Supabase Auth 권장 설정**: 유출된 비밀번호 차단(HaveIBeenPwned 연동)이 비활성 상태다.
-  대시보드 → Authentication → Password 에서 켜는 것을 권장한다. 이메일 확인 정책도 함께 검토.
-- **사업자등록번호 소유 검증이 없다**: 가입 시 입력한 번호가 실제 그 기업의 것인지 확인하지
-  않는다. 타인의 번호로 가입하면 그 번호를 가리키는 거래처 레코드에 자동 연결될 수 있다.
-  운영에서는 사업자등록증 확인 또는 국세청 진위확인 API 연동이 필요하다. **가장 시급한 항목이다.**
-- **초대 메일을 보내지 않는다**: 초대를 만들면 관리자가 직접 상대에게 알려야 한다.
-  (Supabase Auth 의 초대 메일은 service_role 키를 요구하므로 이 애플리케이션의 원칙과 충돌한다)
-- **세금계산서 대조 경로 미구현**: `confirmation_method = 'tax_invoice_match'` 는 스키마에만 있다.
-  국세청 전자세금계산서 연동으로 상대방 확인을 자동화할 수 있다.
-- **세션 갱신 미들웨어 없음**: `middleware.ts` 로 Supabase 세션 리프레시를 붙이는 것이 좋다.
-- **기존 기업에 직원 추가(초대) 흐름 없음**: `bootstrap_company_and_owner` 는 최초 admin 1명만 만든다.
+- **Supabase Auth 권장 설정**: 유출된 비밀번호 차단(HaveIBeenPwned 연동)은 Pro 요금제가 필요해
+  비활성 상태다. 나머지 정책(최소 길이·문자 종류)은 적용되어 있다.
 - **DB 소유자(`postgres`) 통제**: 트리거는 테이블 소유자가 비활성화할 수 있다.
   감사 로그의 불변성을 운영 환경에서 완결하려면 소유자 접속 자체를 별도로 통제해야 한다.
-- **`SECURITY DEFINER` 함수 7개는 의도된 것이다.** Supabase 보안 린터가 이들을 경고로
-  표시하는 것은 예상된 동작이며, 각각 RLS 로 표현할 수 없는 경계를 함수 내부에서 강제한다.
 
-  | 함수 | DEFINER 인 이유 | 내부 가드 |
-  | --- | --- | --- |
-  | `bootstrap_company_and_owner` | `companies` 에 INSERT 정책이 없다(기업 생성 유일 경로) | 이미 프로필이 있으면 거부, 번호 중복 거부 |
-  | `accept_invitation` | 합류 전에는 소속이 없어 RLS 로 매칭할 수 없다 | auth 이메일 = 초대 이메일, 만료·중복 검사 |
-  | `get_my_invitations` | 같은 이유 | auth 이메일로만 필터 |
-  | `get_approved_evidence` | 금융기관에 행 접근권을 주지 않고 컬럼을 좁히기 위해 | 요청자 일치 + APPROVED + 만료 검사 |
-  | `get_evidence_inbox` | 커밋먼트(다른 테넌트 소유)를 수신 기업에 보여야 한다 | 수신 기업으로 필터, 만료 시 봉인 키 제거 |
-  | `record_transfer_verification` | 대조 대상 해시가 발신 기업 소유다 | 수신 기업 일치 + 1회 기록 |
-  | `lookup_company_by_business_number` | 관계 없는 기업을 찾아야 연결을 시작할 수 있다 | 완전 일치만, 상호·유형·차수만 반환 |
+### append-only 와 계정 삭제 (0036)
+
+문장(statement) 단위 트리거는 **대상 행이 0건이어도** 문장마다 발동한다. FK 의 참조 동작
+(`ON DELETE SET NULL` / `CASCADE`)도 결국 그 테이블에 대한 UPDATE/DELETE 문장이므로,
+append-only 로 보호된 테이블을 가리키는 사용자 FK 가 있으면 **계정 삭제가 영구히 막힌다.**
+실제로 `audit_logs` 때문에 `auth.users` 행을 지울 수 없는 상태였다.
+
+0036 에서 `audit_logs.actor_id` 와 `business_verification_attempts.attempted_by` 의 FK 를
+제거하고 uuid 컬럼만 남겼다. 이것이 감사 기록의 성질에도 더 맞다 — 감사 로그는 "그 시점에
+누가 했는지"를 적는 역사 기록이고, 나중에 계정이 지워졌다고 그 사실이 달라지지 않는다.
+`ON DELETE SET NULL` 은 오히려 계정 삭제를 빌미로 행위자 정보를 지우는 동작이다.
+개인정보는 `users` / `auth.users` 에 있고 그쪽은 정상적으로 삭제되므로, 남는 uuid 는
+그 자체로 누구인지 알 수 없는 가명 값이 된다.
+
+### 의도된 `SECURITY DEFINER` 함수 8개
+
+Supabase 보안 린터가 이들을 경고로 표시하는 것은 예상된 동작이며, 각각 RLS 로 표현할 수 없는
+경계를 함수 내부에서 강제한다.
+
+| 함수 | DEFINER 인 이유 | 내부 가드 |
+| --- | --- | --- |
+| `bootstrap_company_and_owner` | `companies` 에 INSERT 정책이 없다(기업 생성 유일 경로) | **국세청 진위확인 토큰 검증**, 이미 프로필이 있으면 거부, 번호 중복 거부 |
+| `record_business_verification_attempt` | 시도 기록 테이블에 INSERT 정책이 없다(위조 방지) | 온보딩 중에만, 시간당 10회, `matched` 는 토큰 필수 |
+| `accept_invitation` | 합류 전에는 소속이 없어 RLS 로 매칭할 수 없다 | auth 이메일 = 초대 이메일, 만료·중복 검사 |
+| `get_my_invitations` | 같은 이유 | auth 이메일로만 필터 |
+| `get_approved_evidence` | 금융기관에 행 접근권을 주지 않고 컬럼을 좁히기 위해 | 요청자 일치 + APPROVED + 만료 검사 |
+| `get_evidence_inbox` | 커밋먼트(다른 테넌트 소유)를 수신 기업에 보여야 한다 | 수신 기업으로 필터, 만료 시 봉인 키 제거 |
+| `record_transfer_verification` | 대조 대상 해시가 발신 기업 소유다 | 수신 기업 일치 + 1회 기록 |
+| `lookup_company_by_business_number` | 관계 없는 기업을 찾아야 연결을 시작할 수 있다 | 완전 일치만, 상호·유형·차수만 반환 |
+
+`app` 스키마의 진위확인 함수(`business_verification_secret` / `_token` / `_token_matches`)는
+`anon`·`authenticated`·`service_role` 모두에서 EXECUTE 를 회수했다. 서명 키에 닿는 경로가
+애플리케이션 롤에는 존재하지 않는다.

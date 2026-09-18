@@ -4,7 +4,7 @@ import { useRouter } from 'next/navigation';
 import { useState, useTransition } from 'react';
 import { requestDataAccess } from '@/app/actions/evidence';
 import { lookupCompanyByBusinessNumber, type CompanyLookupResult } from '@/app/actions/partners';
-import { Alert, Button, Card, Field, Input, Select, COMPANY_TYPE_LABEL } from '@/components/ui';
+import { Alert, Button, Card, Field, Input, COMPANY_TYPE_LABEL } from '@/components/ui';
 
 const UUID_PATTERN = /^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/;
 

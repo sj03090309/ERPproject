@@ -46,6 +46,10 @@ declare
   plain bytea := 'evidence-plaintext'::bytea;
   good_hash text := encode(sha256('evidence-plaintext'::bytea), 'hex');
   bad_hash text := encode(sha256('tampered'::bytea), 'hex');
+  -- 진위확인 토큰 (bootstrap 이 요구한다)
+  tok_exp timestamptz; tok_sup text; tok_buy text; tok_fin text; tok_out text;
+  tok_nobody text; tok_expired text; tok_exp_past timestamptz;
+  bva_id bigint;
   -- 작업 변수
   n integer; v_amount numeric; txt text; flag boolean; raised boolean;
   rec record;
@@ -70,19 +74,37 @@ begin
     (u_nobody, 'assert-nobody@test.local')
   ) as s(id, email);
 
+  -- 진위확인 토큰은 app.business_verification_token 으로만 만들 수 있고, 그 함수는
+  -- authenticated 에게 revoke 되어 있다. 그래서 role 을 바꾸기 전(postgres 권한)에 만들어 둔다.
+  -- 이 테스트는 국세청 API 를 호출하지 않는다 — 검증이 DB 에서 강제되는지만 본다.
+  tok_exp := now() + interval '10 minutes';
+  tok_sup := app.business_verification_token('8881112222', date '2010-01-01', '대표A', u_sup, tok_exp);
+  tok_buy := app.business_verification_token('9992223331', date '2009-02-02', '대표B', u_buy, tok_exp);
+  tok_fin := app.business_verification_token('5554446664', date '2008-03-03', '대표C', u_fin, tok_exp);
+  tok_out := app.business_verification_token('6667778881', date '2012-05-05', '대표D', u_out, tok_exp);
+
+  -- 12번 그룹(진위확인 강제)에서 쓸 토큰. u_nobody 는 끝까지 소속 기업이 없어야 하므로
+  -- 아래 시도는 모두 실패해야 한다.
+  tok_exp_past := now() - interval '1 minute';
+  tok_nobody := app.business_verification_token('7778889990', date '2015-06-06', '대표E', u_nobody, tok_exp);
+  tok_expired := app.business_verification_token('7778889990', date '2015-06-06', '대표E', u_nobody, tok_exp_past);
+
   perform set_config('role', 'authenticated', true);
 
   perform set_config('request.jwt.claims', json_build_object('sub', u_sup::text)::text, true);
   select id into co_sup from public.bootstrap_company_and_owner(
-    '8881112222', '단정협력사', '대표A', 'supplier', '담당A', 3::smallint, null, null);
+    '8881112222', '단정협력사', '대표A', 'supplier', '담당A',
+    date '2010-01-01', tok_sup, tok_exp, 3::smallint, null, null);
 
   perform set_config('request.jwt.claims', json_build_object('sub', u_buy::text)::text, true);
   select id into co_buy from public.bootstrap_company_and_owner(
-    '9992223331', '단정구매기업', '대표B', 'buyer', '담당B', 1::smallint, null, null);
+    '9992223331', '단정구매기업', '대표B', 'buyer', '담당B',
+    date '2009-02-02', tok_buy, tok_exp, 1::smallint, null, null);
 
   perform set_config('request.jwt.claims', json_build_object('sub', u_fin::text)::text, true);
   select id into co_fin from public.bootstrap_company_and_owner(
-    '5554446664', '단정은행', '대표C', 'financial_institution', '담당C', null, null, null);
+    '5554446664', '단정은행', '대표C', 'financial_institution', '담당C',
+    date '2008-03-03', tok_fin, tok_exp, null, null, null);
 
   -- 협력사 기준 데이터
   perform set_config('request.jwt.claims', json_build_object('sub', u_sup::text)::text, true);
@@ -415,7 +437,8 @@ begin
   -- ===========================================================================
   perform set_config('request.jwt.claims', json_build_object('sub', u_out::text)::text, true);
   perform public.bootstrap_company_and_owner(
-    '6667778881', '단정미가입', '대표D', 'buyer', '담당D', 2::smallint, null, null);
+    '6667778881', '단정미가입', '대표D', 'buyer', '담당D',
+    date '2012-05-05', tok_out, tok_exp, 2::smallint, null, null);
 
   select count(*) into n from public.partners
    where id = p_unlinked and partner_company_id is not null;
@@ -459,6 +482,161 @@ begin
   exception when others then raised := sqlerrm like 'invitation_email_mismatch%';
   end;
   if not raised then raise exception '[10-3] 이메일 불일치 계정이 합류함'; end if;
+
+  -- ===========================================================================
+  -- 12. 사업자등록 진위확인 강제
+  -- ===========================================================================
+  -- 핵심: 검증이 애플리케이션이 아니라 DB 에서 강제되는가.
+  -- bootstrap_company_and_owner 는 authenticated 에게 열려 있으므로, PostgREST 로
+  -- 직접 호출해도 서명 토큰 없이는 통과하지 못해야 한다.
+  perform set_config('request.jwt.claims', json_build_object('sub', u_nobody::text)::text, true);
+
+  begin
+    raised := false;
+    perform public.bootstrap_company_and_owner(
+      '7778889990', '무단등록', '대표E', 'supplier', '담당E',
+      date '2015-06-06', null, null, 3::smallint, null, null);
+  exception when others then raised := sqlerrm like 'business_verification%';
+  end;
+  if not raised then raise exception '[12-1] 토큰 없이 기업이 등록됨'; end if;
+
+  begin
+    raised := false;
+    perform public.bootstrap_company_and_owner(
+      '7778889990', '무단등록', '대표E', 'supplier', '담당E',
+      date '2015-06-06', md5(random()::text) || md5(random()::text), tok_exp,
+      3::smallint, null, null);
+  exception when others then raised := sqlerrm like 'business_verification%';
+  end;
+  if not raised then raise exception '[12-2] 위조 토큰으로 기업이 등록됨'; end if;
+
+  -- 토큰은 발급 대상 사용자에게 묶인다. 남의 토큰을 주워 써도 통과하지 못한다.
+  begin
+    raised := false;
+    perform public.bootstrap_company_and_owner(
+      '8881112222', '남의번호', '대표A', 'supplier', '담당E',
+      date '2010-01-01', tok_sup, tok_exp, 3::smallint, null, null);
+  exception when others then raised := sqlerrm like 'business_verification%';
+  end;
+  if not raised then raise exception '[12-3] 타인에게 발급된 토큰이 통과함'; end if;
+
+  begin
+    raised := false;
+    perform public.bootstrap_company_and_owner(
+      '7778889990', '무단등록', '대표E', 'supplier', '담당E',
+      date '2015-06-06', tok_expired, tok_exp_past, 3::smallint, null, null);
+  exception when others then raised := sqlerrm like 'business_verification%';
+  end;
+  if not raised then raise exception '[12-4] 만료된 토큰이 통과함'; end if;
+
+  -- 만료시각이 서명 대상이므로, 만료를 미래로 바꿔 재사용할 수 없다.
+  begin
+    raised := false;
+    perform public.bootstrap_company_and_owner(
+      '7778889990', '무단등록', '대표E', 'supplier', '담당E',
+      date '2015-06-06', tok_expired, tok_exp, 3::smallint, null, null);
+  exception when others then raised := sqlerrm like 'business_verification%';
+  end;
+  if not raised then raise exception '[12-5] 만료시각을 늘린 토큰이 통과함'; end if;
+
+  -- 개업일자도 서명 대상이다. 확인받은 값과 다른 값으로 등록할 수 없다.
+  begin
+    raised := false;
+    perform public.bootstrap_company_and_owner(
+      '7778889990', '무단등록', '대표E', 'supplier', '담당E',
+      date '2016-07-07', tok_nobody, tok_exp, 3::smallint, null, null);
+  exception when others then raised := sqlerrm like 'business_verification%';
+  end;
+  if not raised then raise exception '[12-6] 서명과 다른 개업일자가 통과함'; end if;
+
+  select count(*) into n from public.users u where u.id = u_nobody;
+  if n <> 0 then raise exception '[12-7] 실패했어야 할 등록으로 사용자가 만들어짐'; end if;
+
+  -- 클라이언트는 토큰을 만들 수 없다 (서명 키에 접근할 수 없다)
+  begin
+    raised := false;
+    perform app.business_verification_token(
+      '7778889990', date '2015-06-06', '대표E', u_nobody, tok_exp);
+  exception when others then raised := true;
+  end;
+  if not raised then raise exception '[12-8] authenticated 가 토큰을 직접 만들 수 있다'; end if;
+
+  begin
+    raised := false;
+    perform count(*) from vault.decrypted_secrets;
+  exception when others then raised := true;
+  end;
+  if not raised then raise exception '[12-9] authenticated 가 서명 키를 읽을 수 있다'; end if;
+
+  -- 성공 기록('matched')도 토큰이 있어야 남길 수 있다. 그렇지 않으면
+  -- 사칭 시도를 성공 기록으로 덮어쓸 수 있다.
+  begin
+    raised := false;
+    perform public.record_business_verification_attempt(
+      '7778889990', 'matched', '위조 시도');
+  exception when others then raised := sqlerrm like 'business_verification%';
+  end;
+  if not raised then raise exception '[12-10] 토큰 없이 matched 기록이 남았다'; end if;
+
+  -- 실패 기록은 남길 수 있어야 한다 (사칭 시도 추적의 근거)
+  select public.record_business_verification_attempt(
+    '7778889990', 'mismatched', '확인할 수 없습니다.') into bva_id;
+  if bva_id is null then raise exception '[12-11] 실패 기록이 남지 않는다'; end if;
+
+  begin
+    raised := false;
+    update public.business_verification_attempts set outcome = 'matched' where id = bva_id;
+  exception when others then raised := true;
+  end;
+  if not raised then raise exception '[12-12] 진위확인 기록이 수정됨'; end if;
+
+  begin
+    raised := false;
+    delete from public.business_verification_attempts where id = bva_id;
+  exception when others then raised := true;
+  end;
+  if not raised then raise exception '[12-13] 진위확인 기록이 삭제됨'; end if;
+
+  -- 통과해 만들어진 기업에는 검증 시각이 남고, 그 값은 고칠 수 없다.
+  perform set_config('request.jwt.claims', json_build_object('sub', u_sup::text)::text, true);
+
+  select business_verified_at is not null into flag from public.companies where id = co_sup;
+  if not flag then raise exception '[12-14] 검증 시각이 기록되지 않았다'; end if;
+
+  begin
+    raised := false;
+    update public.companies set business_verified_at = null where id = co_sup;
+  exception when others then raised := sqlerrm like 'immutable_business_verification%';
+  end;
+  if not raised then raise exception '[12-15] 검증 기록을 지울 수 있다'; end if;
+
+  begin
+    raised := false;
+    update public.companies set business_start_date = current_date where id = co_sup;
+  exception when others then raised := sqlerrm like 'immutable_business_start_date%';
+  end;
+  if not raised then raise exception '[12-16] 개업일자를 바꿀 수 있다'; end if;
+
+  -- append-only 보호가 계정 삭제를 막아서는 안 된다.
+  -- 문장 단위 트리거는 대상 행이 0건이어도 발동하므로, 사용자 테이블을 가리키는
+  -- FK 의 참조 동작(SET NULL / CASCADE)이 그 트리거에 걸리면 계정 삭제가 영구히 막힌다.
+  -- (0036 에서 사용자 FK 를 떼어 해결했다. 기록과 행위자 id 는 그대로 남는다.)
+  perform set_config('role', 'none', true);
+
+  begin
+    raised := false;
+    delete from auth.users where id = u_nobody;
+  exception when others then raised := true;
+  end;
+  if raised then raise exception '[12-17] append-only 보호가 계정 삭제를 막는다'; end if;
+
+  select count(*) into n from public.business_verification_attempts where id = bva_id;
+  if n <> 1 then raise exception '[12-18] 계정 삭제로 진위확인 기록이 사라졌다'; end if;
+
+  select count(*) into n
+    from public.business_verification_attempts
+   where id = bva_id and attempted_by = u_nobody;
+  if n <> 1 then raise exception '[12-19] 계정 삭제로 행위자 정보가 지워졌다'; end if;
 
   -- ===========================================================================
   -- 11. anon 권한

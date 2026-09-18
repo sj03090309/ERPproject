@@ -3,6 +3,7 @@ import { getCompanyKeyStatus } from '@/app/actions/keys';
 import { listCompanyMembers, listInvitations } from '@/app/actions/members';
 import {
   Alert,
+  Badge,
   COMPANY_TYPE_LABEL,
   Card,
   PageHeader,
@@ -48,9 +49,30 @@ export default async function SettingsPage() {
             <dd className="font-medium">{profile.company.name}</dd>
 
             <dt className="text-subtle">사업자등록번호</dt>
-            <dd className="mono">
+            <dd className="mono flex flex-wrap items-center gap-2">
               {formatBusinessNumber(profile.company.business_registration_number)}
+              {profile.company.business_verified_at ? (
+                <Badge tone="ok">국세청 진위확인 완료</Badge>
+              ) : (
+                <Badge tone="warn">미확인</Badge>
+              )}
             </dd>
+
+            {profile.company.business_verified_at ? (
+              <>
+                <dt className="text-subtle">확인 시각</dt>
+                <dd className="tnum text-muted">
+                  {formatDateTime(profile.company.business_verified_at)}
+                </dd>
+              </>
+            ) : null}
+
+            {profile.company.business_start_date ? (
+              <>
+                <dt className="text-subtle">개업일자</dt>
+                <dd className="tnum">{profile.company.business_start_date}</dd>
+              </>
+            ) : null}
 
             <dt className="text-subtle">기업 유형</dt>
             <dd>

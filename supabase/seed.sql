@@ -19,6 +19,12 @@
 --   4) bank → 수신함 → 비밀키로 봉인 해제·대조
 --
 -- 주의: 운영 DB 에서 실행하지 말 것. 사업자등록번호는 체크디짓만 맞춘 가상의 번호다.
+--
+-- 국세청 진위확인에 대하여
+--   시드의 사업자등록번호는 실재하지 않으므로 국세청 조회를 통과할 수 없다.
+--   그래서 여기서는 postgres 권한으로 서명 토큰을 직접 만들어 bootstrap 을 호출한다.
+--   즉 시드 기업의 business_verified_at 은 "국세청이 확인해 준 값"이 아니다.
+--   그 사실이 남도록 business_verification_attempts 에 시드임을 밝히는 기록을 함께 넣는다.
 -- =============================================================================
 
 do $$
@@ -41,6 +47,7 @@ declare
   v_tx3 uuid;
   v_conf uuid;
   v_request uuid;
+  v_token_expiry timestamptz := now() + interval '10 minutes';
 begin
   if exists (select 1 from public.companies) then
     raise exception 'DB 에 이미 데이터가 있습니다. 시드는 빈 DB 에서만 실행하세요.';
@@ -90,21 +97,41 @@ begin
   -- 2) 기업 등록 (실제 온보딩 RPC) --------------------------------------------
   perform set_config('request.jwt.claims', json_build_object('sub', v_user_supplier::text)::text, true);
   select id into v_co_supplier from public.bootstrap_company_and_owner(
-    '1234567891', '(주)한빛정밀', '김성호', 'supplier', '박지훈', 3::smallint,
-    '자동차부품 정밀가공', '경기도 화성시 동진로 118'
+    '1234567891', '(주)한빛정밀', '김성호', 'supplier', '박지훈',
+    date '2014-03-05',
+    app.business_verification_token('1234567891', date '2014-03-05', '김성호', v_user_supplier, v_token_expiry),
+    v_token_expiry,
+    3::smallint, '자동차부품 정밀가공', '경기도 화성시 동진로 118'
   );
 
   perform set_config('request.jwt.claims', json_build_object('sub', v_user_buyer::text)::text, true);
   select id into v_co_buyer from public.bootstrap_company_and_owner(
-    '2018123454', '대성모빌리티(주)', '이정우', 'buyer', '최유진', 1::smallint,
-    '자동차 모듈 제조', '울산광역시 북구 염포로 700'
+    '2018123454', '대성모빌리티(주)', '이정우', 'buyer', '최유진',
+    date '2005-11-21',
+    app.business_verification_token('2018123454', date '2005-11-21', '이정우', v_user_buyer, v_token_expiry),
+    v_token_expiry,
+    1::smallint, '자동차 모듈 제조', '울산광역시 북구 염포로 700'
   );
 
   perform set_config('request.jwt.claims', json_build_object('sub', v_user_bank::text)::text, true);
   select id into v_co_bank from public.bootstrap_company_and_owner(
-    '1048151232', '한국상생은행', '정민석', 'financial_institution', '오세영', null,
-    '은행업', '서울특별시 중구 을지로 55'
+    '1048151232', '한국상생은행', '정민석', 'financial_institution', '오세영',
+    date '1998-04-02',
+    app.business_verification_token('1048151232', date '1998-04-02', '정민석', v_user_bank, v_token_expiry),
+    v_token_expiry,
+    null, '은행업', '서울특별시 중구 을지로 55'
   );
+
+  -- 시드 기업은 국세청 조회를 거치지 않았다는 사실을 기록으로 남긴다.
+  -- (record_business_verification_attempt 는 소속 기업이 없는 사용자만 호출할 수 있으므로
+  --  여기서는 postgres 권한으로 직접 넣는다.)
+  insert into public.business_verification_attempts (
+    attempted_by, business_registration_number, outcome, detail
+  )
+  values
+    (v_user_supplier, '1234567891', 'matched', '시드 데이터 — 국세청 조회 없이 생성됨'),
+    (v_user_buyer, '2018123454', 'matched', '시드 데이터 — 국세청 조회 없이 생성됨'),
+    (v_user_bank, '1048151232', 'matched', '시드 데이터 — 국세청 조회 없이 생성됨');
 
   -- 3) 협력사: 암호화 키 파라미터 · 품목 · 거래처 -----------------------------
   perform set_config('request.jwt.claims', json_build_object('sub', v_user_supplier::text)::text, true);

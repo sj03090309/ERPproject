@@ -132,10 +132,39 @@ export type Database = {
           },
         ]
       }
+      business_verification_attempts: {
+        Row: {
+          attempted_at: string
+          attempted_by: string
+          business_registration_number: string
+          detail: string | null
+          id: number
+          outcome: Database["public"]["Enums"]["business_verification_outcome"]
+        }
+        Insert: {
+          attempted_at?: string
+          attempted_by: string
+          business_registration_number: string
+          detail?: string | null
+          id?: never
+          outcome: Database["public"]["Enums"]["business_verification_outcome"]
+        }
+        Update: {
+          attempted_at?: string
+          attempted_by?: string
+          business_registration_number?: string
+          detail?: string | null
+          id?: never
+          outcome?: Database["public"]["Enums"]["business_verification_outcome"]
+        }
+        Relationships: []
+      }
       companies: {
         Row: {
           address: string | null
           business_registration_number: string
+          business_start_date: string | null
+          business_verified_at: string | null
           company_type: Database["public"]["Enums"]["company_type"]
           created_at: string
           encryption_salt: string | null
@@ -150,6 +179,8 @@ export type Database = {
         Insert: {
           address?: string | null
           business_registration_number: string
+          business_start_date?: string | null
+          business_verified_at?: string | null
           company_type: Database["public"]["Enums"]["company_type"]
           created_at?: string
           encryption_salt?: string | null
@@ -164,6 +195,8 @@ export type Database = {
         Update: {
           address?: string | null
           business_registration_number?: string
+          business_start_date?: string | null
+          business_verified_at?: string | null
           company_type?: Database["public"]["Enums"]["company_type"]
           created_at?: string
           encryption_salt?: string | null
@@ -836,25 +869,45 @@ export type Database = {
           isSetofReturn: false
         }
       }
+      record_business_verification_attempt: {
+        Args: {
+          p_business_registration_number: string
+          p_business_start_date?: string
+          p_detail?: string
+          p_outcome: Database["public"]["Enums"]["business_verification_outcome"]
+          p_representative_name?: string
+          p_verification_expires_at?: string
+          p_verification_token?: string
+        }
+        Returns: number
+      }
       bootstrap_company_and_owner: {
         Args: {
           p_address?: string
           p_business_registration_number: string
+          p_business_start_date: string
           p_company_type: Database["public"]["Enums"]["company_type"]
           p_industry?: string
           p_name: string
           p_representative_name: string
           p_tier?: number
           p_user_name: string
+          p_verification_expires_at: string
+          p_verification_token: string
         }
         Returns: {
           address: string | null
           business_registration_number: string
+          business_start_date: string | null
+          business_verified_at: string | null
           company_type: Database["public"]["Enums"]["company_type"]
           created_at: string
+          encryption_salt: string | null
           id: string
           industry: string | null
           name: string
+          public_key_jwk: Json | null
+          public_key_registered_at: string | null
           representative_name: string
           tier: number | null
         }
@@ -1285,6 +1338,9 @@ export type Database = {
         | "user.invited"
         | "user.invitation_revoked"
         | "user.joined"
+        | "company.registered"
+        | "company.business_verified"
+      business_verification_outcome: "matched" | "mismatched" | "api_error"
       company_type: "supplier" | "buyer" | "financial_institution"
       confirmation_method: "in_platform" | "tax_invoice_match" | "manual_upload"
       confirmation_status: "pending" | "confirmed" | "disputed"
@@ -1452,7 +1508,10 @@ export const Constants = {
         "user.invited",
         "user.invitation_revoked",
         "user.joined",
+        "company.registered",
+        "company.business_verified",
       ],
+      business_verification_outcome: ["matched", "mismatched", "api_error"],
       company_type: ["supplier", "buyer", "financial_institution"],
       confirmation_method: [
         "in_platform",

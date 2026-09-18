@@ -116,6 +116,18 @@ const dateString = z
     return !Number.isNaN(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value;
   }, '존재하지 않는 날짜입니다');
 
+/**
+ * 개업일자. 국세청 진위확인의 필수 입력값이다.
+ * 상한은 DB 의 bootstrap_company_and_owner 와 같은 기준(UTC 오늘)을 쓴다.
+ * 두 곳이 어긋나면 사용자가 이해할 수 없는 지점에서 거절당한다.
+ */
+const businessStartDate = dateString
+  .refine((value) => value >= '1948-01-01', '개업일자가 올바르지 않습니다')
+  .refine(
+    (value) => value <= new Date().toISOString().slice(0, 10),
+    '개업일자는 미래일 수 없습니다',
+  );
+
 export const partnerTypeSchema = z.enum(['vendor', 'customer', 'both']);
 export const paymentMethodSchema = z.enum(['cash', 'promissory_note', 'win_win_payment', 'other']);
 export const itemTypeSchema = z.enum(['raw_material', 'wip', 'finished_goods']);
@@ -160,7 +172,9 @@ export const signUpSchema = z.object({
 export const bootstrapCompanySchema = z.object({
   businessRegistrationNumber: businessRegistrationNumberSchema,
   name: requiredText('기업명'),
+  /** 국세청 진위확인은 사업자등록번호 · 개업일자 · 대표자명 세 값이 모두 맞아야 통과한다 */
   representativeName: requiredText('대표자명', 100),
+  businessStartDate,
   companyType: companyTypeSchema,
   userName: requiredText('담당자명', 100),
   tier: z.number().int().min(1).max(5).nullish(),

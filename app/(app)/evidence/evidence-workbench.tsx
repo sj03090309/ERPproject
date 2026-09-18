@@ -7,7 +7,6 @@ import { setEncryptionSalt } from '@/app/actions/keys';
 import {
   buildEvidenceStoragePath,
   buildTransferStoragePath,
-  bytesToBase64,
   CryptoError,
   decryptDownloaded,
   deriveKeyFromPassphrase,

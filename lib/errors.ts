@@ -20,6 +20,7 @@ export type ErrorCode =
   | 'ACCESS_EXPIRED'
   | 'ACCESS_NOT_APPROVED'
   | 'CRYPTO_FAILED'
+  | 'RATE_LIMITED'
   | 'UNEXPECTED';
 
 export interface ActionError {
@@ -236,6 +237,40 @@ const TOKEN_MAP: Record<string, { code: ErrorCode; message: string }> = {
     message: '전달 경로 규칙에 맞지 않습니다.',
   },
 
+  // 사업자등록 진위확인
+  business_verification_required: {
+    code: 'FORBIDDEN',
+    message: '국세청 사업자등록 진위확인을 통과해야 기업을 등록할 수 있습니다.',
+  },
+  business_verification_expired: {
+    code: 'VALIDATION_FAILED',
+    message: '진위확인 결과가 만료되었습니다. 다시 등록을 시도해 주세요.',
+  },
+  invalid_business_start_date: {
+    code: 'VALIDATION_FAILED',
+    message: '개업일자가 올바르지 않습니다.',
+  },
+  verification_rate_limited: {
+    code: 'RATE_LIMITED',
+    message: '진위확인 시도가 너무 많습니다. 1시간 후에 다시 시도해 주세요.',
+  },
+  verification_secret_missing: {
+    code: 'UNEXPECTED',
+    message: '진위확인 설정이 완료되지 않았습니다. 운영자에게 문의해 주세요.',
+  },
+  verification_attempts_is_append_only: {
+    code: 'FORBIDDEN',
+    message: '진위확인 기록은 수정·삭제할 수 없습니다.',
+  },
+  immutable_business_verification: {
+    code: 'IMMUTABLE_RECORD',
+    message: '사업자 진위확인 기록은 변경할 수 없습니다.',
+  },
+  immutable_business_start_date: {
+    code: 'IMMUTABLE_RECORD',
+    message: '개업일자는 변경할 수 없습니다.',
+  },
+
   // 직원 초대
   invitation_not_found: { code: 'NOT_FOUND', message: '초대를 찾을 수 없습니다.' },
   invitation_expired: { code: 'ACCESS_EXPIRED', message: '초대가 만료되었습니다.' },
@@ -264,6 +299,7 @@ const SQLSTATE_MAP: Record<string, { code: ErrorCode; message: string }> = {
   '23514': { code: 'VALIDATION_FAILED', message: '입력값이 제약 조건을 만족하지 않습니다.' },
   '22023': { code: 'VALIDATION_FAILED', message: '입력값이 올바르지 않습니다.' },
   '22P02': { code: 'VALIDATION_FAILED', message: '입력 형식이 올바르지 않습니다.' },
+  '53400': { code: 'RATE_LIMITED', message: '요청이 너무 많습니다. 잠시 후 다시 시도해 주세요.' },
   PGRST116: { code: 'NOT_FOUND', message: '데이터를 찾을 수 없습니다.' },
   PGRST301: { code: 'UNAUTHENTICATED', message: '세션이 만료되었습니다. 다시 로그인해 주세요.' },
 };
