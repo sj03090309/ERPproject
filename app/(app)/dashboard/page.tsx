@@ -135,11 +135,7 @@ export default async function DashboardPage() {
             <Stat
               label="자가 입력 상태"
               value={formatCurrency(receivables?.unconfirmable_amount ?? 0)}
-              hint={
-                Number(receivables?.tax_invoiced_only_count ?? 0) > 0
-                  ? `${receivables?.unconfirmable_count ?? 0}건 · 세금계산서만 있는 납품 ${receivables?.tax_invoiced_only_count}건`
-                  : `${receivables?.unconfirmable_count ?? 0}건 · 미가입 거래처`
-              }
+              hint={`${receivables?.unconfirmable_count ?? 0}건 · 미가입 거래처`}
             />
             <Stat
               label="등록된 증빙"
@@ -188,6 +184,18 @@ export default async function DashboardPage() {
                 hint="금융기관이 아직 열지 않음"
                 tone={data.transfers.unopened > 0 ? 'warn' : 'default'}
               />
+            </div>
+          ) : null}
+
+          {Number(receivables?.tax_invoiced_only_count ?? 0) > 0 ? (
+            <div className="mt-4">
+              <Alert tone="info" title={`세금계산서가 등록된 미확인 납품 ${receivables?.tax_invoiced_only_count}건`}>
+                {formatCurrency(receivables?.tax_invoiced_only_amount ?? 0)} 어치입니다. 구매기업이
+                같은 승인번호의 매입세금계산서를 등록하면 버튼을 누르지 않아도 확인으로 승격됩니다.{' '}
+                <Link href="/tax-invoices" className="font-medium text-accent hover:underline">
+                  세금계산서 보기 →
+                </Link>
+              </Alert>
             </div>
           ) : null}
 
