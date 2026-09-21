@@ -330,6 +330,21 @@ func trustedURL(raw string) bool {
 	}
 	return u.Scheme == "https" || (u.Scheme == "http" && net.ParseIP(u.Hostname()).IsLoopback())
 }
+
+func listenAddress(getenv func(string) string) (string, error) {
+	if address := strings.TrimSpace(getenv("GATEWAY_LISTEN")); address != "" {
+		return address, nil
+	}
+	if port := strings.TrimSpace(getenv("PORT")); port != "" {
+		n, err := strconv.Atoi(port)
+		if err != nil || n < 1 || n > 65535 {
+			return "", errors.New("invalid PORT")
+		}
+		return "0.0.0.0:" + port, nil
+	}
+	return "127.0.0.1:8081", nil
+}
+
 func main() {
 	if len(os.Args) == 2 && os.Args[1] == "healthcheck" {
 		client := &http.Client{Timeout: 3 * time.Second}
@@ -374,12 +389,22 @@ func main() {
 	startup, finishStartup := context.WithTimeout(context.Background(), 10*time.Second)
 	err = pool.QueryRow(startup, `select not (rolsuper or rolbypassrls or rolcreaterole or rolcreatedb) and pg_has_role(current_user,'napum_gateway','MEMBER') from pg_roles where rolname=current_user`).Scan(&safe)
 	finishStartup()
-	if err != nil || !safe {
+	if err != nil {
+		var databaseError *pgconn.PgError
+		if errors.As(err, &databaseError) {
+			log.Fatalf("Gateway privilege verification query failed (SQLSTATE %s)", databaseError.Code)
+		}
+		// Connection errors contain the host and login name, but pgx never
+		// includes the password. Keep this server-side so production failures
+		// are diagnosable without weakening the public health response.
+		log.Fatalf("Gateway privilege verification query failed (%T): %v", err, err)
+	}
+	if !safe {
 		log.Fatal("A dedicated, unprivileged gateway login is required")
 	}
-	address := os.Getenv("GATEWAY_LISTEN")
-	if address == "" {
-		address = "127.0.0.1:8081"
+	address, err := listenAddress(os.Getenv)
+	if err != nil {
+		log.Fatal("Invalid gateway listener configuration")
 	}
 	server := &http.Server{Addr: address, Handler: gateway{
 		secret:  secret,

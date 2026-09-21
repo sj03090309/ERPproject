@@ -1,0 +1,14 @@
+FROM golang:1.27.1 AS build
+WORKDIR /src
+COPY go.mod go.sum ./
+RUN go mod download
+COPY *.go ./
+COPY certs/supabase-prod-ca-2021.crt /tmp/supabase-prod-ca-2021.crt
+RUN cat /etc/ssl/certs/ca-certificates.crt /tmp/supabase-prod-ca-2021.crt > /tmp/ca-certificates.crt
+RUN CGO_ENABLED=0 go build -trimpath -ldflags='-s -w' -o /gateway .
+
+FROM scratch
+COPY --from=build /tmp/ca-certificates.crt /etc/ssl/certs/ca-certificates.crt
+COPY --from=build /gateway /gateway
+USER 65532:65532
+ENTRYPOINT ["/gateway"]

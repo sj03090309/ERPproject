@@ -12,6 +12,31 @@ import (
 	"time"
 )
 
+func TestListenAddress(t *testing.T) {
+	tests := []struct {
+		name string
+		env  map[string]string
+		want string
+		err  bool
+	}{
+		{name: "local default", env: map[string]string{}, want: "127.0.0.1:8081"},
+		{name: "explicit listener", env: map[string]string{"GATEWAY_LISTEN": "0.0.0.0:8081", "PORT": "80"}, want: "0.0.0.0:8081"},
+		{name: "managed container port", env: map[string]string{"PORT": "8080"}, want: "0.0.0.0:8080"},
+		{name: "invalid managed port", env: map[string]string{"PORT": "70000"}, err: true},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			got, err := listenAddress(func(name string) string { return tc.env[name] })
+			if (err != nil) != tc.err {
+				t.Fatalf("listenAddress() error = %v, want error %v", err, tc.err)
+			}
+			if got != tc.want {
+				t.Fatalf("listenAddress() = %q, want %q", got, tc.want)
+			}
+		})
+	}
+}
+
 func TestGatewayBoundary(t *testing.T) {
 	key := strings.Repeat("test-only-", 4)
 	executed := 0

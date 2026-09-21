@@ -106,9 +106,10 @@ try{
   const noJs=await browser.newContext({javaScriptEnabled:false,storageState:await context.storageState()});
   noJs.on('request',request=>traffic.push({url:request.url(),body:request.postData()??''}));
   const noJsPage=await noJs.newPage();await noJsPage.goto('http://127.0.0.1:3109/evidence');
-  await noJsPage.getByLabel('보관함 암구문').fill('no-javascript-private-passphrase');
-  await noJsPage.getByRole('button',{name:'보관함 열기',exact:true}).click();
-  await noJsPage.waitForTimeout(150);
+  const noJsPassphrases=noJsPage.locator('input[name="passphrase"]');
+  assert.ok(await noJsPassphrases.count()>0,'No passphrase form was server-rendered');
+  assert.ok(await noJsPassphrases.evaluateAll(inputs=>inputs.every(input=>input.form?.getAttribute('method')==='dialog')),
+    'A passphrase form can submit over the network without JavaScript');
   assert.equal(noJsPage.url(),'http://127.0.0.1:3109/evidence');await noJs.close();
   await open('/items');await page.getByLabel('품목명').fill('SensitiveWidget-PRIVATE');await page.getByLabel('품목코드').fill('SECRET-CODE');await page.getByRole('button',{name:'암호화해 저장',exact:true}).click();await page.getByRole('cell',{name:'SensitiveWidget-PRIVATE',exact:true}).waitFor();
   await open('/partners');await page.getByLabel('거래처명').fill('PrivateBuyerName');await page.getByLabel('사업자등록번호').fill('9992223331');await page.getByLabel('연락처').fill('private-contact@example.test');await page.getByLabel('계약 조건').fill('PRIVATE-contract');await page.getByRole('button',{name:'암호화해 저장',exact:true}).click();await page.getByRole('cell',{name:'PrivateBuyerName',exact:true}).waitFor();
