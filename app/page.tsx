@@ -10,9 +10,6 @@ export default async function RootPage() {
   if (session.platformAdmin) redirect('/platform-admin');
   if (session.suspended) redirect('/suspended');
   if (!session.profile) redirect('/onboarding');
-  if (
-    session.profile.company.company_type === 'financial_institution'
-    && !session.profile.company.institution_approved
-  ) redirect('/institution-review');
+  if (session.profile.company.company_type === 'financial_institution') redirect('/institution-review');
   redirect('/dashboard');
 }

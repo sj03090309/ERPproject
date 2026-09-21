@@ -14,10 +14,6 @@ export const operationSchemas = {
   state: z.strictObject({}),
   record: recordSchema,
   decide: z.strictObject({ eventId: uuid, decision: z.enum(['confirmed', 'disputed']), reasonCode: z.enum(['accepted', 'amount', 'date', 'not_received', 'other']) }),
-  grant: z.strictObject({ eventId: uuid, recipientNumber: z.string().regex(/^\d{10}$/), hours: z.number().int().min(1).max(168), consentVersion: z.literal('2026-09-20') }),
-  revoke: z.strictObject({ grantId: uuid }),
-  read_grant: z.strictObject({ grantId: uuid }),
-  export_grant: z.strictObject({ grantId: uuid }),
   audit: z.strictObject({ beforeId: z.string().regex(/^\d+$/).optional() }),
   members: z.strictObject({}),
   member_access: z.strictObject({ userId: uuid, role: z.enum(['admin', 'staff']), active: z.boolean() }),
@@ -40,8 +36,7 @@ export interface LedgerEvent {
   evidence_hashes: string[]; created_by: string; created_at: string; event_hash: string;
 }
 export interface Decision { event_id: string; decision: 'confirmed' | 'disputed'; reason_code: string; decided_at: string; actor_id: string }
-export interface Grant { id: string; event_id: string; supplier_id: string; recipient_id: string; expires_at: string; revoked: boolean }
-export interface WorkspaceState { events: LedgerEvent[]; decisions: Decision[]; grants: Grant[] }
+export interface WorkspaceState { events: LedgerEvent[]; decisions: Decision[] }
 export interface Member { id: string; name: string; email: string; role: 'admin' | 'staff'; is_active: boolean }
 export interface SecurityEvent { id: number; action: string; actor_id: string; resource_id: string | null; occurred_at: string; event_hash: string; previous_hash: string }
 

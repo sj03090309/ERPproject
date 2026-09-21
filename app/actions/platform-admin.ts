@@ -9,8 +9,6 @@ import { fail, ok, toActionError, type ActionResult } from '@/lib/errors';
 const timestampSchema = z.string().datetime({ offset: true });
 
 const overviewSchema = z.object({
-  pendingInstitutionCount: z.number().int().nonnegative(),
-  approvedInstitutionCount: z.number().int().nonnegative(),
   platformAdminCount: z.number().int().nonnegative(),
   securityEventCount24h: z.number().int().nonnegative(),
   deniedSecurityEventCount24h: z.number().int().nonnegative(),
@@ -18,17 +16,6 @@ const overviewSchema = z.object({
   lastSecurityEventAt: timestampSchema.nullable(),
   securityChainCheckedCount: z.number().int().nonnegative(),
   securityChainRecentHealthy: z.boolean(),
-}).strict();
-
-const institutionSchema = z.object({
-  companyId: z.string().uuid(),
-  legalName: z.string().min(1).max(200),
-  businessRegistrationNumber: z.string().regex(/^\d{10}$/),
-  businessVerifiedAt: timestampSchema.nullable(),
-  registeredAt: timestampSchema,
-  approved: z.boolean(),
-  reviewReference: z.string().nullable(),
-  reviewedAt: timestampSchema.nullable(),
 }).strict();
 
 const administratorSchema = z.object({
@@ -42,15 +29,7 @@ const administratorSchema = z.object({
 
 const consoleSchema = z.object({
   overview: overviewSchema,
-  institutions: z.array(institutionSchema),
   administrators: z.array(administratorSchema),
-}).strict();
-
-const institutionReviewSchema = z.object({
-  companyId: z.string().uuid(),
-  decision: z.enum(['approve', 'revoke']),
-  reviewReference: z.string().trim().min(3).max(120),
-  confirmed: z.literal(true),
 }).strict();
 
 const administratorAccessSchema = z.object({
@@ -60,7 +39,6 @@ const administratorAccessSchema = z.object({
 }).strict();
 
 export type PlatformAdminOverview = z.infer<typeof overviewSchema>;
-export type InstitutionReviewItem = z.infer<typeof institutionSchema>;
 export type PlatformAdministrator = z.infer<typeof administratorSchema>;
 
 type ServiceState = 'ok' | 'configured' | 'not_configured' | 'unavailable';
@@ -75,7 +53,6 @@ export interface PlatformServiceHealth {
 
 export interface PlatformAdminConsole {
   overview: PlatformAdminOverview;
-  institutions: InstitutionReviewItem[];
   administrators: PlatformAdministrator[];
   serviceHealth: PlatformServiceHealth;
   migrationReady: boolean;
@@ -136,23 +113,6 @@ export async function getPlatformAdminConsole(): Promise<ActionResult<PlatformAd
     migrationReady: true,
     serviceHealth: externalServiceHealth(gateway),
   });
-}
-
-export async function reviewFinancialInstitution(
-  input: z.input<typeof institutionReviewSchema>,
-): Promise<ActionResult<null>> {
-  const parsed = institutionReviewSchema.safeParse(input);
-  if (!parsed.success) return fail('VALIDATION_FAILED', '심사 결정과 내부 확인번호를 확인해 주세요.');
-
-  const supabase = await createSupabaseServerClient();
-  const { error } = await supabase.rpc('platform_admin_review_institution', {
-    p_company_id: parsed.data.companyId,
-    p_decision: parsed.data.decision,
-    p_review_reference: parsed.data.reviewReference,
-  });
-  if (error) return { ok: false, error: toActionError(error) };
-  revalidatePath('/platform-admin');
-  return ok(null);
 }
 
 export async function setPlatformAdministratorActive(

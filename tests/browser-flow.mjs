@@ -24,13 +24,12 @@ const browserType=requestedBrowser==='webkit'?webkit:chromium;
 const users={};const profiles={};const requests=[];let queue=Promise.resolve();
 const signingKey='test-only-local-auth-signing-key';
 const gatewayKey='test-only-local-gateway-key-32-characters';
-for(const [label,number,type] of [['supplier','8881112222','supplier'],['buyer','9992223331','buyer'],['bank','5554446664','financial_institution']]){
+for(const [label,number,type] of [['supplier','8881112222','supplier'],['buyer','9992223331','buyer']]){
   const id=randomUUID(),company=randomUUID(),email=`${label}@test.local`;
   users[label]={id,company,email,aud:'authenticated',role:'authenticated',email_confirmed_at:new Date().toISOString(),app_metadata:{provider:'email',providers:['email']},user_metadata:{},created_at:new Date().toISOString()};
   await db.query('insert into auth.users(id,email,email_confirmed_at) values($1,$2,now())',[id,email]);
   await db.query("insert into public.companies(id,name,business_registration_number,representative_name,company_type,business_verified_at) values($1,$2,$3,'대표',$4,now())",[company,label,number,type]);
   await db.query("insert into public.users(id,company_id,name,email,role) values($1,$2,$3,$4,'admin')",[id,company,label,email]);
-  if(label==='bank')await db.query("insert into app.approved_institutions(company_id,review_reference) values($1,'BROWSER-TEST')",[company]);
 }
 const staffId=randomUUID(),staffEmail='supplier-staff@test.local';
 users.supplierStaff={id:staffId,company:users.supplier.company,email:staffEmail,aud:'authenticated',role:'authenticated',email_confirmed_at:new Date().toISOString(),app_metadata:{provider:'email',providers:['email']},user_metadata:{},created_at:new Date().toISOString()};
@@ -216,20 +215,15 @@ try{
   await page.getByRole('button',{name:'로그아웃',exact:true}).click();await page.waitForURL('**/login');
   await login('buyer');await page.goto('http://127.0.0.1:3109/deliveries');await page.getByRole('button',{name:'기록',exact:true}).click();await page.getByRole('cell',{name:'확인 완료',exact:true}).waitFor();
   await page.getByRole('button',{name:'로그아웃',exact:true}).click();await page.waitForURL('**/login');
-  await login('supplier');await page.goto('http://127.0.0.1:3109/financing');await page.getByRole('table').getByText('검토 자료 준비',{exact:true}).waitFor();await page.getByLabel(/제공 선택$/).check();await page.getByLabel('검토할 금융기관 사업자등록번호').fill('5554446664');await page.getByRole('checkbox').last().check();await page.getByRole('button',{name:'선택 거래별 동의하고 검토 권한 제공',exact:true}).click();await page.getByText(/1건의 검토 권한을 제공했습니다/).waitFor();await page.goto('http://127.0.0.1:3109/access');await page.getByRole('button',{name:'동의 철회',exact:true}).waitFor();
-  await page.getByRole('button',{name:'로그아웃',exact:true}).click();await page.waitForURL('**/login');
-  await login('bank');await page.getByRole('heading',{name:'bank님, 검토할 자료를 모았습니다',exact:true}).waitFor();await page.getByText('금융기관 관리자',{exact:true}).first().waitFor();await page.screenshot({path:'/tmp/erp-dashboard-bank-admin.png',fullPage:true});await page.goto('http://127.0.0.1:3109/settings');await page.getByRole('heading',{name:'기관 관리',exact:true}).waitFor();await page.getByText('봉인 전달 수신용 키',{exact:true}).waitFor();await page.getByText('미등록',{exact:true}).waitFor();await page.screenshot({path:'/tmp/erp-settings-bank-admin.png',fullPage:true});await page.goto('http://127.0.0.1:3109/inbox');await page.getByRole('button',{name:'열람',exact:true}).click();await page.getByRole('heading',{name:'승인된 거래 증빙',exact:true}).waitFor();
-  const bankDownload=page.waitForEvent('download');await page.getByRole('button',{name:'증빙 내려받기',exact:true}).click();await bankDownload;
-  await page.goto('http://127.0.0.1:3109/financing');await page.getByText('금융기관의 역할',{exact:true}).waitFor();await page.getByLabel(/거래 선택$/).check();
-  const bundleDownload=page.waitForEvent('download');await page.getByRole('button',{name:'은행 제출 ZIP 만들기',exact:true}).click();const bundle=await bundleDownload;
+  await login('supplier');await page.goto('http://127.0.0.1:3109/financing');await page.getByRole('table').getByText('제출 자료 준비',{exact:true}).waitFor();await page.getByLabel(/제출 선택$/).check();
+  const bundleDownload=page.waitForEvent('download');await page.getByRole('button',{name:'제출 ZIP 내려받기',exact:true}).click();const bundle=await bundleDownload;
   assert.match(bundle.suggestedFilename().normalize('NFC'),/^매출채권-은행제출-NRP-\d{8}-[A-F0-9]{12}\.zip$/);
   const bundleFiles=unzipSync(await readFile(await bundle.path()));
   assert.deepEqual(Object.keys(bundleFiles).sort(),['MANIFEST.json','거래목록.csv','검증자료.json','매출채권 검토요약.docx'].sort());
-  const bundleJson=JSON.parse(new TextDecoder().decode(bundleFiles['검증자료.json']));assert.equal(bundleJson.format,'napum-financing-submission-v2');assert.equal(bundleJson.payload.summary.transactionCount,1);assert.match(bundleJson.payload.notice,/보증하지 않습니다/);
+  const bundleJson=JSON.parse(new TextDecoder().decode(bundleFiles['검증자료.json']));assert.equal(bundleJson.format,'napum-financing-submission-v3');assert.equal(bundleJson.payload.summary.transactionCount,1);assert.match(bundleJson.payload.notice,/자동 전송하지 않으며/);assert.equal('recipientId' in bundleJson.payload,false);
   for(const key of ['quantity','unit_price','item_id','memo','storage_path'])assert.ok(!JSON.stringify(bundleJson).includes(`"${key}"`));
-  await page.screenshot({path:'/tmp/erp-security-bank.png',fullPage:true});
-  await page.getByRole('button',{name:'로그아웃',exact:true}).click();await page.waitForURL('**/login');
-  await login('supplier');await open('/imports');
+  await page.screenshot({path:'/tmp/erp-submission-package.png',fullPage:true});
+  await open('/imports');
   const csv=`거래번호,사업자등록번호,거래일,지급예정일,합계금액,품목상세\r\nPRIVATE-INVOICE-0001,9992223331,${deliveryDate},${futureDueDate},1100.1234,PRIVATE-IMPORT-DETAIL\r\nPRIVATE-INVOICE-0002,0000000001,${deliveryDate},${futureDueDate},2200.1234,PRIVATE-UNREGISTERED\r\n`;
   const importFile={name:'PRIVATE-transactions.csv',mimeType:'text/csv',buffer:Buffer.from(csv)};
   await page.getByLabel('거래 파일 선택').setInputFiles(importFile);
@@ -258,7 +252,7 @@ try{
   // Reloaded retry used the same ID and exact payload after a committed-but-lost response.
   const recordRequests=traffic.filter(t=>t.url.endsWith('/api/workspace')&&t.body).map(t=>JSON.parse(t.body)).filter(t=>t.operation==='record'&&t.payload.amount==='1100.1234');
   assert.equal(recordRequests.length,2);assert.deepEqual(recordRequests[0],recordRequests[1]);
-  await page.goto('http://127.0.0.1:3109/access');await page.getByRole('cell',{name:/1,100/}).waitFor();
+  await page.goto('http://127.0.0.1:3109/financing');await page.getByRole('cell',{name:/1,100/}).waitFor();
   assert.equal(await page.getByRole('cell',{name:/1,100/}).count(),1);
   await open('/imports');
   await page.getByText('행별 처리 결과 보기',{exact:true}).click();
@@ -271,7 +265,7 @@ try{
   await page.getByText('등록 완료 1건 · 등록 대기 1건 · 확인 필요 0건',{exact:true}).waitFor();
   await page.getByRole('button',{name:'대기 건 최소정보 등록 (최대 40건)',exact:true}).click();
   await page.getByText('등록 완료 2건 · 등록 대기 0건 · 확인 필요 0건',{exact:true}).waitFor();
-  await page.goto('http://127.0.0.1:3109/access');await page.getByRole('cell',{name:/1,200/}).waitFor();
+  await page.goto('http://127.0.0.1:3109/financing');await page.getByRole('cell',{name:/1,200/}).waitFor();
   assert.equal(await page.getByRole('cell',{name:/1,100/}).count(),0);
   const allTraffic=JSON.stringify(traffic);
   for(const value of ['PRIVATE-INVOICE-0001','PRIVATE-INVOICE-0002','PRIVATE-IMPORT-DETAIL','PRIVATE-UNREGISTERED','PRIVATE-IMPORT-CORRECTION',importFile.name,importFile.buffer.toString('base64')])assert.ok(!allTraffic.includes(value),`Import leaked private data: ${value}`);
@@ -283,6 +277,6 @@ try{
   if(requestedBrowser==='webkit')assert.ok(expectedBrowserAbortErrors.length<=3,
     `WebKit reported too many aborted API errors: ${expectedBrowserAbortErrors.length}`);
   assert.deepEqual(errors,[]);
-  console.log('Browser flow passed: CSV import with lost-ack retry, partial success, duplicate rejection and real Go gateway; local original files → exact download and comparison → minimal metadata → buyer confirmation → explicit consent → bank read/download. No document bytes/names in browser network traffic or private details in RPCs. Health is ready only while the gateway and database are reachable.');
+  console.log('Browser flow passed: CSV import with lost-ack retry, partial success, duplicate rejection and real Go gateway; local original files → exact download and comparison → minimal metadata → buyer confirmation → company-owned submission ZIP. No bank account/API path, document bytes/names in browser traffic, or private details in RPCs. Health is ready only while the gateway and database are reachable.');
 }catch(e){if(activePage&&!activePage.isClosed()){try{await activePage.screenshot({path:'/tmp/erp-security-failure.png',fullPage:true});console.error((await activePage.locator('body').innerText()).slice(-2200));}catch{}}console.error(gatewayOutput);console.error(output.slice(-3500));throw e;}
 finally{await browser?.close();app.kill('SIGTERM');await stopGateway();await socket.stop();await new Promise(resolve=>backend.close(resolve));await queue;await db.close();await rm(buildDir,{recursive:true,force:true});}

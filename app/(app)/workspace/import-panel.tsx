@@ -37,7 +37,7 @@ export function ImportPanel({data,existing,save,publish,select,correct}:Props){
   return <div className="space-y-5">
     <Card title="기존 ERP·엑셀에서 거래 가져오기" description="파일을 기기에서 읽습니다. 같은 항목 이름의 이전 연결 설정을 재사용하며, 다른 구조는 다시 연결합니다.">
       <div className="space-y-4">
-        <Alert>첫 행은 항목 이름, 거래 한 건은 한 행이어야 합니다. 품목·단가·원본은 기기에만 보관합니다. 원화 거래만 지원합니다. 재고 수량과 금융기관 제공 동의는 자동으로 변경하지 않습니다.</Alert>
+        <Alert>첫 행은 항목 이름, 거래 한 건은 한 행이어야 합니다. 품목·단가·원본은 기기에만 보관합니다. 원화 거래만 지원하며 재고 수량은 자동으로 변경하지 않습니다.</Alert>
         <Field label="거래 파일 선택" hint="UTF-8 CSV 또는 XLSX · 10MB · 최대 5,000건. 수식·매크로·외부 연결·병합 셀은 지원하지 않습니다."><Input type="file" accept=".csv,.xlsx" disabled={busy} onChange={e=>{const file=e.target.files?.[0];if(!file)return;void run(async()=>{setSource(null);setPreview(null);const result=await readImport(file);if(alive.current){setSource(result);setSheet(0);setMapping(mappingFor(result.sheets[0].rows[0]));setPage(0);}});}}/></Field>
         {source&&current&&mapping?<>
           <p className="text-sm">{source.file.name} · {current.rows.length-1}건 · 원본 해시 <span className="break-all font-mono">{source.file.hash}</span></p>
@@ -59,7 +59,7 @@ export function ImportPanel({data,existing,save,publish,select,correct}:Props){
       <Button disabled={busy||!preview.rows.some(r=>r.status==='pending')} onClick={()=>void run(async()=>{await save(preview,source.file);if(alive.current){setPreview(null);setSource(null);setNotice('검사 결과와 원본을 기기에 암호화해 보관했습니다. 아래에서 최소정보 등록을 시작하세요.');}})}>검사 결과를 기기에 보관</Button>
     </Card>:null}
     {correction&&prior?.record?<Card title="가져온 거래 정정·취소"><form key={`${correction.batchId}:${correction.rowId}`} method="dialog" className="grid max-w-xl gap-3" onSubmit={event=>{event.preventDefault();const form=new FormData(event.currentTarget);const input={kind:String(form.get('kind')) as 'correction'|'cancellation',amount:String(form.get('amount')),date:String(form.get('date')),due:String(form.get('due')),reason:String(form.get('reason'))};void run(async()=>{await correct(correction.batchId,correction.rowId,input);if(alive.current){setCorrection(null);setNotice('이전 기록을 보존하고 정정 내용을 기기에 보관했습니다. 대기 건 등록을 눌러 반영하세요.');}});}}>
-      <Alert>이전 기록과 원본 파일을 보존합니다. 등록하면 이전 은행 열람 동의는 새 기록에 적용되지 않으며 새 확인과 동의가 필요합니다.</Alert>
+      <Alert>이전 기록과 원본 파일을 보존합니다. 정정 기록을 등록하면 상대방의 새 확인을 받은 뒤 제출 묶음에 포함할 수 있습니다.</Alert>
       <Field label="정정 유형"><Select name="kind"><option value="correction">금액·날짜 정정</option><option value="cancellation">취소 (금액 0)</option></Select></Field>
       <Field label="정정 합계금액"><Input name="amount" defaultValue={prior.record.amount} inputMode="decimal" required/></Field>
       <Field label="정정 거래일"><Input name="date" type="date" defaultValue={prior.record.deliveredOn} required/></Field>
@@ -69,7 +69,7 @@ export function ImportPanel({data,existing,save,publish,select,correct}:Props){
     </form></Card>:null}
     {data.imports.toReversed().map(batch=><Card key={batch.id} title={`${data.documents.find(d=>d.hash===batch.sourceHash)?.name??'보관 파일'} · ${batch.sheet}`}>
       <p>등록 완료 {batch.rows.filter(r=>r.status==='registered').length}건 · 등록 대기 {batch.rows.filter(r=>r.status==='pending').length}건 · 확인 필요 {batch.rows.filter(r=>r.status==='blocked').length}건</p>
-      <p className="my-2 text-sm text-muted">등록 보류 {batch.rows.filter(r=>r.status==='held').length}건 · 아래 행별 결과에서 등록 여부를 선택할 수 있습니다. 상대 기업의 등록·진위확인이 필요합니다. 등록 후 상대방 확인을 받아야 하며, 은행 제공 동의는 별도로 진행합니다.</p>
+      <p className="my-2 text-sm text-muted">등록 보류 {batch.rows.filter(r=>r.status==='held').length}건 · 아래 행별 결과에서 등록 여부를 선택할 수 있습니다. 상대 기업의 등록·진위확인이 필요하며, 등록 후 상대방 확인을 받으면 제출 자료로 사용할 수 있습니다.</p>
       {batch.rows.some(r=>r.lastError)?<Alert>{batch.rows.find(r=>r.lastError)?.lastError}</Alert>:null}
       <div className="my-3 flex gap-2"><Button disabled={busy||!batch.rows.some(r=>r.status==='pending')} onClick={()=>void run(()=>publishPending(batch))}>대기 건 최소정보 등록 (최대 40건)</Button>{busy?<Button variant="secondary" onClick={()=>{cancel.current=true;}}>진행 중인 1건 후 중단</Button>:null}</div>
       <details><summary className="cursor-pointer text-sm">행별 처리 결과 보기</summary><ul className="mt-2 max-h-64 overflow-auto text-sm">{batch.rows.map(row=><li key={row.id}>{row.status==='held'||row.status==='pending'?<Button size="sm" variant="secondary" aria-label={`${row.rowNumber}행 ${row.status==='pending'?'등록 보류':'등록 대기로'}`} disabled={busy} onClick={()=>void run(()=>select(batch.id,row.id,row.status==='held'))}>{row.status==='pending'?'등록 보류':'등록 대기로'}</Button>:null} {row.rowNumber}행 · {row.cells[batch.mapping.invoice]} · {row.status==='registered'?'등록 완료':row.status==='pending'?'등록 대기':row.status==='held'?'등록 보류':'확인 필요'} {row.record?.reasonCode==='correction'?' · 정정':row.record?.reasonCode==='cancellation'?' · 취소':''} {row.issues.join(' ')} {row.lastError} {row.status==='registered'&&row.record?.reasonCode!=='cancellation'&&!superseded.has(row.id)?<Button size="sm" variant="secondary" disabled={busy} onClick={()=>setCorrection({batchId:batch.id,rowId:row.id})}>정정·취소</Button>:null}</li>)}</ul></details>

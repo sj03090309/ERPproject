@@ -278,7 +278,7 @@ export async function bootstrapCompany(
     p_business_start_date: values.businessStartDate,
     p_verification_token: verification.token,
     p_verification_expires_at: verification.expiresAt,
-    p_tier: values.companyType === 'financial_institution' ? undefined : (values.tier ?? undefined),
+    p_tier: values.tier ?? undefined,
     p_industry: values.industry ?? undefined,
     p_address: values.address ?? undefined,
   });

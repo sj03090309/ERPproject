@@ -11,7 +11,7 @@ const todayIso = new Date().toISOString().slice(0, 10);
 
 export function OnboardingForm() {
   const router = useRouter();
-  const [companyType, setCompanyType] = useState<CompanyType>('supplier');
+  const [companyType, setCompanyType] = useState<Extract<CompanyType, 'supplier' | 'buyer'>>('supplier');
   const [error, setError] = useState<string | null>(null);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string[]>>({});
   const [pending, startTransition] = useTransition();
@@ -43,7 +43,7 @@ export function OnboardingForm() {
         return;
       }
 
-      router.replace(companyType === 'financial_institution' ? '/institution-review' : '/dashboard');
+      router.replace('/dashboard');
       router.refresh();
     });
   }
@@ -55,11 +55,10 @@ export function OnboardingForm() {
           <Select
             name="companyType"
             value={companyType}
-            onChange={(event) => setCompanyType(event.target.value as CompanyType)}
+            onChange={(event) => setCompanyType(event.target.value as Extract<CompanyType, 'supplier' | 'buyer'>)}
           >
             <option value="supplier">협력사 (납품하는 기업)</option>
             <option value="buyer">구매기업 (발주하는 기업)</option>
-            <option value="financial_institution">금융기관 (심사·자금 지급)</option>
           </Select>
         </Field>
 
@@ -104,18 +103,16 @@ export function OnboardingForm() {
             <Input name="userName" required />
           </Field>
 
-          {companyType !== 'financial_institution' ? (
-            <Field label="공급망 차수" hint="1차 · 2차 · 3차 협력사">
-              <Select name="tier" defaultValue="">
-                <option value="">선택 안 함</option>
-                <option value="1">1차</option>
-                <option value="2">2차</option>
-                <option value="3">3차</option>
-                <option value="4">4차</option>
-                <option value="5">5차</option>
-              </Select>
-            </Field>
-          ) : null}
+          <Field label="공급망 차수" hint="1차 · 2차 · 3차 협력사">
+            <Select name="tier" defaultValue="">
+              <option value="">선택 안 함</option>
+              <option value="1">1차</option>
+              <option value="2">2차</option>
+              <option value="3">3차</option>
+              <option value="4">4차</option>
+              <option value="5">5차</option>
+            </Select>
+          </Field>
 
           <Field label="업종">
             <Input name="industry" placeholder="자동차부품 제조" />
@@ -128,7 +125,7 @@ export function OnboardingForm() {
 
         <Alert tone="info" title="입력한 사업자 정보는 국세청에 조회됩니다">
           사업자등록번호 · 개업일자 · 대표자명이 국세청 등록 정보와 일치할 때만 기업이 만들어집니다.
-          거래 상대방과 금융기관이 보게 될 정보이므로, 사업자등록증을 보고 그대로 입력해 주세요.
+          거래 상대방 확인과 제출 서류에 쓰이는 정보이므로, 사업자등록증을 보고 그대로 입력해 주세요.
         </Alert>
 
         {error ? <Alert tone="danger">{error}</Alert> : null}

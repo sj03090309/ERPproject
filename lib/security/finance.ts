@@ -1,4 +1,4 @@
-import type { Decision, Grant, LedgerEvent } from './workspace.ts';
+import type { Decision, LedgerEvent } from './workspace.ts';
 
 const SCALE = 10000n;
 
@@ -23,15 +23,10 @@ export function receivableReadiness(event:LedgerEvent,decision:Decision|undefine
   if(decision?.decision!=='confirmed')return {code:'waiting_confirmation',ready:false,label:'상대방 확인 대기',detail:'구매기업의 거래 사실 확인이 필요합니다.'};
   if(event.evidence_hashes.length===0)return {code:'missing_original',ready:false,label:'원본 연결 필요',detail:'기기에 보관한 거래명세·세금계산서 등 원본을 연결한 새 기록이 필요합니다.'};
   if(event.due_on<today)return {code:'matured',ready:false,label:'만기 경과 확인',detail:'이미 지급됐는지 연체 중인지 플랫폼이 알 수 없습니다. 현재 채권 상태를 확인해 주세요.'};
-  return {code:'ready',ready:true,label:'검토 자료 준비',detail:'거래 확인과 원본 해시가 있습니다. 금융 실행 여부와 조건은 금융기관이 심사합니다.'};
+  return {code:'ready',ready:true,label:'제출 자료 준비',detail:'거래 확인과 원본 해시가 있어 제출 묶음에 포함할 수 있습니다.'};
 }
 
-export function activeGrant(grant:Grant,now:number):boolean {
-  return !grant.revoked && new Date(grant.expires_at).getTime()>now;
-}
-
-export interface EvidencePacket {
-  consent:Grant;
+export interface SubmissionPacket {
   event:LedgerEvent;
   confirmation:Decision;
   lineage:LedgerEvent[];
@@ -39,7 +34,7 @@ export interface EvidencePacket {
 
 const HASH_PATTERN=/^[a-f0-9]{64}$/;
 
-function validateLineage(packet:EvidencePacket){
+function validateLineage(packet:SubmissionPacket){
   const lineageById=new Map(packet.lineage.map(event=>[event.id,event]));
   if(lineageById.size!==packet.lineage.length)throw new Error('정정 이력에 중복 거래가 있습니다.');
   let cursor:LedgerEvent|undefined=packet.event;
@@ -53,10 +48,9 @@ function validateLineage(packet:EvidencePacket){
   if(visited.size!==lineageById.size||!visited.has(packet.event.id))throw new Error('정정 이력이 현재 거래와 연속으로 연결되지 않습니다.');
 }
 
-function validateEvidencePacket(packet:EvidencePacket,generatedTime:number){
-  const {consent,event,confirmation}=packet;
-  if(consent.event_id!==event.id||consent.supplier_id!==event.supplier_id)throw new Error('동의 범위와 거래가 일치하지 않습니다.');
-  if(consent.revoked||new Date(consent.expires_at).getTime()<=generatedTime)throw new Error('철회되었거나 만료된 동의는 묶을 수 없습니다.');
+function validateSubmissionPacket(packet:SubmissionPacket,generatedTime:number,supplierId:string){
+  const {event,confirmation}=packet;
+  if(event.supplier_id!==supplierId)throw new Error('현재 기업의 매출 거래만 제출 묶음에 포함할 수 있습니다.');
   if(confirmation.event_id!==event.id||confirmation.decision!=='confirmed')throw new Error('구매기업이 확인한 거래만 묶을 수 있습니다.');
   if(event.reason_code==='cancellation'||scaledMoney(event.amount)<=0n)throw new Error('취소 또는 0원 거래는 묶을 수 없습니다.');
   if(!/^\d{4}-\d{2}-\d{2}$/.test(event.delivered_on)||!/^\d{4}-\d{2}-\d{2}$/.test(event.due_on)||event.due_on<event.delivered_on)throw new Error('납품일과 만기일이 올바르지 않습니다.');
@@ -68,25 +62,24 @@ function validateEvidencePacket(packet:EvidencePacket,generatedTime:number){
   validateLineage(packet);
 }
 
-export function financingPackage(packets:EvidencePacket[],generatedAt:string){
-  if(!packets.length||packets.length>20)throw new Error('검토 자료는 1~20건까지 묶을 수 있습니다.');
+export function financingPackage(packets:SubmissionPacket[],generatedAt:string,supplierId:string){
+  if(!packets.length||packets.length>20)throw new Error('제출 자료는 1~20건까지 묶을 수 있습니다.');
   const generatedTime=Date.parse(generatedAt);
   if(!Number.isFinite(generatedTime))throw new Error('자료 생성 시각이 올바르지 않습니다.');
-  const recipient=packets[0].consent.recipient_id;
-  if(packets.some(packet=>packet.consent.recipient_id!==recipient))throw new Error('하나의 금융기관에 제공된 거래만 묶을 수 있습니다.');
   const eventIds=new Set(packets.map(packet=>packet.event.id));
-  const grantIds=new Set(packets.map(packet=>packet.consent.id));
-  if(eventIds.size!==packets.length||grantIds.size!==packets.length)throw new Error('같은 거래 또는 동의가 중복되었습니다.');
-  packets.forEach(packet=>validateEvidencePacket(packet,generatedTime));
+  if(eventIds.size!==packets.length)throw new Error('같은 거래가 중복되었습니다.');
+  packets.forEach(packet=>validateSubmissionPacket(packet,generatedTime,supplierId));
   const ordered=[...packets].sort((left,right)=>left.event.id.localeCompare(right.event.id));
+  const supplierNumber=ordered[0].event.supplier_number;
+  if(ordered.some(packet=>packet.event.supplier_number!==supplierNumber))throw new Error('하나의 공급기업 거래만 묶을 수 있습니다.');
   const deliveredDates=ordered.map(packet=>packet.event.delivered_on).sort();
   const dueDates=ordered.map(packet=>packet.event.due_on).sort();
   return {
-    format:'napum-financing-evidence-v2' as const,
+    format:'napum-financing-evidence-v3' as const,
     generatedAt,
-    purpose:'receivable_evidence_review' as const,
-    notice:'거래 사실 증빙 자료입니다. 대출 승인, 채권 미지급 또는 회수 가능성을 플랫폼이 보증하지 않습니다.',
-    recipientId:recipient,
+    purpose:'receivable_submission_preparation' as const,
+    notice:'기업이 직접 제출하기 위해 생성한 거래 사실 증빙 자료입니다. 플랫폼은 은행에 자료를 자동 전송하지 않으며 대출 승인, 현재 채권 잔액 또는 회수 가능성을 보증하지 않습니다.',
+    preparedBy:{supplierNumber},
     summary:{
       transactionCount:ordered.length,
       totalAmount:sumRecordAmounts(ordered.map(packet=>packet.event.amount)),
@@ -98,7 +91,7 @@ export function financingPackage(packets:EvidencePacket[],generatedAt:string){
       dueTo:dueDates.at(-1)!,
     },
     validation:{
-      consent:'active_at_generation' as const,
+      ownership:'supplier_owned_records' as const,
       counterpartyConfirmation:'confirmed' as const,
       evidenceHash:'sha256_present' as const,
       correctionLineage:'continuous' as const,

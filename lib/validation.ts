@@ -135,6 +135,7 @@ export const verificationStatusSchema = z.enum(['unverified', 'pending', 'verifi
 export const confirmationStatusSchema = z.enum(['pending', 'confirmed', 'disputed']);
 
 export const companyTypeSchema = z.enum(['supplier', 'buyer', 'financial_institution']);
+export const customerCompanyTypeSchema = z.enum(['supplier', 'buyer']);
 
 // 인증 · 온보딩 ---------------------------------------------------------------
 const emailField = z
@@ -184,7 +185,7 @@ export const bootstrapCompanySchema = z.object({
   /** 국세청 진위확인은 사업자등록번호 · 개업일자 · 대표자명 세 값이 모두 맞아야 통과한다 */
   representativeName: requiredText('대표자명', 100),
   businessStartDate,
-  companyType: companyTypeSchema,
+  companyType: customerCompanyTypeSchema,
   userName: requiredText('담당자명', 100),
   tier: z.number().int().min(1).max(5).nullish(),
   industry: optionalText(100),
@@ -374,84 +375,6 @@ export const listDeliveryConfirmationsSchema = z.object({
 });
 
 // 증빙·보안 (Part 2) ---------------------------------------------------------
-export const hashDataTypeSchema = z.enum([
-  'tax_invoice',
-  'transaction_statement',
-  'promissory_note',
-  'purchase_order',
-  'inventory_record',
-]);
-
-export const hashSourceTypeSchema = z.enum(['inventory_transaction', 'delivery_confirmation']);
-
-export const accessRequestStatusSchema = z.enum(['PENDING', 'APPROVED', 'REJECTED', 'EXPIRED']);
-
-const sha256HexSchema = z
-  .string()
-  .trim()
-  .transform((value) => value.toLowerCase())
-  .refine((value) => /^[0-9a-f]{64}$/.test(value), 'SHA-256 해시는 16진수 64자여야 합니다');
-
-/** evidence 버킷 경로 규칙: <company_id>/<data_type>/<uuid>.enc */
-const storagePathSchema = z
-  .string()
-  .trim()
-  .max(500)
-  .refine(
-    (value) =>
-      /^[0-9a-fA-F-]{36}\/(tax_invoice|transaction_statement|promissory_note|purchase_order|inventory_record)\/[A-Za-z0-9._-]+\.enc$/.test(
-        value,
-      ),
-    '저장 경로 형식이 올바르지 않습니다',
-  )
-  .nullish();
-
-export const registerDataHashSchema = z.object({
-  dataType: hashDataTypeSchema,
-  sourceType: hashSourceTypeSchema,
-  sourceId: z.uuid('원본 식별자 형식이 올바르지 않습니다'),
-  hashValue: sha256HexSchema,
-  storagePath: storagePathSchema,
-});
-
-export const listDataHashesSchema = z.object({
-  dataType: hashDataTypeSchema.optional(),
-  sourceType: hashSourceTypeSchema.optional(),
-  sourceId: z.uuid().optional(),
-  limit: z.number().int().min(1).max(200).default(50),
-  offset: z.number().int().min(0).default(0),
-});
-
-export const requestDataAccessSchema = z.object({
-  targetCompanyId: z.uuid('기업 식별자 형식이 올바르지 않습니다'),
-  transactionIds: z
-    .array(z.uuid('거래 식별자 형식이 올바르지 않습니다'))
-    .min(1, '열람 대상 거래를 1건 이상 지정해 주세요')
-    .max(500, '한 번에 최대 500건까지 요청할 수 있습니다'),
-  purpose: requiredText('심사 목적', 500),
-});
-
-export const resolveDataAccessSchema = z.object({
-  accessRequestId: z.uuid('열람 요청 식별자 형식이 올바르지 않습니다'),
-  decision: z.enum(['approve', 'reject']),
-  expiresInHours: z
-    .number()
-    .int('열람 기간은 정수 시간이어야 합니다')
-    .min(1, '열람 기간은 1시간 이상이어야 합니다')
-    .max(720, '열람 기간은 30일(720시간) 이내여야 합니다')
-    .default(72),
-});
-
-export const listAccessRequestsSchema = z.object({
-  status: accessRequestStatusSchema.optional(),
-  limit: z.number().int().min(1).max(200).default(50),
-  offset: z.number().int().min(0).default(0),
-});
-
-export const accessRequestIdSchema = z.object({
-  accessRequestId: z.uuid('열람 요청 식별자 형식이 올바르지 않습니다'),
-});
-
 export const userRoleSchema = z.enum(['admin', 'staff']);
 
 // 직원 초대 ------------------------------------------------------------------
@@ -466,62 +389,6 @@ export const invitationIdSchema = z.object({
 
 export const acceptInvitationSchema = invitationIdSchema.extend({
   userName: requiredText('담당자명', 100),
-});
-
-// 키 자료 · 봉인 전달 ---------------------------------------------------------
-const UUID_SEGMENT = '[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}';
-const TRANSFER_PATH = new RegExp(`^${UUID_SEGMENT}/${UUID_SEGMENT}/[A-Za-z0-9._-]+\\.sealed$`);
-
-const base64Text = (label: string, max = 4096) =>
-  z
-    .string()
-    .trim()
-    .min(1, `${label}을(를) 입력해 주세요`)
-    .max(max, `${label}이(가) 너무 깁니다`)
-    .refine((value) => /^[A-Za-z0-9+/]+={0,2}$/.test(value), `${label} 형식이 올바르지 않습니다`);
-
-export const setEncryptionSaltSchema = z.object({
-  salt: base64Text('salt', 128).refine(
-    (value) => value.length >= 16,
-    'salt 길이가 부족합니다',
-  ),
-});
-
-/** 공개키만 허용한다. 비밀키 성분이 섞여 있으면 거부한다(실수 방지). */
-const publicKeyJwkSchema = z
-  .record(z.string(), z.unknown())
-  .refine(
-    (jwk) => jwk.kty === 'RSA' && typeof jwk.n === 'string' && typeof jwk.e === 'string',
-    'RSA 공개키(JWK)가 아닙니다',
-  )
-  .refine(
-    (jwk) => !['d', 'p', 'q', 'dp', 'dq', 'qi'].some((key) => key in jwk),
-    '비밀키 성분이 포함된 JWK 는 등록할 수 없습니다',
-  );
-
-export const registerPublicKeySchema = z.object({
-  publicKeyJwk: publicKeyJwkSchema,
-});
-
-export const sealEvidenceTransferSchema = z.object({
-  accessRequestId: z.uuid('열람 요청 식별자 형식이 올바르지 않습니다'),
-  dataHashId: z.uuid('증빙 식별자 형식이 올바르지 않습니다'),
-  storagePath: z
-    .string()
-    .trim()
-    .refine((value) => TRANSFER_PATH.test(value), '전달 경로 형식이 올바르지 않습니다'),
-  wrappedKey: base64Text('봉인 키'),
-  iv: base64Text('IV', 64),
-  byteSize: z
-    .number()
-    .int('파일 크기는 정수여야 합니다')
-    .positive('빈 파일은 전달할 수 없습니다')
-    .max(50 * 1024 * 1024, '전달 가능한 최대 크기는 50MB 입니다'),
-});
-
-export const recordTransferVerificationSchema = z.object({
-  transferId: z.uuid('전달 식별자 형식이 올바르지 않습니다'),
-  computedHash: sha256HexSchema,
 });
 
 // 감사 로그 ------------------------------------------------------------------
@@ -588,16 +455,6 @@ export type RecordOutboundInput = z.input<typeof recordOutboundSchema>;
 export type GetInventoryBalanceInput = z.input<typeof getInventoryBalanceSchema>;
 export type ConfirmDeliveryInput = z.input<typeof confirmDeliverySchema>;
 export type ListDeliveryConfirmationsInput = z.input<typeof listDeliveryConfirmationsSchema>;
-export type RegisterDataHashInput = z.input<typeof registerDataHashSchema>;
-export type ListDataHashesInput = z.input<typeof listDataHashesSchema>;
-export type RequestDataAccessInput = z.input<typeof requestDataAccessSchema>;
-export type ResolveDataAccessInput = z.input<typeof resolveDataAccessSchema>;
-export type ListAccessRequestsInput = z.input<typeof listAccessRequestsSchema>;
-export type AccessRequestIdInput = z.input<typeof accessRequestIdSchema>;
-export type SetEncryptionSaltInput = z.input<typeof setEncryptionSaltSchema>;
-export type RegisterPublicKeyInput = z.input<typeof registerPublicKeySchema>;
-export type SealEvidenceTransferInput = z.input<typeof sealEvidenceTransferSchema>;
-export type RecordTransferVerificationInput = z.input<typeof recordTransferVerificationSchema>;
 export type ListAuditLogsInput = z.input<typeof listAuditLogsSchema>;
 export type InviteUserInput = z.input<typeof inviteUserSchema>;
 export type InvitationIdInput = z.input<typeof invitationIdSchema>;

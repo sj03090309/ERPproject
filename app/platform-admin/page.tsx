@@ -11,11 +11,10 @@ import {
   EmptyRow,
   PageHeader,
   Table,
-  formatBusinessNumber,
   formatDateTime,
 } from '@/components/ui';
 import { ThemeToggle } from '@/components/theme-toggle';
-import { AdministratorAccessControl, InstitutionReviewControl } from './admin-controls';
+import { AdministratorAccessControl } from './admin-controls';
 
 type ServiceState = PlatformServiceHealth['database'];
 
@@ -81,13 +80,8 @@ export default async function PlatformAdminPage() {
   const tasks = overview && consoleData ? [
     !consoleData.migrationReady ? {
       title: '보안 콘솔 DB 업데이트가 필요합니다',
-      detail: '0053 마이그레이션을 적용하면 고객 규모 집계 없이 보안 경계만 확인할 수 있습니다.',
+      detail: '0054 마이그레이션을 적용하면 은행 연결 경로를 닫고 보안 지표만 확인할 수 있습니다.',
       href: '#service-health', tone: 'danger' as const,
-    } : null,
-    overview.pendingInstitutionCount > 0 ? {
-      title: `금융기관 ${overview.pendingInstitutionCount}곳의 심사가 대기 중입니다`,
-      detail: '법인 실체와 담당자 권한을 별도 자료로 확인한 뒤 승인하세요.',
-      href: '#institution-reviews', tone: 'warn' as const,
     } : null,
     !overview.securityChainRecentHealthy ? {
       title: '최근 감사 체인의 무결성을 확인할 수 없습니다',
@@ -128,7 +122,7 @@ export default async function PlatformAdminPage() {
 
       <PageHeader
         title={`${platformAdmin.displayName} 보안 관리자님`}
-        description="고객사 운영 지표나 업무자료에는 들어가지 않고, 접근 경계·감사 체인·기관 신원만 관리합니다."
+        description="고객사 운영 지표나 업무자료에는 들어가지 않고, 접근 경계·감사 체인·서비스 건강 상태만 관리합니다."
         actions={<Badge tone="ok">MFA 확인됨</Badge>}
       />
 
@@ -143,7 +137,7 @@ export default async function PlatformAdminPage() {
                   {tasks.length ? `지금 확인할 일 ${tasks.length}개` : '지금 확인할 일이 없습니다'}
                 </h2>
                 <p className="mt-2 max-w-2xl text-[14px] leading-6 text-inverse-muted">
-                  고객 원문·장부·복호화 키는 볼 수 없습니다. 금융기관 법인정보는 신원 심사 목적으로만 제한해 표시합니다.
+                  고객 원문·장부·복호화 키는 볼 수 없습니다. 플랫폼 관리자는 서비스 가용성과 접근 이상에만 집중합니다.
                 </p>
               </div>
               <div className="sm:text-right">
@@ -168,7 +162,7 @@ export default async function PlatformAdminPage() {
                 ['24시간 보안 기록', `${overview.securityEventCount24h.toLocaleString('ko-KR')}건`, '읽기·변경·거부를 감사 체인에 기록'],
                 ['접근 거부', `${overview.deniedSecurityEventCount24h.toLocaleString('ko-KR')}건`, '최근 24시간 차단된 요청'],
                 ['요청 제한', `${overview.rateLimitedSecurityEventCount24h.toLocaleString('ko-KR')}건`, '최근 24시간 과도한 요청 차단'],
-                ['금융기관 신원', `${overview.approvedInstitutionCount.toLocaleString('ko-KR')}곳`, `심사 대기 ${overview.pendingInstitutionCount.toLocaleString('ko-KR')}곳`],
+                ['보안 관리자', `${overview.platformAdminCount.toLocaleString('ko-KR')}명`, '활성 플랫폼 보안 계정'],
               ].map(([label, value, hint], index) => (
                 <div key={label} className={`px-5 py-5 ${index % 2 ? 'border-l' : ''} ${index >= 2 ? 'border-t lg:border-t-0' : ''} border-line lg:border-l lg:first:border-l-0`}>
                   <p className="text-[13px] font-semibold text-muted">{label}</p>
@@ -189,7 +183,7 @@ export default async function PlatformAdminPage() {
             </div>
             <div className="divide-y divide-line overflow-hidden rounded-[18px] border border-line bg-surface">
               {[
-                ['데이터베이스 권한 경계', consoleData.migrationReady ? consoleData.serviceHealth.database : 'unavailable', consoleData.migrationReady ? '보안 전용 콘솔 0053 적용됨' : '0053 적용 필요'],
+                ['데이터베이스 권한 경계', consoleData.migrationReady ? consoleData.serviceHealth.database : 'unavailable', consoleData.migrationReady ? '은행 연결 종료 0054 적용됨' : '0054 적용 필요'],
                 ['Go 보안 게이트웨이', consoleData.serviceHealth.gateway, '고객 업무 요청 검증 경로'],
                 ['국세청 사업자 진위확인', consoleData.serviceHealth.nationalTaxService, '인증키와 서명 비밀 설정 여부 · 실제 결과는 기업 인증 기록에서 확인'],
                 ['공개 서비스 주소', consoleData.serviceHealth.publicSiteOrigin, '비밀번호 재설정·인증 링크 기준 주소'],
@@ -228,31 +222,6 @@ export default async function PlatformAdminPage() {
             </div>
           </section>
 
-          <section id="institution-reviews" className="mt-10 scroll-mt-6" aria-labelledby="institution-reviews-title">
-            <div className="mb-4">
-              <h2 id="institution-reviews-title" className="text-[20px] font-bold tracking-[-0.02em]">금융기관 심사</h2>
-              <p className="mt-1 max-w-3xl text-[13px] leading-5 text-muted">
-                금융기관으로 신청한 법인의 식별정보만 표시합니다. 승인 전에는 어떤 고객 자료도 열람할 수 없습니다.
-              </p>
-            </div>
-            <Table head={<><th>법인</th><th>국세청 확인</th><th>심사 상태</th><th>처리</th></>}>
-              {consoleData.institutions.length ? consoleData.institutions.map((institution) => (
-                <tr key={institution.companyId}>
-                  <td>
-                    <p className="font-bold">{institution.legalName}</p>
-                    <p className="mono mt-1 text-[12px] text-muted">{formatBusinessNumber(institution.businessRegistrationNumber)}</p>
-                  </td>
-                  <td className="text-[13px]">{institution.businessVerifiedAt ? formatDateTime(institution.businessVerifiedAt) : <Badge tone="danger">미완료</Badge>}</td>
-                  <td>
-                    <Badge tone={institution.approved ? 'ok' : 'warn'}>{institution.approved ? '승인됨' : '심사 대기'}</Badge>
-                    {institution.reviewReference ? <p className="mt-1 text-[12px] text-muted">{institution.reviewReference}</p> : null}
-                  </td>
-                  <td>{consoleData.migrationReady ? <InstitutionReviewControl institution={institution} /> : <span className="text-[12px] text-muted">DB 업데이트 후 사용</span>}</td>
-                </tr>
-              )) : <EmptyRow colSpan={4}>금융기관 신청이 없습니다.</EmptyRow>}
-            </Table>
-          </section>
-
           <section id="administrators" className="mt-10 scroll-mt-6" aria-labelledby="administrators-title">
             <div className="mb-4">
               <h2 id="administrators-title" className="text-[20px] font-bold tracking-[-0.02em]">플랫폼 관리자</h2>
@@ -277,7 +246,7 @@ export default async function PlatformAdminPage() {
             <div className="mt-4 grid gap-3 text-[13px] leading-6 text-muted sm:grid-cols-2">
               <p>일반 고객 회사명·직원 이메일·장부·품목·단가를 조회하지 않습니다.</p>
               <p>원본 파일·암구문·복호화 키는 플랫폼에 존재하지 않습니다.</p>
-              <p>금융기관 법인정보는 승인 심사 목적에만 사용합니다.</p>
+              <p>금융기관 계정·수신함·API 연결은 제품 범위에서 제외되어 있습니다.</p>
               <p>현황 조회와 모든 승인·중지 작업은 감사 체인에 남습니다.</p>
             </div>
           </section>

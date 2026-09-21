@@ -23,7 +23,6 @@ export default async function LoginPage({
             ? '/suspended'
             : session.profile
               ? session.profile.company.company_type === 'financial_institution'
-                && !session.profile.company.institution_approved
                 ? '/institution-review'
                 : '/dashboard'
               : '/onboarding',
@@ -48,7 +47,7 @@ export default async function LoginPage({
             <br />확인 가능한 증빙으로.
           </h1>
           <p className="mt-5 max-w-md text-[16px] leading-7 text-muted">
-            납품 기록을 상대방과 함께 확인하고, 필요한 거래만 금융기관에 기간을 정해 제공합니다.
+            납품 기록을 상대방과 함께 확인하고, 필요한 거래만 은행 제출용 파일로 자동 정리합니다.
           </p>
           <ul className="mt-8 overflow-hidden rounded-2xl border border-line bg-surface shadow-[var(--shadow-card)]">
             <li className="grid grid-cols-[5rem_1fr] gap-3 border-b border-line px-4 py-3.5 text-[13px]">
@@ -60,8 +59,8 @@ export default async function LoginPage({
               <span className="leading-5 text-muted">거래 사실의 확인과 이의를 변경할 수 없는 이력으로 남깁니다.</span>
             </li>
             <li className="grid grid-cols-[5rem_1fr] gap-3 px-4 py-3.5 text-[13px]">
-              <span className="font-bold text-accent">선택 제공</span>
-              <span className="leading-5 text-muted">제공 범위·기관·기간을 확인하고 이후의 새 열람을 철회합니다.</span>
+              <span className="font-bold text-accent">직접 제출</span>
+              <span className="leading-5 text-muted">DOCX·CSV·검증 JSON을 묶어 기업이 원하는 금융기관에 직접 제출합니다.</span>
             </li>
           </ul>
         </section>

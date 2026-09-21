@@ -11,7 +11,7 @@ export const metadata: Metadata = {
     template: "%s | 매출채권 증빙",
   },
   description:
-    "기업은 거래와 원본을 안전하게 관리하고, 금융기관은 동의된 최소정보만 검토하는 무설치 매출채권 증빙 서비스.",
+    "기업이 거래와 원본을 안전하게 관리하고, 확인된 매출채권을 직접 제출할 파일로 정리하는 무설치 증빙 서비스.",
 };
 
 export default async function RootLayout({ children }: LayoutProps<"/">) {

@@ -1,6 +1,6 @@
 import { strToU8, zipSync } from 'fflate';
 import { sha256Hex } from '../crypto.ts';
-import { financingPackage, type EvidencePacket } from './finance.ts';
+import { financingPackage, type SubmissionPacket } from './finance.ts';
 
 const encoder=new TextEncoder();
 
@@ -59,10 +59,10 @@ function createDocumentXml(payload:ReturnType<typeof financingPackage>,packageId
 <w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>
 ${paragraph('매출채권 검토 자료 / RECEIVABLES REVIEW',{style:'Title',after:80})}
 ${paragraph(`자료 묶음 / Package ${packageId}`,{bold:true,color:'527083',size:19,after:220})}
-${paragraph('거래 당사자의 확인과 증빙 해시를 은행 내부 검토에 전달합니다. 플랫폼은 대출 승인이나 회수 가능성을 보증하지 않으며, 은행은 잔액·지급·양도 제한을 별도 확인해야 합니다. / Counterparty-confirmed evidence for bank review. The bank must separately verify balance, payment and assignment restrictions. Full lineage and hashes are in the JSON files.',{color:'3A4D5C',size:19,after:220})}
+${paragraph('거래 당사자의 확인과 증빙 해시를 은행 내부 검토에 쓸 수 있도록 정리한 자료입니다. 이 파일은 기업이 직접 제출하며 플랫폼은 은행에 자동 전송하지 않습니다. 은행은 잔액·지급·양도 제한을 별도로 확인해야 합니다. / Prepared for direct submission by the company. No automatic bank transmission. The reviewing institution must separately verify balance, payment and assignment restrictions.',{color:'3A4D5C',size:19,after:220})}
 ${paragraph('자료 개요 / PACKAGE SUMMARY',{style:'Heading1',after:100})}
 ${summaryTable([
-  ['수신 기관 / Recipient',payload.recipientId],
+  ['제출 기업 / Supplier',payload.preparedBy.supplierNumber],
   ['생성 시각 / Generated',payload.generatedAt],
   ['거래 및 합계 / Total',`${summary.transactionCount}건 / transactions · ${formatAmount(summary.totalAmount)}`],
   ['거래 당사자 / Parties',`공급기업 / suppliers ${summary.supplierCount} · 구매기업 / buyers ${summary.buyerCount}`],
@@ -130,13 +130,13 @@ export interface FinancingSubmissionArchive {
   manifest:{format:'napum-financing-manifest-v1';packageId:string;generatedAt:string;files:Array<{name:string;mediaType:string;bytes:number;sha256:string}>};
 }
 
-export async function createFinancingSubmissionArchive(packets:EvidencePacket[],generatedAt:string):Promise<FinancingSubmissionArchive> {
-  const payload=financingPackage(packets,generatedAt);
+export async function createFinancingSubmissionArchive(packets:SubmissionPacket[],generatedAt:string,supplierId:string):Promise<FinancingSubmissionArchive> {
+  const payload=financingPackage(packets,generatedAt,supplierId);
   const payloadBytes=encoder.encode(JSON.stringify(payload));
   const payloadHash=await sha256Hex(payloadBytes);
   const packageId=`NRP-${generatedAt.slice(0,10).replaceAll('-','')}-${payloadHash.slice(0,12).toUpperCase()}`;
   const submission={
-    format:'napum-financing-submission-v2' as const,
+    format:'napum-financing-submission-v3' as const,
     packageId,
     generatedAt,
     payloadHash,

@@ -117,8 +117,7 @@ func validate(r request) bool {
 	fields := map[string]string{
 		"state": "", "members": "", "legacy_export": "", "audit": "beforeId",
 		"record": "id buyerNumber amount deliveredOn dueOn previousId reasonCode documentHash evidenceHashes",
-		"decide": "eventId decision reasonCode", "grant": "eventId recipientNumber hours consentVersion",
-		"revoke": "grantId", "read_grant": "grantId", "export_grant": "grantId",
+		"decide": "eventId decision reasonCode",
 		"member_access": "userId role active", "client_event": "action", "legacy_receipt": "exportId payloadHash backupHash",
 	}
 	allowed, ok := fields[r.Operation]
@@ -169,9 +168,6 @@ func validate(r request) bool {
 		return number.MatchString(str("buyerNumber")) && money.MatchString(str("amount")) && str("dueOn") >= str("deliveredOn") && one(str("reasonCode"), "initial", "correction", "cancellation") && (string(p["previousId"]) == "null" || uuid.MatchString(str("previousId")))
 	case "decide":
 		return one(str("decision"), "confirmed", "disputed") && one(str("reasonCode"), "accepted", "amount", "date", "not_received", "other")
-	case "grant":
-		var hours int
-		return json.Unmarshal(p["hours"], &hours) == nil && hours >= 1 && hours <= 168 && number.MatchString(str("recipientNumber")) && str("consentVersion") == "2026-09-20"
 	case "member_access":
 		return one(str("role"), "admin", "staff") && one(string(p["active"]), "true", "false")
 	case "client_event":

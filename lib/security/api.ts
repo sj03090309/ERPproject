@@ -10,10 +10,7 @@ const messages: Record<string, string> = {
   mfa_required: '추가 인증이 필요합니다. 다시 로그인해 주세요.',
   inactive_or_unprovisioned: '기업 접근권한이 없습니다. 관리자에게 문의해 주세요.',
   counterparty_not_verified: '상대 기업의 등록·진위확인이 필요합니다. 상세정보는 이 기기에 저장되었습니다.',
-  institution_not_approved: '보안 검토가 완료된 금융기관만 지정할 수 있습니다.',
-  confirmed_current_event_required: '상대방이 확인한 최신 거래만 제공할 수 있습니다.',
   already_superseded: '정정된 거래입니다. 최신 기록을 확인해 주세요.',
-  access_expired_or_denied: '열람 권한이 없거나 만료·철회되었습니다.',
   admin_required: '관리자만 할 수 있는 작업입니다.',
   RATE_LIMITED: '요청이 너무 많습니다. 1분 후 다시 시도해 주세요.',
 };
