@@ -15,6 +15,7 @@ import {
 } from '@/components/ui';
 import { ThemeToggle } from '@/components/theme-toggle';
 import { AdministratorAccessControl } from './admin-controls';
+import { PlatformIncidentControls } from './incident-controls';
 
 type ServiceState = PlatformServiceHealth['database'];
 
@@ -80,8 +81,13 @@ export default async function PlatformAdminPage() {
   const tasks = overview && consoleData ? [
     !consoleData.migrationReady ? {
       title: '보안 콘솔 DB 업데이트가 필요합니다',
-      detail: '0054 마이그레이션을 적용하면 은행 연결 경로를 닫고 보안 지표만 확인할 수 있습니다.',
+      detail: '0055 마이그레이션을 적용하면 제한된 사고 대응 권한과 감사기록을 사용할 수 있습니다.',
       href: '#service-health', tone: 'danger' as const,
+    } : null,
+    overview.activeCompanyHoldCount > 0 ? {
+      title: `현재 ${overview.activeCompanyHoldCount.toLocaleString('ko-KR')}개 회사의 접근이 중지되어 있습니다`,
+      detail: '복구 근거가 확인된 건은 사고 대응 화면에서 접근을 다시 허용하세요.',
+      href: '#incident-response', tone: 'danger' as const,
     } : null,
     !overview.securityChainRecentHealthy ? {
       title: '최근 감사 체인의 무결성을 확인할 수 없습니다',
@@ -122,7 +128,7 @@ export default async function PlatformAdminPage() {
 
       <PageHeader
         title={`${platformAdmin.displayName} 보안 관리자님`}
-        description="고객사 운영 지표나 업무자료에는 들어가지 않고, 접근 경계·감사 체인·서비스 건강 상태만 관리합니다."
+        description="평상시에는 보안 상태만 관리하고, 사고가 발생하면 정확히 지정한 회사의 접근만 중지·복구합니다. 고객 업무자료는 열람할 수 없습니다."
         actions={<Badge tone="ok">MFA 확인됨</Badge>}
       />
 
@@ -137,7 +143,7 @@ export default async function PlatformAdminPage() {
                   {tasks.length ? `지금 확인할 일 ${tasks.length}개` : '지금 확인할 일이 없습니다'}
                 </h2>
                 <p className="mt-2 max-w-2xl text-[14px] leading-6 text-inverse-muted">
-                  고객 원문·장부·복호화 키는 볼 수 없습니다. 플랫폼 관리자는 서비스 가용성과 접근 이상에만 집중합니다.
+                  고객 원문·장부·금액·복호화 키는 볼 수 없습니다. 회사 식별과 계정 제어는 사건번호가 있는 사고 대응에만 열립니다.
                 </p>
               </div>
               <div className="sm:text-right">
@@ -162,7 +168,7 @@ export default async function PlatformAdminPage() {
                 ['24시간 보안 기록', `${overview.securityEventCount24h.toLocaleString('ko-KR')}건`, '읽기·변경·거부를 감사 체인에 기록'],
                 ['접근 거부', `${overview.deniedSecurityEventCount24h.toLocaleString('ko-KR')}건`, '최근 24시간 차단된 요청'],
                 ['요청 제한', `${overview.rateLimitedSecurityEventCount24h.toLocaleString('ko-KR')}건`, '최근 24시간 과도한 요청 차단'],
-                ['보안 관리자', `${overview.platformAdminCount.toLocaleString('ko-KR')}명`, '활성 플랫폼 보안 계정'],
+                ['회사 접근 중지', `${overview.activeCompanyHoldCount.toLocaleString('ko-KR')}곳`, '현재 긴급 통제가 유지되는 회사'],
               ].map(([label, value, hint], index) => (
                 <div key={label} className={`px-5 py-5 ${index % 2 ? 'border-l' : ''} ${index >= 2 ? 'border-t lg:border-t-0' : ''} border-line lg:border-l lg:first:border-l-0`}>
                   <p className="text-[13px] font-semibold text-muted">{label}</p>
@@ -172,6 +178,8 @@ export default async function PlatformAdminPage() {
               ))}
             </div>
           </section>
+
+          <PlatformIncidentControls />
 
           <section id="service-health" className="mt-10 scroll-mt-6" aria-labelledby="service-health-title">
             <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
@@ -183,7 +191,7 @@ export default async function PlatformAdminPage() {
             </div>
             <div className="divide-y divide-line overflow-hidden rounded-[18px] border border-line bg-surface">
               {[
-                ['데이터베이스 권한 경계', consoleData.migrationReady ? consoleData.serviceHealth.database : 'unavailable', consoleData.migrationReady ? '은행 연결 종료 0054 적용됨' : '0054 적용 필요'],
+                ['데이터베이스 권한 경계', consoleData.migrationReady ? consoleData.serviceHealth.database : 'unavailable', consoleData.migrationReady ? '은행 연결 종료 0054 · 사고 대응 0055 적용됨' : '0055 적용 필요'],
                 ['Go 보안 게이트웨이', consoleData.serviceHealth.gateway, '고객 업무 요청 검증 경로'],
                 ['국세청 사업자 진위확인', consoleData.serviceHealth.nationalTaxService, '인증키와 서명 비밀 설정 여부 · 실제 결과는 기업 인증 기록에서 확인'],
                 ['공개 서비스 주소', consoleData.serviceHealth.publicSiteOrigin, '비밀번호 재설정·인증 링크 기준 주소'],
@@ -245,9 +253,10 @@ export default async function PlatformAdminPage() {
             <h2 className="font-bold">관리자 접근 경계</h2>
             <div className="mt-4 grid gap-3 text-[13px] leading-6 text-muted sm:grid-cols-2">
               <p>일반 고객 회사명·직원 이메일·장부·품목·단가를 조회하지 않습니다.</p>
+              <p>사고 대응 시 정확히 지정한 한 회사의 식별정보와 계정 상태만 사건번호와 함께 조회합니다.</p>
               <p>원본 파일·암구문·복호화 키는 플랫폼에 존재하지 않습니다.</p>
               <p>금융기관 계정·수신함·API 연결은 제품 범위에서 제외되어 있습니다.</p>
-              <p>현황 조회와 모든 승인·중지 작업은 감사 체인에 남습니다.</p>
+              <p>조회·접근 중지·복구 작업은 변경할 수 없는 감사 체인에 남습니다.</p>
             </div>
           </section>
         </>

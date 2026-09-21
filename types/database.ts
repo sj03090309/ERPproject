@@ -926,6 +926,13 @@ export type Database = {
         Returns: Json
       }
       platform_admin_console: { Args: Record<PropertyKey, never>; Returns: Json }
+      platform_admin_incident_target: {
+        Args: {
+          p_business_registration_number: string
+          p_incident_reference: string
+        }
+        Returns: Json
+      }
       platform_admin_overview: { Args: Record<PropertyKey, never>; Returns: Json }
       platform_admin_review_institution: {
         Args: {
@@ -938,6 +945,26 @@ export type Database = {
       platform_admin_session: { Args: Record<PropertyKey, never>; Returns: Json }
       platform_admin_set_active: {
         Args: { p_active: boolean; p_user_id: string }
+        Returns: Json
+      }
+      platform_admin_set_company_hold: {
+        Args: {
+          p_company_id: string
+          p_confirmed: boolean
+          p_hold_active: boolean
+          p_incident_reference: string
+          p_reason_code: string
+        }
+        Returns: Json
+      }
+      platform_admin_set_customer_user_active: {
+        Args: {
+          p_active: boolean
+          p_confirmed: boolean
+          p_incident_reference: string
+          p_reason_code: string
+          p_user_id: string
+        }
         Returns: Json
       }
       security_profile: { Args: Record<PropertyKey, never>; Returns: Json }

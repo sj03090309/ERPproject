@@ -364,6 +364,26 @@ const TOKEN_MAP: Record<string, { code: ErrorCode; message: string }> = {
     code: 'VALIDATION_FAILED',
     message: '관리자 상태 변경값이 올바르지 않습니다.',
   },
+  invalid_incident_target: {
+    code: 'VALIDATION_FAILED',
+    message: '사업자등록번호와 사건번호를 확인해 주세요.',
+  },
+  invalid_incident_change: {
+    code: 'VALIDATION_FAILED',
+    message: '사고 대응 사유, 사건번호와 확인 항목을 점검해 주세요.',
+  },
+  incident_target_not_found: {
+    code: 'NOT_FOUND',
+    message: '사고 대응 대상 회사를 찾을 수 없습니다.',
+  },
+  incident_user_not_found: {
+    code: 'NOT_FOUND',
+    message: '사고 대응 대상 계정을 찾을 수 없습니다.',
+  },
+  incident_state_unchanged: {
+    code: 'ALREADY_RESOLVED',
+    message: '이미 같은 접근 상태입니다. 최신 상태를 다시 확인해 주세요.',
+  },
 };
 
 /** SQLSTATE → 도메인 오류 (토큰 매칭 실패 시 폴백) */

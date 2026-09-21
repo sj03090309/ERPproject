@@ -35,11 +35,27 @@ const staffId=randomUUID(),staffEmail='supplier-staff@test.local';
 users.supplierStaff={id:staffId,company:users.supplier.company,email:staffEmail,aud:'authenticated',role:'authenticated',email_confirmed_at:new Date().toISOString(),app_metadata:{provider:'email',providers:['email']},user_metadata:{},created_at:new Date().toISOString()};
 await db.query('insert into auth.users(id,email,email_confirmed_at) values($1,$2,now())',[staffId,staffEmail]);
 await db.query("insert into public.users(id,company_id,name,email,role) values($1,$2,'공급기업 담당자',$3,'staff')",[staffId,users.supplier.company,staffEmail]);
+const operatorId=randomUUID(),operatorEmail='operator@test.local';
+users.operator={id:operatorId,email:operatorEmail,aud:'authenticated',role:'authenticated',email_confirmed_at:new Date().toISOString(),app_metadata:{provider:'email',providers:['email']},user_metadata:{},created_at:new Date().toISOString()};
+await db.query('insert into auth.users(id,email,email_confirmed_at,is_anonymous) values($1,$2,now(),false)',[operatorId,operatorEmail]);
 function jwt(user){const encode=x=>Buffer.from(JSON.stringify(x)).toString('base64url');const data=`${encode({alg:'HS256',typ:'JWT'})}.${encode({sub:user.id,iss:'http://127.0.0.1:55329/auth/v1',aud:'authenticated',role:'authenticated',aal:'aal2',exp:Math.floor(Date.now()/1000)+3600,iat:Math.floor(Date.now()/1000),session_id:randomUUID(),amr:[{method:'password',timestamp:Math.floor(Date.now()/1000)},{method:'totp',timestamp:Math.floor(Date.now()/1000)}]})}`;return data+'.'+createHmac('sha256',signingKey).update(data).digest('base64url');}
 for(const user of Object.values(users)){
+  if(user.id===users.operator.id){profiles[user.id]=null;continue;}
   await db.query("select set_config('request.jwt.claims',$1,false)",[JSON.stringify({sub:user.id,aal:'aal2'})]);
   profiles[user.id]=(await db.query('select public.security_profile() value')).rows[0].value;
 }
+const incidentState={
+  held:false,
+  changedAt:null,
+  reasonCode:null,
+  incidentReference:null,
+  members:[
+    {userId:users.supplier.id,name:'supplier',email:users.supplier.email,role:'admin',active:true,createdAt:users.supplier.created_at},
+    {userId:users.supplierStaff.id,name:'공급기업 담당자',email:users.supplierStaff.email,role:'staff',active:true,createdAt:users.supplierStaff.created_at},
+  ],
+};
+function platformConsole(){return {overview:{platformAdminCount:1,activeCompanyHoldCount:incidentState.held?1:0,securityEventCount24h:7,deniedSecurityEventCount24h:1,rateLimitedSecurityEventCount24h:0,lastSecurityEventAt:new Date().toISOString(),securityChainCheckedCount:7,securityChainRecentHealthy:true},administrators:[{userId:users.operator.id,displayName:'플랫폼 운영자',email:users.operator.email,active:true,createdAt:users.operator.created_at,emailConfirmed:true}]};}
+function platformIncidentTarget(){return {company:{id:users.supplier.company,name:'supplier',businessRegistrationNumber:'8881112222',companyType:'supplier',tier:null},access:{held:incidentState.held,changedAt:incidentState.changedAt,reasonCode:incidentState.reasonCode,incidentReference:incidentState.incidentReference},security:{deniedCount24h:1,rateLimitedCount24h:0,lastEventAt:new Date().toISOString()},members:incidentState.members};}
 // PGlite's wire adapter uses one underlying session, so only Go owns it after
 // seeding. Auth/profile are fixture DTOs; business SQL and privilege tests are real.
 await db.exec("create role napum_gateway_test login nosuperuser nocreatedb nocreaterole nobypassrls; grant napum_gateway to napum_gateway_test; set session authorization napum_gateway_test");
@@ -71,10 +87,16 @@ const backend=createServer(async(req,res)=>{
   if(path==='/rest/v1/companies'&&req.method==='GET'&&user){res.end(JSON.stringify({encryption_salt:null,public_key_jwk:null,public_key_registered_at:null}));return;}
   if(path.startsWith('/rest/v1/rpc/')&&user){
     const name=path.split('/').at(-1);
-    if(!['platform_admin_session','security_profile','security_session','secure_workspace'].includes(name)){res.statusCode=404;res.end('{}');return;}
+    if(!['platform_admin_session','platform_admin_console','platform_admin_incident_target','platform_admin_set_company_hold','platform_admin_set_customer_user_active','platform_admin_set_active','security_profile','security_session','secure_workspace'].includes(name)){res.statusCode=404;res.end('{}');return;}
     requests.push({name,body});
+    if(name==='platform_admin_session'){res.end(JSON.stringify(user.id===users.operator.id?{userId:user.id,displayName:'플랫폼 운영자',email:user.email}:null));return;}
+    if(name==='platform_admin_console'){if(user.id!==users.operator.id){res.statusCode=403;res.end(JSON.stringify({code:'42501',message:'platform_admin_required'}));return;}res.end(JSON.stringify(platformConsole()));return;}
+    if(name==='platform_admin_incident_target'){if(user.id!==users.operator.id){res.statusCode=403;res.end(JSON.stringify({code:'42501',message:'platform_admin_required'}));return;}res.end(JSON.stringify(body.p_business_registration_number==='8881112222'?platformIncidentTarget():null));return;}
+    if(name==='platform_admin_set_company_hold'){incidentState.held=body.p_hold_active;incidentState.changedAt=new Date().toISOString();incidentState.reasonCode=body.p_reason_code;incidentState.incidentReference=body.p_incident_reference;res.end(JSON.stringify({companyId:users.supplier.company,held:incidentState.held,changedAt:incidentState.changedAt}));return;}
+    if(name==='platform_admin_set_customer_user_active'){const member=incidentState.members.find(candidate=>candidate.userId===body.p_user_id);if(member)member.active=body.p_active;res.end(JSON.stringify({userId:body.p_user_id,companyId:users.supplier.company,active:body.p_active,changedAt:new Date().toISOString()}));return;}
+    if(name==='platform_admin_set_active'){res.end(JSON.stringify({}));return;}
     if(name==='secure_workspace'){res.statusCode=403;res.end(JSON.stringify({code:'42501',message:'permission denied for function secure_workspace'}));return;}
-    res.end(JSON.stringify(name==='platform_admin_session'?null:name==='security_profile'?profiles[user.id]:{suspended:false}));return;
+    res.end(JSON.stringify(name==='security_profile'?profiles[user.id]:{suspended:false}));return;
   }
   res.statusCode=404;res.end('{}');
 });
@@ -129,7 +151,7 @@ try{
   assert.equal(await page.locator('html').getAttribute('data-theme'),'dark');
   await page.getByRole('button',{name:'기기 설정'}).click();
   await page.waitForFunction(()=>!document.documentElement.dataset.theme);
-  async function login(label){await page.goto('http://127.0.0.1:3109/login');await page.getByRole('heading',{name:'로그인',exact:true}).waitFor();await page.getByLabel('이메일').fill(users[label].email);await page.getByLabel('비밀번호').fill('TestPassword2026!');await page.getByRole('button',{name:'로그인',exact:true}).click();await page.waitForURL('**/dashboard');}
+  async function login(label,destination='dashboard'){await page.goto('http://127.0.0.1:3109/login');await page.getByRole('heading',{name:'로그인',exact:true}).waitFor();await page.getByLabel('이메일').fill(users[label].email);await page.getByLabel('비밀번호').fill('TestPassword2026!');await page.getByRole('button',{name:'로그인',exact:true}).click();await page.waitForURL(`**/${destination}`);}
   async function unlock(){await page.getByLabel('보관함 암구문').fill('local-only-private-passphrase-2026!');await page.getByRole('button',{name:'보관함 열기',exact:true}).click();await page.getByRole('button',{name:'암호화 백업',exact:true}).waitFor();}
   async function open(path){await page.goto('http://127.0.0.1:3109'+path);await unlock();}
   await login('supplier');
@@ -270,6 +292,44 @@ try{
   const allTraffic=JSON.stringify(traffic);
   for(const value of ['PRIVATE-INVOICE-0001','PRIVATE-INVOICE-0002','PRIVATE-IMPORT-DETAIL','PRIVATE-UNREGISTERED','PRIVATE-IMPORT-CORRECTION',importFile.name,importFile.buffer.toString('base64')])assert.ok(!allTraffic.includes(value),`Import leaked private data: ${value}`);
   assert.ok(traffic.every(request=>['http://127.0.0.1:3109','http://127.0.0.1:55329'].includes(new URL(request.url).origin)));
+  await page.getByRole('button',{name:'로그아웃',exact:true}).click();await page.waitForURL('**/login');
+  await login('operator','platform-admin');
+  await page.getByRole('heading',{name:'플랫폼 운영자 보안 관리자님',exact:true}).waitFor();
+  await page.getByRole('heading',{name:'고객 접근 긴급 제어',exact:true}).waitFor();
+  assert.equal(await page.getByText('SensitiveWidget-PRIVATE',{exact:true}).count(),0);
+  await page.getByLabel('사업자등록번호').fill('8881112222');
+  await page.getByLabel('사건번호').fill('SEC-BROWSER-001');
+  await page.getByRole('button',{name:'대상 확인',exact:true}).click();
+  await page.getByRole('heading',{name:'supplier',exact:true}).waitFor();
+  await page.getByText('supplier@test.local',{exact:true}).waitFor();
+  await page.screenshot({path:'/tmp/erp-platform-incident-target.png',fullPage:true});
+  let companyControl=page.getByRole('button',{name:'회사 전체 접근 중지',exact:true}).locator('xpath=ancestor::form');
+  await companyControl.getByLabel('사건번호').fill('SEC-BROWSER-001');
+  await companyControl.getByRole('checkbox').check();
+  await companyControl.getByRole('button',{name:'회사 전체 접근 중지',exact:true}).click();
+  await page.getByRole('button',{name:'회사 접근 복구',exact:true}).waitFor();
+  await page.getByText(/기존 세션도 다음 요청부터 차단됩니다/).waitFor();
+  await page.screenshot({path:'/tmp/erp-platform-company-hold.png',fullPage:true});
+  companyControl=page.getByRole('button',{name:'회사 접근 복구',exact:true}).locator('xpath=ancestor::form');
+  await companyControl.getByRole('checkbox').check();
+  await companyControl.getByRole('button',{name:'회사 접근 복구',exact:true}).click();
+  await page.getByRole('button',{name:'회사 전체 접근 중지',exact:true}).waitFor();
+  let memberControl=page.locator('details').filter({hasText:'supplier@test.local'});
+  await memberControl.locator('summary').click();
+  await memberControl.getByRole('checkbox').check();
+  await memberControl.getByRole('button',{name:'이 계정 중지',exact:true}).click();
+  memberControl=page.locator('details').filter({hasText:'supplier@test.local'});
+  await memberControl.getByText('접근 중지',{exact:true}).waitFor();
+  await page.waitForTimeout(500);
+  memberControl=page.locator('details').filter({hasText:'supplier@test.local'});
+  await memberControl.evaluate(element=>{element.open=true;});
+  await memberControl.getByRole('button',{name:'이 계정 복구',exact:true}).waitFor();
+  await memberControl.getByRole('checkbox').check();
+  await memberControl.getByRole('button',{name:'이 계정 복구',exact:true}).click();
+  await memberControl.getByText('접근 허용',{exact:true}).waitFor();
+  assert.ok(requests.some(request=>request.name==='platform_admin_incident_target'&&request.body.p_incident_reference==='SEC-BROWSER-001'));
+  assert.ok(requests.some(request=>request.name==='platform_admin_set_company_hold'&&request.body.p_hold_active===true));
+  assert.ok(requests.some(request=>request.name==='platform_admin_set_customer_user_active'&&request.body.p_active===false));
   await stopGateway();
   const unavailable=await fetch('http://127.0.0.1:3109/api/health');
   assert.equal(unavailable.status,503);
@@ -277,6 +337,6 @@ try{
   if(requestedBrowser==='webkit')assert.ok(expectedBrowserAbortErrors.length<=3,
     `WebKit reported too many aborted API errors: ${expectedBrowserAbortErrors.length}`);
   assert.deepEqual(errors,[]);
-  console.log('Browser flow passed: CSV import with lost-ack retry, partial success, duplicate rejection and real Go gateway; local original files → exact download and comparison → minimal metadata → buyer confirmation → company-owned submission ZIP. No bank account/API path, document bytes/names in browser traffic, or private details in RPCs. Health is ready only while the gateway and database are reachable.');
+  console.log('Browser flow passed: customer workflows and company-owned submission ZIP, plus exact-target platform incident lookup, company hold/release, and account suspend/restore. No bank account/API path, document bytes/names in browser traffic, or customer business details in platform-admin responses. Health is ready only while the gateway and database are reachable.');
 }catch(e){if(activePage&&!activePage.isClosed()){try{await activePage.screenshot({path:'/tmp/erp-security-failure.png',fullPage:true});console.error((await activePage.locator('body').innerText()).slice(-2200));}catch{}}console.error(gatewayOutput);console.error(output.slice(-3500));throw e;}
 finally{await browser?.close();app.kill('SIGTERM');await stopGateway();await socket.stop();await new Promise(resolve=>backend.close(resolve));await queue;await db.close();await rm(buildDir,{recursive:true,force:true});}

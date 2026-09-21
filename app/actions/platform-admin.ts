@@ -10,6 +10,7 @@ const timestampSchema = z.string().datetime({ offset: true });
 
 const overviewSchema = z.object({
   platformAdminCount: z.number().int().nonnegative(),
+  activeCompanyHoldCount: z.number().int().nonnegative(),
   securityEventCount24h: z.number().int().nonnegative(),
   deniedSecurityEventCount24h: z.number().int().nonnegative(),
   rateLimitedSecurityEventCount24h: z.number().int().nonnegative(),
@@ -38,8 +39,95 @@ const administratorAccessSchema = z.object({
   confirmed: z.literal(true),
 }).strict();
 
+const incidentReferenceSchema = z.string().trim().min(3).max(64).regex(
+  /^[A-Za-z0-9][A-Za-z0-9._/-]{2,63}$/,
+);
+
+const incidentLookupSchema = z.object({
+  businessRegistrationNumber: z.string().regex(/^\d{10}$/),
+  incidentReference: incidentReferenceSchema,
+}).strict();
+
+const suspensionReasonSchema = z.enum([
+  'suspected_account_takeover',
+  'suspected_data_exposure',
+  'malicious_activity',
+  'customer_request',
+]);
+
+const restorationReasonSchema = z.enum([
+  'threat_contained',
+  'identity_verified',
+  'false_positive',
+  'customer_request',
+]);
+
+const companyHoldSchema = z.discriminatedUnion('holdActive', [
+  z.object({
+    companyId: z.string().uuid(),
+    holdActive: z.literal(true),
+    reasonCode: suspensionReasonSchema,
+    incidentReference: incidentReferenceSchema,
+    confirmed: z.literal(true),
+  }).strict(),
+  z.object({
+    companyId: z.string().uuid(),
+    holdActive: z.literal(false),
+    reasonCode: restorationReasonSchema,
+    incidentReference: incidentReferenceSchema,
+    confirmed: z.literal(true),
+  }).strict(),
+]);
+
+const customerUserAccessSchema = z.discriminatedUnion('active', [
+  z.object({
+    userId: z.string().uuid(),
+    active: z.literal(false),
+    reasonCode: suspensionReasonSchema,
+    incidentReference: incidentReferenceSchema,
+    confirmed: z.literal(true),
+  }).strict(),
+  z.object({
+    userId: z.string().uuid(),
+    active: z.literal(true),
+    reasonCode: restorationReasonSchema,
+    incidentReference: incidentReferenceSchema,
+    confirmed: z.literal(true),
+  }).strict(),
+]);
+
+const incidentTargetSchema = z.object({
+  company: z.object({
+    id: z.string().uuid(),
+    name: z.string().min(1),
+    businessRegistrationNumber: z.string().regex(/^\d{10}$/),
+    companyType: z.enum(['supplier', 'buyer']),
+    tier: z.number().int().min(1).max(5).nullable(),
+  }).strict(),
+  access: z.object({
+    held: z.boolean(),
+    changedAt: timestampSchema.nullable(),
+    reasonCode: z.string().nullable(),
+    incidentReference: z.string().nullable(),
+  }).strict(),
+  security: z.object({
+    deniedCount24h: z.number().int().nonnegative(),
+    rateLimitedCount24h: z.number().int().nonnegative(),
+    lastEventAt: timestampSchema.nullable(),
+  }).strict(),
+  members: z.array(z.object({
+    userId: z.string().uuid(),
+    name: z.string().min(1),
+    email: z.string().email(),
+    role: z.enum(['admin', 'staff']),
+    active: z.boolean(),
+    createdAt: timestampSchema,
+  }).strict()),
+}).strict();
+
 export type PlatformAdminOverview = z.infer<typeof overviewSchema>;
 export type PlatformAdministrator = z.infer<typeof administratorSchema>;
+export type PlatformIncidentTarget = z.infer<typeof incidentTargetSchema>;
 
 type ServiceState = 'ok' | 'configured' | 'not_configured' | 'unavailable';
 
@@ -125,6 +213,64 @@ export async function setPlatformAdministratorActive(
   const { error } = await supabase.rpc('platform_admin_set_active', {
     p_user_id: parsed.data.userId,
     p_active: parsed.data.active,
+  });
+  if (error) return { ok: false, error: toActionError(error) };
+  revalidatePath('/platform-admin');
+  return ok(null);
+}
+
+export async function lookupPlatformIncidentTarget(
+  input: z.input<typeof incidentLookupSchema>,
+): Promise<ActionResult<PlatformIncidentTarget | null>> {
+  const parsed = incidentLookupSchema.safeParse(input);
+  if (!parsed.success) {
+    return fail('VALIDATION_FAILED', '사업자등록번호와 사건번호를 확인해 주세요.');
+  }
+
+  const supabase = await createSupabaseServerClient();
+  const { data, error } = await supabase.rpc('platform_admin_incident_target', {
+    p_business_registration_number: parsed.data.businessRegistrationNumber,
+    p_incident_reference: parsed.data.incidentReference.toUpperCase(),
+  });
+  if (error) return { ok: false, error: toActionError(error) };
+  if (data === null) return ok(null);
+  const target = incidentTargetSchema.safeParse(data);
+  if (!target.success) return fail('UNEXPECTED', '사고 대응 대상을 검증하지 못했습니다.');
+  return ok(target.data);
+}
+
+export async function setPlatformCompanyHold(
+  input: z.input<typeof companyHoldSchema>,
+): Promise<ActionResult<null>> {
+  const parsed = companyHoldSchema.safeParse(input);
+  if (!parsed.success) return fail('VALIDATION_FAILED', '회사 접근 변경값을 확인해 주세요.');
+
+  const supabase = await createSupabaseServerClient();
+  const { error } = await supabase.rpc('platform_admin_set_company_hold', {
+    p_company_id: parsed.data.companyId,
+    p_hold_active: parsed.data.holdActive,
+    p_reason_code: parsed.data.reasonCode,
+    p_incident_reference: parsed.data.incidentReference.toUpperCase(),
+    p_confirmed: parsed.data.confirmed,
+  });
+  if (error) return { ok: false, error: toActionError(error) };
+  revalidatePath('/platform-admin');
+  return ok(null);
+}
+
+export async function setPlatformCustomerUserActive(
+  input: z.input<typeof customerUserAccessSchema>,
+): Promise<ActionResult<null>> {
+  const parsed = customerUserAccessSchema.safeParse(input);
+  if (!parsed.success) return fail('VALIDATION_FAILED', '사용자 접근 변경값을 확인해 주세요.');
+
+  const supabase = await createSupabaseServerClient();
+  const { error } = await supabase.rpc('platform_admin_set_customer_user_active', {
+    p_user_id: parsed.data.userId,
+    p_active: parsed.data.active,
+    p_reason_code: parsed.data.reasonCode,
+    p_incident_reference: parsed.data.incidentReference.toUpperCase(),
+    p_confirmed: parsed.data.confirmed,
   });
   if (error) return { ok: false, error: toActionError(error) };
   revalidatePath('/platform-admin');
