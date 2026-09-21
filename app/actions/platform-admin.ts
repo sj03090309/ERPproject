@@ -29,6 +29,7 @@ const administratorSchema = z.object({
 }).strict();
 
 const consoleSchema = z.object({
+  hardeningVersion: z.literal(56).optional(),
   overview: overviewSchema,
   administrators: z.array(administratorSchema),
 }).strict();
@@ -37,6 +38,11 @@ const administratorAccessSchema = z.object({
   userId: z.string().uuid(),
   active: z.boolean(),
   confirmed: z.literal(true),
+}).strict();
+
+const administratorAccessResultSchema = z.object({
+  userId: z.string().uuid(),
+  active: z.boolean(),
 }).strict();
 
 const incidentReferenceSchema = z.string().trim().min(3).max(64).regex(
@@ -96,6 +102,46 @@ const customerUserAccessSchema = z.discriminatedUnion('active', [
   }).strict(),
 ]);
 
+const rateLimitedResultSchema = z.object({
+  error: z.literal('RATE_LIMITED'),
+}).strict();
+
+const companyHoldResultSchema = z.discriminatedUnion('held', [
+  z.object({
+    companyId: z.string().uuid(),
+    held: z.literal(true),
+    changedAt: timestampSchema,
+    reasonCode: suspensionReasonSchema,
+    incidentReference: incidentReferenceSchema,
+  }).strict(),
+  z.object({
+    companyId: z.string().uuid(),
+    held: z.literal(false),
+    changedAt: timestampSchema,
+    reasonCode: restorationReasonSchema,
+    incidentReference: incidentReferenceSchema,
+  }).strict(),
+]);
+
+const customerUserAccessResultSchema = z.discriminatedUnion('active', [
+  z.object({
+    userId: z.string().uuid(),
+    companyId: z.string().uuid(),
+    active: z.literal(false),
+    changedAt: timestampSchema,
+    reasonCode: suspensionReasonSchema,
+    incidentReference: incidentReferenceSchema,
+  }).strict(),
+  z.object({
+    userId: z.string().uuid(),
+    companyId: z.string().uuid(),
+    active: z.literal(true),
+    changedAt: timestampSchema,
+    reasonCode: restorationReasonSchema,
+    incidentReference: incidentReferenceSchema,
+  }).strict(),
+]);
+
 const incidentTargetSchema = z.object({
   company: z.object({
     id: z.string().uuid(),
@@ -107,8 +153,8 @@ const incidentTargetSchema = z.object({
   access: z.object({
     held: z.boolean(),
     changedAt: timestampSchema.nullable(),
-    reasonCode: z.string().nullable(),
-    incidentReference: z.string().nullable(),
+    reasonCode: z.union([suspensionReasonSchema, restorationReasonSchema]).nullable(),
+    incidentReference: incidentReferenceSchema.nullable(),
   }).strict(),
   security: z.object({
     deniedCount24h: z.number().int().nonnegative(),
@@ -122,8 +168,22 @@ const incidentTargetSchema = z.object({
     role: z.enum(['admin', 'staff']),
     active: z.boolean(),
     createdAt: timestampSchema,
-  }).strict()),
-}).strict();
+  }).strict()).max(200),
+  memberCount: z.number().int().nonnegative(),
+  membersTruncated: z.boolean(),
+}).strict().superRefine((target, context) => {
+  if (target.memberCount < target.members.length) {
+    context.addIssue({ code: 'custom', path: ['memberCount'], message: 'memberCount is smaller than members' });
+  }
+  if (target.membersTruncated !== (target.memberCount > target.members.length)) {
+    context.addIssue({ code: 'custom', path: ['membersTruncated'], message: 'membersTruncated is inconsistent' });
+  }
+  const hasAccessHistory = target.access.changedAt !== null;
+  if (hasAccessHistory !== (target.access.reasonCode !== null)
+    || hasAccessHistory !== (target.access.incidentReference !== null)) {
+    context.addIssue({ code: 'custom', path: ['access'], message: 'access audit fields are incomplete' });
+  }
+});
 
 export type PlatformAdminOverview = z.infer<typeof overviewSchema>;
 export type PlatformAdministrator = z.infer<typeof administratorSchema>;
@@ -190,15 +250,21 @@ export async function getPlatformAdminConsole(): Promise<ActionResult<PlatformAd
   const supabase = await createSupabaseServerClient();
   // Every console RPC derives the actor from the JWT, requires AAL2, and returns
   // a fixed purpose-limited projection. No client-supplied tenant id is trusted.
-  const { data, error } = await supabase.rpc('platform_admin_console');
-  const gateway = await gatewayState();
+  const [{ data, error }, gateway] = await Promise.all([
+    supabase.rpc('platform_admin_console'),
+    gatewayState(),
+  ]);
 
   if (error) return { ok: false, error: toActionError(error) };
+  if (rateLimitedResultSchema.safeParse(data).success) {
+    return fail('RATE_LIMITED', '보호를 위해 관리자 화면 요청을 잠시 제한했습니다. 1분 후 다시 시도해 주세요.');
+  }
   const parsed = consoleSchema.safeParse(data);
   if (!parsed.success) return fail('UNEXPECTED', '관리자 보안 응답을 검증하지 못했습니다.');
+  const { hardeningVersion, ...consoleData } = parsed.data;
   return ok({
-    ...parsed.data,
-    migrationReady: true,
+    ...consoleData,
+    migrationReady: hardeningVersion === 56,
     serviceHealth: externalServiceHealth(gateway),
   });
 }
@@ -210,11 +276,16 @@ export async function setPlatformAdministratorActive(
   if (!parsed.success) return fail('VALIDATION_FAILED', '관리자 상태 변경값이 올바르지 않습니다.');
 
   const supabase = await createSupabaseServerClient();
-  const { error } = await supabase.rpc('platform_admin_set_active', {
+  const { data, error } = await supabase.rpc('platform_admin_set_active', {
     p_user_id: parsed.data.userId,
     p_active: parsed.data.active,
   });
   if (error) return { ok: false, error: toActionError(error) };
+  if (rateLimitedResultSchema.safeParse(data).success) {
+    return fail('RATE_LIMITED', '관리자 권한 변경이 너무 잦습니다. 1분 후 다시 시도해 주세요.');
+  }
+  const result = administratorAccessResultSchema.safeParse(data);
+  if (!result.success) return fail('UNEXPECTED', '관리자 상태 변경 결과를 검증하지 못했습니다.');
   revalidatePath('/platform-admin');
   return ok(null);
 }
@@ -233,6 +304,9 @@ export async function lookupPlatformIncidentTarget(
     p_incident_reference: parsed.data.incidentReference.toUpperCase(),
   });
   if (error) return { ok: false, error: toActionError(error) };
+  if (rateLimitedResultSchema.safeParse(data).success) {
+    return fail('RATE_LIMITED', '사고 대상 조회가 너무 잦습니다. 1분 후 다시 시도해 주세요.');
+  }
   if (data === null) return ok(null);
   const target = incidentTargetSchema.safeParse(data);
   if (!target.success) return fail('UNEXPECTED', '사고 대응 대상을 검증하지 못했습니다.');
@@ -241,12 +315,12 @@ export async function lookupPlatformIncidentTarget(
 
 export async function setPlatformCompanyHold(
   input: z.input<typeof companyHoldSchema>,
-): Promise<ActionResult<null>> {
+): Promise<ActionResult<z.infer<typeof companyHoldResultSchema>>> {
   const parsed = companyHoldSchema.safeParse(input);
   if (!parsed.success) return fail('VALIDATION_FAILED', '회사 접근 변경값을 확인해 주세요.');
 
   const supabase = await createSupabaseServerClient();
-  const { error } = await supabase.rpc('platform_admin_set_company_hold', {
+  const { data, error } = await supabase.rpc('platform_admin_set_company_hold', {
     p_company_id: parsed.data.companyId,
     p_hold_active: parsed.data.holdActive,
     p_reason_code: parsed.data.reasonCode,
@@ -254,18 +328,23 @@ export async function setPlatformCompanyHold(
     p_confirmed: parsed.data.confirmed,
   });
   if (error) return { ok: false, error: toActionError(error) };
+  if (rateLimitedResultSchema.safeParse(data).success) {
+    return fail('RATE_LIMITED', '사고 대응 변경이 너무 잦습니다. 1분 후 다시 시도해 주세요.');
+  }
+  const result = companyHoldResultSchema.safeParse(data);
+  if (!result.success) return fail('UNEXPECTED', '회사 접근 변경 결과를 검증하지 못했습니다.');
   revalidatePath('/platform-admin');
-  return ok(null);
+  return ok(result.data);
 }
 
 export async function setPlatformCustomerUserActive(
   input: z.input<typeof customerUserAccessSchema>,
-): Promise<ActionResult<null>> {
+): Promise<ActionResult<z.infer<typeof customerUserAccessResultSchema>>> {
   const parsed = customerUserAccessSchema.safeParse(input);
   if (!parsed.success) return fail('VALIDATION_FAILED', '사용자 접근 변경값을 확인해 주세요.');
 
   const supabase = await createSupabaseServerClient();
-  const { error } = await supabase.rpc('platform_admin_set_customer_user_active', {
+  const { data, error } = await supabase.rpc('platform_admin_set_customer_user_active', {
     p_user_id: parsed.data.userId,
     p_active: parsed.data.active,
     p_reason_code: parsed.data.reasonCode,
@@ -273,6 +352,11 @@ export async function setPlatformCustomerUserActive(
     p_confirmed: parsed.data.confirmed,
   });
   if (error) return { ok: false, error: toActionError(error) };
+  if (rateLimitedResultSchema.safeParse(data).success) {
+    return fail('RATE_LIMITED', '사고 대응 변경이 너무 잦습니다. 1분 후 다시 시도해 주세요.');
+  }
+  const result = customerUserAccessResultSchema.safeParse(data);
+  if (!result.success) return fail('UNEXPECTED', '사용자 접근 변경 결과를 검증하지 못했습니다.');
   revalidatePath('/platform-admin');
-  return ok(null);
+  return ok(result.data);
 }

@@ -73,6 +73,17 @@ test('platform administrator is MFA-bound, tenant-separated and limited to audit
     await db.query("insert into public.companies(id,name,business_registration_number,representative_name,company_type) values($1,'고객사','8881112222','대표','supplier')",[company]);
     await assert.rejects(()=>db.query("insert into public.companies(id,name,business_registration_number,representative_name,company_type,business_verified_at) values($1,'검토은행','5554446664','은행대표','financial_institution',now())",[randomUUID()]),e=>e.code==='42501');
     await db.query("insert into public.users(id,company_id,name,email,role) values($1,$2,'고객 관리자','tenant@test.local','admin')",[tenantAdmin,company]);
+    await db.query(`
+      insert into auth.users(id,email,email_confirmed_at,is_anonymous)
+      select md5('incident-member-'||number)::uuid,'member-'||number||'@test.local',now(),false
+      from generate_series(1,205) number
+    `);
+    await db.query(`
+      insert into public.users(id,company_id,name,email,role)
+      select md5('incident-member-'||number)::uuid,$1,'구성원 '||number,
+        'member-'||number||'@test.local','staff'
+      from generate_series(1,205) number
+    `,[company]);
 
     await claims({role:'service_role'},'service_role');
     const bootstrapped=(await db.query("select public.bootstrap_platform_admin($1,'플랫폼 운영자') value",[platformAdmin])).rows[0].value;
@@ -95,6 +106,7 @@ test('platform administrator is MFA-bound, tenant-separated and limited to audit
     await assert.rejects(()=>db.query("select public.platform_admin_incident_target('8881112222','SEC-TEST-001')"),e=>e.code==='42501');
     await assert.rejects(()=>db.query("select public.platform_admin_set_company_hold($1,true,'malicious_activity','SEC-TEST-001',true)",[company]),e=>e.code==='42501');
     await assert.rejects(()=>db.query("select public.platform_admin_set_customer_user_active($1,false,'malicious_activity','SEC-TEST-001',true)",[tenantAdmin]),e=>e.code==='42501');
+    await assert.rejects(()=>db.query("select app.platform_admin_rate_allowed($1,'platform_console',60,null)",[tenantAdmin]),e=>e.code==='42501');
     await assert.rejects(()=>db.query("select public.platform_admin_review_institution($1,'approve','FORGED')",[company]),e=>e.code==='42501');
     await assert.rejects(()=>db.query('select public.platform_admin_set_active($1,false)',[platformAdmin]),e=>e.code==='42501');
     await assert.rejects(()=>db.query("select public.bootstrap_platform_admin($1,'위조')",[tenantAdmin]),e=>e.code==='42501');
@@ -110,7 +122,8 @@ test('platform administrator is MFA-bound, tenant-separated and limited to audit
     await assert.rejects(()=>db.exec('select public.platform_admin_overview()'),e=>e.code==='42501');
 
     const consoleView=(await db.query('select public.platform_admin_console() value')).rows[0].value;
-    assert.deepEqual(Object.keys(consoleView).sort(),['administrators','overview']);
+    assert.deepEqual(Object.keys(consoleView).sort(),['administrators','hardeningVersion','overview']);
+    assert.equal(consoleView.hardeningVersion,56);
     assert.deepEqual(Object.keys(consoleView.overview).sort(),[
       'activeCompanyHoldCount','deniedSecurityEventCount24h','lastSecurityEventAt','platformAdminCount','rateLimitedSecurityEventCount24h',
       'securityChainCheckedCount','securityChainRecentHealthy','securityEventCount24h',
@@ -128,11 +141,14 @@ test('platform administrator is MFA-bound, tenant-separated and limited to audit
     );
     assert.equal((await db.query("select public.platform_admin_incident_target('0000000000','SEC-TEST-001') value")).rows[0].value,null);
     const incidentTarget=(await db.query("select public.platform_admin_incident_target('8881112222','SEC-TEST-001') value")).rows[0].value;
-    assert.deepEqual(Object.keys(incidentTarget).sort(),['access','company','members','security']);
+    assert.deepEqual(Object.keys(incidentTarget).sort(),['access','company','memberCount','members','membersTruncated','security']);
     assert.deepEqual(Object.keys(incidentTarget.company).sort(),['businessRegistrationNumber','companyType','id','name','tier']);
     assert.deepEqual(Object.keys(incidentTarget.members[0]).sort(),['active','createdAt','email','name','role','userId']);
     assert.equal(incidentTarget.company.name,'고객사');
-    assert.equal(incidentTarget.members[0].email,'tenant@test.local');
+    assert.equal(incidentTarget.memberCount,206);
+    assert.equal(incidentTarget.members.length,200);
+    assert.equal(incidentTarget.membersTruncated,true);
+    assert.ok(incidentTarget.members.some(member=>member.email==='tenant@test.local'));
     for(const excluded of ['representative_name','address','industry','amount','unit_price','document_hash']){
       assert.equal(JSON.stringify(incidentTarget).includes(excluded),false);
     }
@@ -144,7 +160,10 @@ test('platform administrator is MFA-bound, tenant-separated and limited to audit
       ()=>db.query("select public.platform_admin_set_company_hold($1,true,'malicious_activity','SEC-TEST-001',false)",[company]),
       e=>e.code==='22023',
     );
-    await db.query("select public.platform_admin_set_company_hold($1,true,'malicious_activity','SEC-TEST-001',true)",[company]);
+    const companyHold=(await db.query("select public.platform_admin_set_company_hold($1,true,'malicious_activity','SEC-TEST-001',true) value",[company])).rows[0].value;
+    assert.deepEqual(Object.keys(companyHold).sort(),['changedAt','companyId','held','incidentReference','reasonCode']);
+    assert.equal(companyHold.held,true);
+    assert.equal(companyHold.incidentReference,'SEC-TEST-001');
     assert.equal((await db.query("select public.platform_admin_incident_target('8881112222','SEC-TEST-001') value")).rows[0].value.access.held,true);
     assert.equal((await db.query('select public.platform_admin_console() value')).rows[0].value.overview.activeCompanyHoldCount,1);
     await claims({sub:tenantAdmin,aal:'aal2'});
@@ -153,7 +172,8 @@ test('platform administrator is MFA-bound, tenant-separated and limited to audit
     await claims({sub:platformAdmin,aal:'aal2'});
     await db.query("select public.platform_admin_set_company_hold($1,false,'threat_contained','SEC-TEST-001',true)",[company]);
     await claims({sub:tenantAdmin,aal:'aal2'});
-    assert.equal((await db.query('select public.security_session() value')).rows[0].value.suspended,false);
+    const activeSecuritySession=(await db.query('select public.security_session() value')).rows[0].value;
+    assert.deepEqual(activeSecuritySession,{provisioned:true,suspended:false});
     assert.equal((await db.query('select app.current_company_id() value')).rows[0].value,company);
 
     await claims({sub:platformAdmin,aal:'aal2'});
@@ -164,10 +184,34 @@ test('platform administrator is MFA-bound, tenant-separated and limited to audit
     assert.equal((await db.query('select public.security_session() value')).rows[0].value.suspended,true);
     assert.equal((await db.query('select app.current_company_id() value')).rows[0].value,null);
     await claims({sub:platformAdmin,aal:'aal2'});
-    await db.query("select public.platform_admin_set_customer_user_active($1,true,'identity_verified','SEC-TEST-002',true)",[tenantAdmin]);
+    const userRestore=(await db.query("select public.platform_admin_set_customer_user_active($1,true,'identity_verified','SEC-TEST-002',true) value",[tenantAdmin])).rows[0].value;
+    assert.deepEqual(Object.keys(userRestore).sort(),['active','changedAt','companyId','incidentReference','reasonCode','userId']);
+    assert.equal(userRestore.active,true);
     await claims({sub:tenantAdmin,aal:'aal2'});
     assert.equal((await db.query('select public.security_session() value')).rows[0].value.suspended,false);
     await claims({sub:platformAdmin,aal:'aal2'});
+
+    let mutationLimited=false;
+    for(let attempt=0;attempt<10;attempt++){
+      const active=attempt%2===1;
+      const value=(await db.query(
+        "select public.platform_admin_set_customer_user_active($1,$2,$3,'SEC-RATE-001',true) value",
+        [tenantAdmin,active,active?'identity_verified':'malicious_activity'],
+      )).rows[0].value;
+      if(value.error==='RATE_LIMITED'){mutationLimited=true;break;}
+      assert.equal(value.active,active);
+    }
+    assert.equal(mutationLimited,true);
+
+    let lookupLimited=false;
+    for(let attempt=0;attempt<35;attempt++){
+      const value=(await db.query(
+        "select public.platform_admin_incident_target('0000000000','SEC-RATE-002') value",
+      )).rows[0].value;
+      if(value?.error==='RATE_LIMITED'){lookupLimited=true;break;}
+      assert.equal(value,null);
+    }
+    assert.equal(lookupLimited,true);
 
     await assert.rejects(()=>db.query("select public.platform_admin_review_institution($1,'approve','BANK-REVIEW-001')",[company]),e=>e.code==='42501');
 
@@ -189,6 +233,7 @@ test('platform administrator is MFA-bound, tenant-separated and limited to audit
     assert.ok((await db.query("select count(*) count from app.security_events where action='platform.company_access_suspended'")).rows[0].count>0);
     assert.ok((await db.query("select count(*) count from app.security_events where action='platform.company_access_restored'")).rows[0].count>0);
     assert.ok((await db.query("select count(*) count from app.security_events where action='platform.customer_user_suspended'")).rows[0].count>0);
+    assert.equal((await db.query("select count(*) count from app.security_events where action='platform.request_rate_limited'")).rows[0].count,2);
     await assert.rejects(()=>db.query('update app.company_security_hold_events set action=\'released\''),e=>e.code==='42501');
   }finally{await db.close();}
 });

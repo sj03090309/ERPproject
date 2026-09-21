@@ -1,4 +1,5 @@
 import { headers } from 'next/headers';
+import { isIP } from 'node:net';
 import { createSupabaseServerClient, type TypedSupabaseClient } from '@/lib/supabase/server';
 import { fail, toActionError, type ActionResult } from '@/lib/errors';
 import type { CompanyType, UserRole } from '@/types/erp';
@@ -18,17 +19,11 @@ export interface ActionContext {
   request: RequestMetadata;
 }
 
-const IPV4 = /^(\d{1,3}\.){3}\d{1,3}$/;
-const IPV6 = /^[0-9a-fA-F:]+$/;
-
 /** inet 캐스팅 실패로 정상 요청이 깨지지 않도록, 형식이 확실할 때만 값을 전달한다 */
 function normalizeIpAddress(value: string | null): string | null {
   if (!value) return null;
   const candidate = value.split(',')[0]?.trim() ?? '';
-  if (IPV4.test(candidate) || (candidate.includes(':') && IPV6.test(candidate))) {
-    return candidate;
-  }
-  return null;
+  return isIP(candidate) ? candidate : null;
 }
 
 export async function getRequestMetadata(): Promise<RequestMetadata> {
@@ -37,7 +32,8 @@ export async function getRequestMetadata(): Promise<RequestMetadata> {
     ipAddress:
       normalizeIpAddress(headerList.get('x-forwarded-for')) ??
       normalizeIpAddress(headerList.get('x-real-ip')),
-    userAgent: headerList.get('user-agent'),
+    // Audit metadata must not become an unbounded attacker-controlled log.
+    userAgent: headerList.get('user-agent')?.slice(0, 512) ?? null,
   };
 }
 

@@ -65,15 +65,15 @@ function TaskRow({
 }
 
 export default async function PlatformAdminPage() {
-  const [session, consoleResult] = await Promise.all([
-    getSessionProfile(),
-    getPlatformAdminConsole(),
-  ]);
+  // Do not invoke the privileged, audited console RPC for anonymous users or
+  // customer accounts that will be redirected away from this route.
+  const session = await getSessionProfile();
   if (!session.authenticated) redirect('/login');
   if (session.requiresReauthentication) redirect('/session-recovery');
   if (session.requiresMfa) redirect('/mfa');
   if (!session.platformAdmin) redirect('/');
   const platformAdmin = session.platformAdmin;
+  const consoleResult = await getPlatformAdminConsole();
 
   const consoleData = consoleResult.ok ? consoleResult.data : null;
   const overview = consoleData?.overview;
@@ -81,7 +81,7 @@ export default async function PlatformAdminPage() {
   const tasks = overview && consoleData ? [
     !consoleData.migrationReady ? {
       title: '보안 콘솔 DB 업데이트가 필요합니다',
-      detail: '0055 마이그레이션을 적용하면 제한된 사고 대응 권한과 감사기록을 사용할 수 있습니다.',
+      detail: '0056 마이그레이션을 적용하면 속도 제한이 포함된 사고 대응 권한과 감사기록을 사용할 수 있습니다.',
       href: '#service-health', tone: 'danger' as const,
     } : null,
     overview.activeCompanyHoldCount > 0 ? {

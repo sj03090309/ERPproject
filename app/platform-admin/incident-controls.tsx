@@ -73,19 +73,6 @@ export function PlatformIncidentControls() {
   const [notice, setNotice] = useState<Notice | null>(null);
   const [pending, startTransition] = useTransition();
 
-  async function refreshTarget(reference: string, currentTarget = target) {
-    if (!currentTarget) return;
-    const result = await lookupPlatformIncidentTarget({
-      businessRegistrationNumber: currentTarget.company.businessRegistrationNumber,
-      incidentReference: reference,
-    });
-    if (!result.ok) {
-      setNotice({ tone: 'danger', text: result.error.message });
-      return;
-    }
-    setTarget(result.data);
-  }
-
   return (
     <section id="incident-response" className="mt-10 scroll-mt-6" aria-labelledby="incident-response-title">
       <div className="overflow-hidden rounded-[22px] border border-line bg-surface shadow-[var(--shadow-card)]">
@@ -222,12 +209,22 @@ export function PlatformIncidentControls() {
                       return;
                     }
                     setIncidentReference(reference);
-                    await refreshTarget(reference);
+                    setTarget((current) => current?.company.id === result.data.companyId
+                      ? {
+                        ...current,
+                        access: {
+                          held: result.data.held,
+                          changedAt: result.data.changedAt,
+                          reasonCode: result.data.reasonCode,
+                          incidentReference: result.data.incidentReference,
+                        },
+                      }
+                      : current);
                     setNotice({
                       tone: 'ok',
-                      text: target.access.held
-                        ? '회사 접근을 복구했습니다. 개별 정지 계정은 그대로 유지됩니다.'
-                        : '회사 전체 접근을 즉시 중지했습니다. 기존 세션도 다음 요청부터 차단됩니다.',
+                      text: result.data.held
+                        ? '회사 전체 접근을 즉시 중지했습니다. 기존 세션도 다음 요청부터 차단됩니다.'
+                        : '회사 접근을 복구했습니다. 개별 정지 계정은 그대로 유지됩니다.',
                     });
                   });
                 }}
@@ -269,8 +266,19 @@ export function PlatformIncidentControls() {
                   <h3 className="text-[17px] font-bold">구성원 계정 제어</h3>
                   <p className="mt-1 text-[12px] leading-5 text-muted">사고 대상 계정만 개별 중지합니다. 역할, 이름, 이메일은 수정할 수 없습니다.</p>
                 </div>
-                <span className="text-[12px] font-semibold text-muted">{target.members.length.toLocaleString('ko-KR')}개 계정</span>
+                <span className="text-[12px] font-semibold text-muted">
+                  {target.membersTruncated
+                    ? `${target.members.length.toLocaleString('ko-KR')}개 표시 / 전체 ${target.memberCount.toLocaleString('ko-KR')}개`
+                    : `${target.memberCount.toLocaleString('ko-KR')}개 계정`}
+                </span>
               </div>
+              {target.membersTruncated ? (
+                <div className="mt-4">
+                  <Alert tone="warn">
+                    개인정보 과다 노출을 막기 위해 처음 200개 계정만 표시합니다. 대규모 사고는 회사 전체 접근을 먼저 중지한 뒤 별도 승인 절차로 개별 계정을 확인하세요.
+                  </Alert>
+                </div>
+              ) : null}
               <div className="mt-4 divide-y divide-line overflow-hidden rounded-2xl border border-line">
                 {target.members.map((member) => (
                   <details key={member.userId} className="group bg-surface open:bg-background/50">
@@ -283,7 +291,9 @@ export function PlatformIncidentControls() {
                         <p className="mt-1 truncate text-[12px] text-muted">{member.email}</p>
                       </div>
                       <div className="flex items-center gap-2">
-                        <Badge tone={member.active ? 'ok' : 'danger'}>{member.active ? '접근 허용' : '접근 중지'}</Badge>
+                        <Badge tone={!member.active ? 'danger' : target.access.held ? 'warn' : 'ok'}>
+                          {!member.active ? '접근 중지' : target.access.held ? '개별 허용 · 회사 중지' : '접근 허용'}
+                        </Badge>
                         <span className="text-[12px] font-semibold text-accent group-open:hidden">제어</span>
                         <span className="hidden text-[12px] font-semibold text-muted group-open:inline">닫기</span>
                       </div>
@@ -320,10 +330,17 @@ export function PlatformIncidentControls() {
                             return;
                           }
                           setIncidentReference(reference);
-                          await refreshTarget(reference);
+                          setTarget((current) => current?.company.id === result.data.companyId
+                            ? {
+                              ...current,
+                              members: current.members.map((candidate) => candidate.userId === result.data.userId
+                                ? { ...candidate, active: result.data.active }
+                                : candidate),
+                            }
+                            : current);
                           setNotice({
                             tone: 'ok',
-                            text: member.active ? `${member.name} 계정을 중지했습니다.` : `${member.name} 계정을 복구했습니다.`,
+                            text: result.data.active ? `${member.name} 계정을 복구했습니다.` : `${member.name} 계정을 중지했습니다.`,
                           });
                         });
                       }}

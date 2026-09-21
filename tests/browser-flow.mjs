@@ -54,8 +54,8 @@ const incidentState={
     {userId:users.supplierStaff.id,name:'공급기업 담당자',email:users.supplierStaff.email,role:'staff',active:true,createdAt:users.supplierStaff.created_at},
   ],
 };
-function platformConsole(){return {overview:{platformAdminCount:1,activeCompanyHoldCount:incidentState.held?1:0,securityEventCount24h:7,deniedSecurityEventCount24h:1,rateLimitedSecurityEventCount24h:0,lastSecurityEventAt:new Date().toISOString(),securityChainCheckedCount:7,securityChainRecentHealthy:true},administrators:[{userId:users.operator.id,displayName:'플랫폼 운영자',email:users.operator.email,active:true,createdAt:users.operator.created_at,emailConfirmed:true}]};}
-function platformIncidentTarget(){return {company:{id:users.supplier.company,name:'supplier',businessRegistrationNumber:'8881112222',companyType:'supplier',tier:null},access:{held:incidentState.held,changedAt:incidentState.changedAt,reasonCode:incidentState.reasonCode,incidentReference:incidentState.incidentReference},security:{deniedCount24h:1,rateLimitedCount24h:0,lastEventAt:new Date().toISOString()},members:incidentState.members};}
+function platformConsole(){return {hardeningVersion:56,overview:{platformAdminCount:1,activeCompanyHoldCount:incidentState.held?1:0,securityEventCount24h:7,deniedSecurityEventCount24h:1,rateLimitedSecurityEventCount24h:0,lastSecurityEventAt:new Date().toISOString(),securityChainCheckedCount:7,securityChainRecentHealthy:true},administrators:[{userId:users.operator.id,displayName:'플랫폼 운영자',email:users.operator.email,active:true,createdAt:users.operator.created_at,emailConfirmed:true}]};}
+function platformIncidentTarget(){return {company:{id:users.supplier.company,name:'supplier',businessRegistrationNumber:'8881112222',companyType:'supplier',tier:null},access:{held:incidentState.held,changedAt:incidentState.changedAt,reasonCode:incidentState.reasonCode,incidentReference:incidentState.incidentReference},security:{deniedCount24h:1,rateLimitedCount24h:0,lastEventAt:new Date().toISOString()},members:incidentState.members,memberCount:incidentState.members.length,membersTruncated:false};}
 // PGlite's wire adapter uses one underlying session, so only Go owns it after
 // seeding. Auth/profile are fixture DTOs; business SQL and privilege tests are real.
 await db.exec("create role napum_gateway_test login nosuperuser nocreatedb nocreaterole nobypassrls; grant napum_gateway to napum_gateway_test; set session authorization napum_gateway_test");
@@ -92,11 +92,11 @@ const backend=createServer(async(req,res)=>{
     if(name==='platform_admin_session'){res.end(JSON.stringify(user.id===users.operator.id?{userId:user.id,displayName:'플랫폼 운영자',email:user.email}:null));return;}
     if(name==='platform_admin_console'){if(user.id!==users.operator.id){res.statusCode=403;res.end(JSON.stringify({code:'42501',message:'platform_admin_required'}));return;}res.end(JSON.stringify(platformConsole()));return;}
     if(name==='platform_admin_incident_target'){if(user.id!==users.operator.id){res.statusCode=403;res.end(JSON.stringify({code:'42501',message:'platform_admin_required'}));return;}res.end(JSON.stringify(body.p_business_registration_number==='8881112222'?platformIncidentTarget():null));return;}
-    if(name==='platform_admin_set_company_hold'){incidentState.held=body.p_hold_active;incidentState.changedAt=new Date().toISOString();incidentState.reasonCode=body.p_reason_code;incidentState.incidentReference=body.p_incident_reference;res.end(JSON.stringify({companyId:users.supplier.company,held:incidentState.held,changedAt:incidentState.changedAt}));return;}
-    if(name==='platform_admin_set_customer_user_active'){const member=incidentState.members.find(candidate=>candidate.userId===body.p_user_id);if(member)member.active=body.p_active;res.end(JSON.stringify({userId:body.p_user_id,companyId:users.supplier.company,active:body.p_active,changedAt:new Date().toISOString()}));return;}
-    if(name==='platform_admin_set_active'){res.end(JSON.stringify({}));return;}
+    if(name==='platform_admin_set_company_hold'){incidentState.held=body.p_hold_active;incidentState.changedAt=new Date().toISOString();incidentState.reasonCode=body.p_reason_code;incidentState.incidentReference=body.p_incident_reference;res.end(JSON.stringify({companyId:users.supplier.company,held:incidentState.held,changedAt:incidentState.changedAt,reasonCode:body.p_reason_code,incidentReference:body.p_incident_reference}));return;}
+    if(name==='platform_admin_set_customer_user_active'){const member=incidentState.members.find(candidate=>candidate.userId===body.p_user_id);if(member)member.active=body.p_active;res.end(JSON.stringify({userId:body.p_user_id,companyId:users.supplier.company,active:body.p_active,changedAt:new Date().toISOString(),reasonCode:body.p_reason_code,incidentReference:body.p_incident_reference}));return;}
+    if(name==='platform_admin_set_active'){res.end(JSON.stringify({userId:body.p_user_id,active:body.p_active}));return;}
     if(name==='secure_workspace'){res.statusCode=403;res.end(JSON.stringify({code:'42501',message:'permission denied for function secure_workspace'}));return;}
-    res.end(JSON.stringify(name==='security_profile'?profiles[user.id]:{suspended:false}));return;
+    res.end(JSON.stringify(name==='security_profile'?profiles[user.id]:{provisioned:Boolean(profiles[user.id]),suspended:false}));return;
   }
   res.statusCode=404;res.end('{}');
 });
@@ -165,10 +165,18 @@ try{
   await page.screenshot({path:'/tmp/erp-dashboard-company-admin-dark.png',fullPage:true});
   await page.getByRole('button',{name:'기기 설정'}).first().click();
   await page.waitForFunction(()=>!document.documentElement.dataset.theme);
+  const sessionReadsBeforeSettings={
+    admin:requests.filter(request=>request.name==='platform_admin_session').length,
+    access:requests.filter(request=>request.name==='security_session').length,
+    profile:requests.filter(request=>request.name==='security_profile').length,
+  };
   await page.goto('http://127.0.0.1:3109/settings');
   await page.getByText('무설치 웹 사용',{exact:true}).waitFor();
   await page.getByText('회사 폴더 자동 백업',{exact:true}).waitFor();
   await page.getByText(/여러 직원의 실시간 공동편집이나 기존 ERP DB 연결 기능은 아닙니다/).waitFor();
+  assert.equal(requests.filter(request=>request.name==='platform_admin_session').length-sessionReadsBeforeSettings.admin,1);
+  assert.equal(requests.filter(request=>request.name==='security_session').length-sessionReadsBeforeSettings.access,1);
+  assert.equal(requests.filter(request=>request.name==='security_profile').length-sessionReadsBeforeSettings.profile,1);
   await page.screenshot({path:'/tmp/erp-company-folder-settings.png',fullPage:true});
   await page.getByRole('button',{name:'로그아웃',exact:true}).click();await page.waitForURL('**/login');
   await login('supplierStaff');
@@ -293,6 +301,8 @@ try{
   for(const value of ['PRIVATE-INVOICE-0001','PRIVATE-INVOICE-0002','PRIVATE-IMPORT-DETAIL','PRIVATE-UNREGISTERED','PRIVATE-IMPORT-CORRECTION',importFile.name,importFile.buffer.toString('base64')])assert.ok(!allTraffic.includes(value),`Import leaked private data: ${value}`);
   assert.ok(traffic.every(request=>['http://127.0.0.1:3109','http://127.0.0.1:55329'].includes(new URL(request.url).origin)));
   await page.getByRole('button',{name:'로그아웃',exact:true}).click();await page.waitForURL('**/login');
+  assert.equal(requests.filter(request=>request.name==='platform_admin_console').length,0,
+    'Customer and anonymous routes must not invoke the privileged platform console');
   await login('operator','platform-admin');
   await page.getByRole('heading',{name:'플랫폼 운영자 보안 관리자님',exact:true}).waitFor();
   await page.getByRole('heading',{name:'고객 접근 긴급 제어',exact:true}).waitFor();
@@ -327,7 +337,7 @@ try{
   await memberControl.getByRole('checkbox').check();
   await memberControl.getByRole('button',{name:'이 계정 복구',exact:true}).click();
   await memberControl.getByText('접근 허용',{exact:true}).waitFor();
-  assert.ok(requests.some(request=>request.name==='platform_admin_incident_target'&&request.body.p_incident_reference==='SEC-BROWSER-001'));
+  assert.equal(requests.filter(request=>request.name==='platform_admin_incident_target'&&request.body.p_incident_reference==='SEC-BROWSER-001').length,1);
   assert.ok(requests.some(request=>request.name==='platform_admin_set_company_hold'&&request.body.p_hold_active===true));
   assert.ok(requests.some(request=>request.name==='platform_admin_set_customer_user_active'&&request.body.p_active===false));
   await stopGateway();

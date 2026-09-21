@@ -37,6 +37,7 @@ npm run onprem:check -- deploy/on-prem/.env
 
 - [ ] 개발·시연 데이터가 없는 별도 Supabase 운영 프로젝트를 사용한다.
 - [ ] 운영 프로젝트에 모든 마이그레이션을 순서대로 적용하고 관리자 콘솔 RPC가 성공한다.
+- [ ] 관리자 화면에서 `0056` DB 업데이트 경고가 없고, 조회 30회/분·사고 변경 12회/분 제한과 200개 계정 응답 상한을 검증한다.
 - [ ] `business_verification_hmac_key`와 서버의 `BUSINESS_VERIFICATION_SECRET`이 같은지 시험 기업으로 확인한다.
 - [ ] `napum_gateway_login`만 사용하고 DB 소유자·`service_role` 키가 앱과 Go 환경에 없는지 확인한다.
 - [ ] Go 실행 환경의 고정 egress가 정해진 뒤에만 Supabase 네트워크 제한을 켠다. 출구가 정해지기 전 임의 제한은 장애를 만든다.

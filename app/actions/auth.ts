@@ -1,7 +1,9 @@
 'use server';
 
 import { redirect } from 'next/navigation';
+import { cache } from 'react';
 import { AuthWeakPasswordError, type AuthError } from '@supabase/supabase-js';
+import { z } from 'zod';
 import { createSupabaseServerClient } from '@/lib/supabase/server';
 import { fail, ok, toActionError, type ActionResult } from '@/lib/errors';
 import {
@@ -60,10 +62,39 @@ type AuthenticatedSession = {
   suspended?: boolean;
 };
 
+type SessionState = { authenticated: false } | AuthenticatedSession;
+
+const platformAdminProfileSchema = z.object({
+  userId: z.string().uuid(),
+  email: z.string().email(),
+  displayName: z.string().min(1).max(80),
+}).strict();
+
+const securitySessionSchema = z.object({
+  provisioned: z.boolean(),
+  suspended: z.boolean(),
+}).strict();
+
+const sessionProfileSchema = z.object({
+  id: z.string().uuid(),
+  company_id: z.string().uuid(),
+  name: z.string().min(1),
+  email: z.string().email(),
+  role: z.enum(['admin', 'staff']),
+  companies: z.object({
+    id: z.string().uuid(),
+    name: z.string().min(1),
+    company_type: z.enum(['supplier', 'buyer', 'financial_institution']),
+    tier: z.number().int().min(1).max(5).nullable(),
+    business_registration_number: z.string().regex(/^\d{10}$/),
+    business_start_date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable(),
+    business_verified_at: z.string().datetime({ offset: true }).nullable(),
+    institution_approved: z.boolean(),
+  }).strict(),
+}).strict();
+
 /** 로그인 여부와 소속 기업까지 한 번에 확인한다. 미가입·미온보딩은 null 로 구분해 반환. */
-export async function getSessionProfile(): Promise<
-  { authenticated: false } | AuthenticatedSession
-> {
+async function readSessionProfile(): Promise<SessionState> {
   const supabase = await createSupabaseServerClient();
   const { data, error } = await supabase.auth.getUser();
 
@@ -81,34 +112,54 @@ export async function getSessionProfile(): Promise<
     // reaching PostgREST. The recovery route only offers a fresh login.
     return { authenticated: true, profile: null, platformAdmin: null, requiresReauthentication: true };
   }
-  const platformAdmin = rawPlatformAdmin as unknown as PlatformAdminProfile | null;
-  if (platformAdmin) {
-    return { authenticated: true, profile: null, platformAdmin };
+  if (rawPlatformAdmin !== null) {
+    const platformAdmin = platformAdminProfileSchema.safeParse(rawPlatformAdmin);
+    if (!platformAdmin.success) {
+      return { authenticated: true, profile: null, platformAdmin: null, requiresReauthentication: true };
+    }
+    return { authenticated: true, profile: null, platformAdmin: platformAdmin.data };
   }
 
-  const { data: access } = await supabase.rpc('security_session');
-  if (access && typeof access === 'object' && !Array.isArray(access) && access.suspended === true) {
+  const [accessResult, profileResult] = await Promise.all([
+    supabase.rpc('security_session'),
+    supabase.rpc('security_profile'),
+  ]);
+  const access = securitySessionSchema.safeParse(accessResult.data);
+  if (accessResult.error || !access.success) {
+    return { authenticated: true, profile: null, platformAdmin: null, requiresReauthentication: true };
+  }
+  if (access.data.suspended) {
     return { authenticated: true, profile: null, platformAdmin: null, suspended: true };
   }
+  if (!access.data.provisioned) {
+    return { authenticated: true, profile: null, platformAdmin: null };
+  }
+  if (profileResult.error) {
+    return { authenticated: true, profile: null, platformAdmin: null, requiresReauthentication: true };
+  }
 
-  const { data: rawProfile } = await supabase.rpc('security_profile');
-  const profile = rawProfile as unknown as {
-    id: string; name: string; email: string; role: 'admin' | 'staff'; companies: SessionProfile['company'];
-  } | null;
-
-  if (!profile) return { authenticated: true, profile: null, platformAdmin: null };
+  const profile = sessionProfileSchema.safeParse(profileResult.data);
+  if (!profile.success) {
+    return { authenticated: true, profile: null, platformAdmin: null, requiresReauthentication: true };
+  }
 
   return {
     authenticated: true,
     platformAdmin: null,
     profile: {
-      userId: profile.id,
-      email: profile.email,
-      name: profile.name,
-      role: profile.role,
-      company: profile.companies,
+      userId: profile.data.id,
+      email: profile.data.email,
+      name: profile.data.name,
+      role: profile.data.role,
+      company: profile.data.companies,
     },
   };
+}
+
+const getSessionProfileForRequest = cache(readSessionProfile);
+
+export async function getSessionProfile(): Promise<SessionState> {
+  return getSessionProfileForRequest();
 }
 
 /**
