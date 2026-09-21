@@ -40,10 +40,15 @@ export function contentSecurityPolicy(nonce: string, supabaseUrl: string, develo
   }
   return [
     "default-src 'self'", "base-uri 'none'", "object-src 'none'", "frame-ancestors 'none'",
+    "frame-src 'none'", "manifest-src 'self'",
     "form-action 'self'", `script-src 'self' 'nonce-${nonce}' 'strict-dynamic'${development ? " 'unsafe-eval'" : ''}`,
+    // Keep this after script-src. Next extracts the nonce from the first
+    // directive whose name starts with "script-src".
+    "script-src-attr 'none'",
     // React has a few runtime style attributes; scripts never allow unsafe-inline.
     "style-src 'self' 'unsafe-inline'", "img-src 'self' data: blob:", "font-src 'self'",
     `connect-src 'self' ${endpoint.origin}${development ? ' ws://localhost:* ws://127.0.0.1:*' : ''}`,
+    "media-src 'self' blob:",
     "worker-src 'self' blob:", ...(development ? [] : ['upgrade-insecure-requests']),
   ].join('; ');
 }

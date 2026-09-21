@@ -67,9 +67,18 @@ export function companyBackupFilename(namespace: string): string {
 
 function openDatabase(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
+    if (typeof indexedDB === 'undefined') {
+      reject(new Error('이 브라우저에서 회사 폴더 연결정보 저장소를 사용할 수 없습니다.'));
+      return;
+    }
     const request = indexedDB.open(DATABASE, 1);
     request.onupgradeneeded = () => request.result.createObjectStore(STORE, { keyPath: 'namespace' });
-    request.onsuccess = () => resolve(request.result);
+    request.onsuccess = () => {
+      const database = request.result;
+      database.onversionchange = () => database.close();
+      resolve(database);
+    };
+    request.onblocked = () => reject(new Error('다른 탭에서 회사 폴더 설정을 사용 중입니다. 해당 탭을 닫고 다시 시도해 주세요.'));
     request.onerror = () => reject(new Error('회사 폴더 연결정보를 열 수 없습니다.'));
   });
 }

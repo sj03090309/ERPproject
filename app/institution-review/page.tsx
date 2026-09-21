@@ -2,6 +2,7 @@ import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { getSessionProfile, signOut } from '@/app/actions/auth';
 import { Badge, Button, Card, PageHeader, formatBusinessNumber } from '@/components/ui';
+import { ThemeToggle } from '@/components/theme-toggle';
 
 export default async function InstitutionReviewPage() {
   const session = await getSessionProfile();
@@ -17,10 +18,13 @@ export default async function InstitutionReviewPage() {
   ) redirect('/dashboard');
 
   return (
-    <main className="mx-auto flex min-h-screen w-full max-w-3xl flex-col justify-center px-4 py-12 sm:px-6">
-      <div className="mb-8 flex items-center gap-3">
-        <span className="grid size-10 place-items-center rounded-[14px] bg-accent text-[16px] font-bold text-white" aria-hidden>매</span>
-        <div><p className="font-bold">매출채권 증빙</p><p className="text-[12px] text-muted">금융기관 등록 심사</p></div>
+    <main className="mx-auto flex min-h-dvh w-full max-w-3xl flex-col justify-center px-4 py-12 sm:px-6">
+      <div className="mb-8 flex items-center justify-between gap-3">
+        <div className="flex items-center gap-3">
+          <span className="grid size-10 place-items-center rounded-[10px] bg-accent text-[16px] font-bold text-white" aria-hidden>매</span>
+          <div><p className="font-bold">매출채권 증빙</p><p className="text-[12px] text-muted">금융기관 등록 심사</p></div>
+        </div>
+        <ThemeToggle compact />
       </div>
 
       <PageHeader

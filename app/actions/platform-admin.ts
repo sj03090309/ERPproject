@@ -9,22 +9,12 @@ import { fail, ok, toActionError, type ActionResult } from '@/lib/errors';
 const timestampSchema = z.string().datetime({ offset: true });
 
 const overviewSchema = z.object({
-  companyCount: z.number().int().nonnegative(),
-  activeUserCount: z.number().int().nonnegative(),
-  suspendedUserCount: z.number().int().nonnegative(),
-  newCompanyCount30d: z.number().int().nonnegative(),
   pendingInstitutionCount: z.number().int().nonnegative(),
   approvedInstitutionCount: z.number().int().nonnegative(),
   platformAdminCount: z.number().int().nonnegative(),
   securityEventCount24h: z.number().int().nonnegative(),
   deniedSecurityEventCount24h: z.number().int().nonnegative(),
   rateLimitedSecurityEventCount24h: z.number().int().nonnegative(),
-  failedNotificationCount24h: z.number().int().nonnegative(),
-  unknownNotificationCount24h: z.number().int().nonnegative(),
-  skippedNotificationCount24h: z.number().int().nonnegative(),
-  stalledNotificationCount: z.number().int().nonnegative(),
-  notificationConfigured: z.boolean(),
-  lastNotificationSentAt: timestampSchema.nullable(),
   lastSecurityEventAt: timestampSchema.nullable(),
   securityChainCheckedCount: z.number().int().nonnegative(),
   securityChainRecentHealthy: z.boolean(),
@@ -54,15 +44,6 @@ const consoleSchema = z.object({
   overview: overviewSchema,
   institutions: z.array(institutionSchema),
   administrators: z.array(administratorSchema),
-}).strict();
-
-const legacyOverviewSchema = z.object({
-  companyCount: z.number().int().nonnegative(),
-  activeUserCount: z.number().int().nonnegative(),
-  suspendedUserCount: z.number().int().nonnegative(),
-  newCompanyCount30d: z.number().int().nonnegative(),
-  securityEventCount24h: z.number().int().nonnegative(),
-  lastSecurityEventAt: timestampSchema.nullable(),
 }).strict();
 
 const institutionReviewSchema = z.object({
@@ -140,34 +121,6 @@ function externalServiceHealth(gateway: ServiceState): PlatformServiceHealth {
   };
 }
 
-function legacyConsole(
-  overview: z.infer<typeof legacyOverviewSchema>,
-  gateway: ServiceState,
-): PlatformAdminConsole {
-  return {
-    migrationReady: false,
-    institutions: [],
-    administrators: [],
-    serviceHealth: externalServiceHealth(gateway),
-    overview: {
-      ...overview,
-      pendingInstitutionCount: 0,
-      approvedInstitutionCount: 0,
-      platformAdminCount: 0,
-      deniedSecurityEventCount24h: 0,
-      rateLimitedSecurityEventCount24h: 0,
-      failedNotificationCount24h: 0,
-      unknownNotificationCount24h: 0,
-      skippedNotificationCount24h: 0,
-      stalledNotificationCount: 0,
-      notificationConfigured: false,
-      lastNotificationSentAt: null,
-      securityChainCheckedCount: 0,
-      securityChainRecentHealthy: false,
-    },
-  };
-}
-
 export async function getPlatformAdminConsole(): Promise<ActionResult<PlatformAdminConsole>> {
   const supabase = await createSupabaseServerClient();
   // Every console RPC derives the actor from the JWT, requires AAL2, and returns
@@ -175,23 +128,14 @@ export async function getPlatformAdminConsole(): Promise<ActionResult<PlatformAd
   const { data, error } = await supabase.rpc('platform_admin_console');
   const gateway = await gatewayState();
 
-  if (!error) {
-    const parsed = consoleSchema.safeParse(data);
-    if (!parsed.success) return fail('UNEXPECTED', '관리자 운영 응답을 검증하지 못했습니다.');
-    return ok({
-      ...parsed.data,
-      migrationReady: true,
-      serviceHealth: externalServiceHealth(gateway),
-    });
-  }
-
-  // Keep the previously deployed aggregate screen usable until migration 0052
-  // is applied. Mutating controls remain absent and therefore fail closed.
-  const legacy = await supabase.rpc('platform_admin_overview');
-  if (legacy.error) return { ok: false, error: toActionError(error) };
-  const parsedLegacy = legacyOverviewSchema.safeParse(legacy.data);
-  if (!parsedLegacy.success) return fail('UNEXPECTED', '관리자 현황 응답을 검증하지 못했습니다.');
-  return ok(legacyConsole(parsedLegacy.data, gateway));
+  if (error) return { ok: false, error: toActionError(error) };
+  const parsed = consoleSchema.safeParse(data);
+  if (!parsed.success) return fail('UNEXPECTED', '관리자 보안 응답을 검증하지 못했습니다.');
+  return ok({
+    ...parsed.data,
+    migrationReady: true,
+    serviceHealth: externalServiceHealth(gateway),
+  });
 }
 
 export async function reviewFinancialInstitution(

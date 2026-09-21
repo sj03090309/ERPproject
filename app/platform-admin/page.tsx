@@ -14,6 +14,7 @@ import {
   formatBusinessNumber,
   formatDateTime,
 } from '@/components/ui';
+import { ThemeToggle } from '@/components/theme-toggle';
 import { AdministratorAccessControl, InstitutionReviewControl } from './admin-controls';
 
 type ServiceState = PlatformServiceHealth['database'];
@@ -76,32 +77,17 @@ export default async function PlatformAdminPage() {
 
   const consoleData = consoleResult.ok ? consoleResult.data : null;
   const overview = consoleData?.overview;
-  const notificationProblemCount = overview
-    ? overview.failedNotificationCount24h
-      + overview.unknownNotificationCount24h
-      + overview.stalledNotificationCount
-    : 0;
 
   const tasks = overview && consoleData ? [
     !consoleData.migrationReady ? {
-      title: '운영 콘솔 DB 업데이트가 필요합니다',
-      detail: '0052 마이그레이션을 적용하면 심사·알림·관리자 기능이 활성화됩니다.',
+      title: '보안 콘솔 DB 업데이트가 필요합니다',
+      detail: '0053 마이그레이션을 적용하면 고객 규모 집계 없이 보안 경계만 확인할 수 있습니다.',
       href: '#service-health', tone: 'danger' as const,
     } : null,
     overview.pendingInstitutionCount > 0 ? {
       title: `금융기관 ${overview.pendingInstitutionCount}곳의 심사가 대기 중입니다`,
       detail: '법인 실체와 담당자 권한을 별도 자료로 확인한 뒤 승인하세요.',
       href: '#institution-reviews', tone: 'warn' as const,
-    } : null,
-    notificationProblemCount > 0 ? {
-      title: `알림 ${notificationProblemCount}건의 결과를 확인해야 합니다`,
-      detail: '수신 주소는 표시하지 않고 실패·결과 불명·장기 대기 건수만 집계했습니다.',
-      href: '#service-health', tone: 'danger' as const,
-    } : null,
-    !overview.notificationConfigured ? {
-      title: '업무 알림 메일이 설정되지 않았습니다',
-      detail: '초대와 확인 요청은 생성되지만 상대방에게 업무 알림이 전달되지 않습니다.',
-      href: '#service-health', tone: 'warn' as const,
     } : null,
     !overview.securityChainRecentHealthy ? {
       title: '최근 감사 체인의 무결성을 확인할 수 없습니다',
@@ -116,18 +102,19 @@ export default async function PlatformAdminPage() {
   ].filter((task): task is NonNullable<typeof task> => task !== null) : [];
 
   return (
-    <main className="mx-auto min-h-screen w-full max-w-7xl px-4 py-7 sm:px-6 sm:py-10">
+    <main className="mx-auto min-h-dvh w-full max-w-7xl px-4 py-7 sm:px-6 sm:py-10">
       <div className="mb-8 flex flex-wrap items-center justify-between gap-4">
         <div className="flex items-center gap-3">
           <span className="grid size-10 place-items-center rounded-[14px] bg-foreground text-[15px] font-bold text-surface" aria-hidden>
             운
           </span>
           <div>
-            <p className="text-[13px] font-semibold text-muted">플랫폼 운영</p>
+            <p className="text-[13px] font-semibold text-muted">플랫폼 보안</p>
             <p className="font-bold">매출채권 증빙</p>
           </div>
         </div>
         <div className="flex items-center gap-2">
+          <ThemeToggle compact />
           <Link href="/trust" className="rounded-xl px-3 py-2 text-[13px] font-semibold text-muted hover:bg-surface">
             신뢰센터
           </Link>
@@ -140,8 +127,8 @@ export default async function PlatformAdminPage() {
       </div>
 
       <PageHeader
-        title={`${platformAdmin.displayName} 관리자님`}
-        description="고객 업무자료에는 들어가지 않고, 서비스 장애와 승인 대기 업무만 처리합니다."
+        title={`${platformAdmin.displayName} 보안 관리자님`}
+        description="고객사 운영 지표나 업무자료에는 들어가지 않고, 접근 경계·감사 체인·기관 신원만 관리합니다."
         actions={<Badge tone="ok">MFA 확인됨</Badge>}
       />
 
@@ -149,19 +136,19 @@ export default async function PlatformAdminPage() {
         <Alert tone="danger" title="운영 현황을 불러오지 못했습니다">{consoleResult.error.message}</Alert>
       ) : consoleData && overview ? (
         <>
-          <section className="overflow-hidden rounded-[22px] bg-foreground text-surface" aria-labelledby="attention-title">
+          <section className="overflow-hidden rounded-2xl bg-inverse text-inverse-foreground shadow-[var(--shadow-card)]" aria-labelledby="attention-title">
             <div className="grid gap-6 px-6 py-6 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-end sm:px-8 sm:py-7">
               <div>
                 <h2 id="attention-title" className="text-[22px] font-bold tracking-[-0.025em] sm:text-[26px]">
                   {tasks.length ? `지금 확인할 일 ${tasks.length}개` : '지금 확인할 일이 없습니다'}
                 </h2>
-                <p className="mt-2 max-w-2xl text-[14px] leading-6 text-white/65">
+                <p className="mt-2 max-w-2xl text-[14px] leading-6 text-inverse-muted">
                   고객 원문·장부·복호화 키는 볼 수 없습니다. 금융기관 법인정보는 신원 심사 목적으로만 제한해 표시합니다.
                 </p>
               </div>
               <div className="sm:text-right">
                 <p className="tnum text-[38px] font-bold leading-none tracking-[-0.04em]">0</p>
-                <p className="mt-1 text-[12px] font-semibold text-white/60">접근 가능한 고객 업무자료</p>
+                <p className="mt-1 text-[12px] font-semibold text-inverse-muted">접근 가능한 고객 업무자료</p>
               </div>
             </div>
             {tasks.length ? (
@@ -175,13 +162,13 @@ export default async function PlatformAdminPage() {
             )}
           </section>
 
-          <section className="mt-6 overflow-hidden rounded-[20px] border border-line bg-surface" aria-label="운영 요약">
+          <section className="mt-6 overflow-hidden rounded-[20px] border border-line bg-surface" aria-label="보안 요약">
             <div className="grid grid-cols-2 lg:grid-cols-4">
               {[
-                ['가입 기업', `${overview.companyCount.toLocaleString('ko-KR')}곳`, `최근 30일 +${overview.newCompanyCount30d.toLocaleString('ko-KR')}`],
-                ['활성 사용자', `${overview.activeUserCount.toLocaleString('ko-KR')}명`, '개별 사용자 정보는 비공개'],
-                ['승인 금융기관', `${overview.approvedInstitutionCount.toLocaleString('ko-KR')}곳`, `심사 대기 ${overview.pendingInstitutionCount.toLocaleString('ko-KR')}곳`],
-                ['24시간 보안 기록', `${overview.securityEventCount24h.toLocaleString('ko-KR')}건`, `거부 ${overview.deniedSecurityEventCount24h.toLocaleString('ko-KR')} · 제한 ${overview.rateLimitedSecurityEventCount24h.toLocaleString('ko-KR')}`],
+                ['24시간 보안 기록', `${overview.securityEventCount24h.toLocaleString('ko-KR')}건`, '읽기·변경·거부를 감사 체인에 기록'],
+                ['접근 거부', `${overview.deniedSecurityEventCount24h.toLocaleString('ko-KR')}건`, '최근 24시간 차단된 요청'],
+                ['요청 제한', `${overview.rateLimitedSecurityEventCount24h.toLocaleString('ko-KR')}건`, '최근 24시간 과도한 요청 차단'],
+                ['금융기관 신원', `${overview.approvedInstitutionCount.toLocaleString('ko-KR')}곳`, `심사 대기 ${overview.pendingInstitutionCount.toLocaleString('ko-KR')}곳`],
               ].map(([label, value, hint], index) => (
                 <div key={label} className={`px-5 py-5 ${index % 2 ? 'border-l' : ''} ${index >= 2 ? 'border-t lg:border-t-0' : ''} border-line lg:border-l lg:first:border-l-0`}>
                   <p className="text-[13px] font-semibold text-muted">{label}</p>
@@ -195,17 +182,16 @@ export default async function PlatformAdminPage() {
           <section id="service-health" className="mt-10 scroll-mt-6" aria-labelledby="service-health-title">
             <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
               <div>
-                <h2 id="service-health-title" className="text-[20px] font-bold tracking-[-0.02em]">서비스 상태</h2>
+                <h2 id="service-health-title" className="text-[20px] font-bold tracking-[-0.02em]">보안 경계 상태</h2>
                 <p className="mt-1 text-[13px] text-muted">마지막 확인 {formatDateTime(consoleData.serviceHealth.checkedAt)}</p>
               </div>
               <span className="text-[12px] text-muted">비밀값은 표시하지 않습니다</span>
             </div>
             <div className="divide-y divide-line overflow-hidden rounded-[18px] border border-line bg-surface">
               {[
-                ['데이터베이스 권한 경계', consoleData.migrationReady ? consoleData.serviceHealth.database : 'unavailable', consoleData.migrationReady ? '운영 콘솔 0052 적용됨' : '0052 적용 필요'],
+                ['데이터베이스 권한 경계', consoleData.migrationReady ? consoleData.serviceHealth.database : 'unavailable', consoleData.migrationReady ? '보안 전용 콘솔 0053 적용됨' : '0053 적용 필요'],
                 ['Go 보안 게이트웨이', consoleData.serviceHealth.gateway, '고객 업무 요청 검증 경로'],
                 ['국세청 사업자 진위확인', consoleData.serviceHealth.nationalTaxService, '인증키와 서명 비밀 설정 여부 · 실제 결과는 기업 인증 기록에서 확인'],
-                ['업무 알림 메일', overview.notificationConfigured ? (notificationProblemCount ? 'unavailable' : 'ok') : 'not_configured', overview.lastNotificationSentAt ? `마지막 성공 ${formatDateTime(overview.lastNotificationSentAt)}` : '성공 기록 없음'],
                 ['공개 서비스 주소', consoleData.serviceHealth.publicSiteOrigin, '비밀번호 재설정·인증 링크 기준 주소'],
               ].map(([label, state, detail]) => (
                 <div key={label} className="flex flex-wrap items-center justify-between gap-3 px-5 py-4">
@@ -289,7 +275,7 @@ export default async function PlatformAdminPage() {
           <section className="mt-10 rounded-[18px] border border-line bg-surface px-5 py-5">
             <h2 className="font-bold">관리자 접근 경계</h2>
             <div className="mt-4 grid gap-3 text-[13px] leading-6 text-muted sm:grid-cols-2">
-              <p>고객 회사명·직원 이메일·장부·품목·단가를 조회하지 않습니다.</p>
+              <p>일반 고객 회사명·직원 이메일·장부·품목·단가를 조회하지 않습니다.</p>
               <p>원본 파일·암구문·복호화 키는 플랫폼에 존재하지 않습니다.</p>
               <p>금융기관 법인정보는 승인 심사 목적에만 사용합니다.</p>
               <p>현황 조회와 모든 승인·중지 작업은 감사 체인에 남습니다.</p>

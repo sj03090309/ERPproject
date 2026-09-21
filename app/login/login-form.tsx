@@ -96,10 +96,11 @@ export function LoginForm({ linkError }: { linkError?: string }) {
   }
 
   return (
-    <Card
-      title={TITLE[mode]}
-      description={DESCRIPTION[mode]}
-      footer={
+    <div key={mode} className="content-swap">
+      <Card
+        title={TITLE[mode]}
+        description={DESCRIPTION[mode]}
+        footer={
         mode === 'reset' ? (
           <button
             type="button"
@@ -128,9 +129,9 @@ export function LoginForm({ linkError }: { linkError?: string }) {
             ) : null}
           </div>
         )
-      }
-    >
-      <form className="space-y-3" onSubmit={submit}>
+        }
+      >
+        <form className="space-y-3" onSubmit={submit}>
         <Field label="이메일" error={fieldErrors.email?.[0]} required>
           <Input
             type="email"
@@ -175,7 +176,8 @@ export function LoginForm({ linkError }: { linkError?: string }) {
                 ? '계정 만들기'
                 : '재설정 링크 받기'}
         </Button>
-      </form>
-    </Card>
+        </form>
+      </Card>
+    </div>
   );
 }

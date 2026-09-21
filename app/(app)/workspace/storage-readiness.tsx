@@ -4,12 +4,14 @@ import Link from 'next/link';
 import { useEffect, useState, useTransition } from 'react';
 import { Alert, Badge, Button, Card, Field, Input } from '@/components/ui';
 import { getCompanyFolderStatus, type CompanyFolderStatus } from '@/lib/local/company-folder';
+import { readLocalStorage, writeLocalStorage } from '@/lib/local/safe-storage';
 import { openVaultBackup } from '@/lib/local/vault';
 
 type Readiness = {
   persistent: boolean | null;
   folder: CompanyFolderStatus | null;
   verifiedAt: string | null;
+  markerStorageAvailable: boolean;
 };
 
 function verificationKey(namespace: string): string {
@@ -18,7 +20,12 @@ function verificationKey(namespace: string): string {
 
 export function StorageReadiness({ companyId, userId }: { companyId: string; userId: string }) {
   const namespace = `${companyId}:${userId}`;
-  const [readiness, setReadiness] = useState<Readiness>({ persistent: null, folder: null, verifiedAt: null });
+  const [readiness, setReadiness] = useState<Readiness>({
+    persistent: null,
+    folder: null,
+    verifiedAt: null,
+    markerStorageAvailable: true,
+  });
   const [notice, setNotice] = useState<{ tone: 'ok' | 'danger'; text: string } | null>(null);
   const [pending, startTransition] = useTransition();
 
@@ -29,10 +36,12 @@ export function StorageReadiness({ companyId, userId }: { companyId: string; use
       getCompanyFolderStatus(namespace),
     ]).then(([persistent, folder]) => {
       if (!active) return;
+      const marker = readLocalStorage(verificationKey(namespace));
       setReadiness({
         persistent,
         folder,
-        verifiedAt: window.localStorage.getItem(verificationKey(namespace)),
+        verifiedAt: marker.value,
+        markerStorageAvailable: marker.available,
       });
     }).catch(() => {
       if (active) setNotice({ tone: 'danger', text: '이 기기의 백업 준비 상태를 확인하지 못했습니다.' });
@@ -58,7 +67,15 @@ export function StorageReadiness({ companyId, userId }: { companyId: string; use
           {[
             ['브라우저 자동 정리 방지', readiness.persistent === true, readiness.persistent === null ? '지원 여부 확인 중' : readiness.persistent ? '적용됨' : '기업 설정에서 보관 유지 요청 필요'],
             ['회사 폴더 암호화 백업', Boolean(folderReady), !readiness.folder ? '확인 중' : folderReady ? `${readiness.folder.folderName ?? '회사 폴더'}에 연결됨` : readiness.folder.supported ? '기업 설정에서 회사 폴더 선택 필요' : '이 브라우저에서는 수동 백업 파일 사용'],
-            ['백업 복구 테스트', Boolean(readiness.verifiedAt), readiness.verifiedAt ? new Date(readiness.verifiedAt).toLocaleString('ko-KR') : '아직 검증하지 않음'],
+            [
+              '백업 복구 테스트',
+              Boolean(readiness.verifiedAt),
+              readiness.verifiedAt
+                ? new Date(readiness.verifiedAt).toLocaleString('ko-KR')
+                : readiness.markerStorageAvailable
+                  ? '아직 검증하지 않음'
+                  : '브라우저가 확인 기록 저장을 차단함',
+            ],
           ].map(([label, ready, detail]) => (
             <div key={String(label)} className="flex flex-wrap items-center justify-between gap-3 px-4 py-3.5">
               <div><p className="text-[13px] font-semibold">{label}</p><p className="mt-0.5 text-[12px] text-muted">{detail}</p></div>
@@ -95,10 +112,15 @@ export function StorageReadiness({ companyId, userId }: { companyId: string; use
                     String(fields.get('passphrase') ?? ''),
                   );
                   const verifiedAt = new Date().toISOString();
-                  window.localStorage.setItem(verificationKey(namespace), verifiedAt);
+                  const markerSaved = writeLocalStorage(verificationKey(namespace), verifiedAt);
                   setReadiness((current) => ({ ...current, verifiedAt }));
                   form.reset();
-                  setNotice({ tone: 'ok', text: '복호화와 첨부 해시 검증을 통과했습니다. 백업 파일을 안전한 별도 위치에 보관하세요.' });
+                  setNotice({
+                    tone: 'ok',
+                    text: markerSaved
+                      ? '복호화와 첨부 해시 검증을 통과했습니다. 백업 파일을 안전한 별도 위치에 보관하세요.'
+                      : '복호화와 첨부 해시 검증을 통과했습니다. 브라우저가 확인 기록 저장을 차단해 다음 방문에는 다시 확인해야 합니다.',
+                  });
                 } catch (error) {
                   setNotice({ tone: 'danger', text: error instanceof Error ? error.message : '백업을 확인하지 못했습니다.' });
                 }

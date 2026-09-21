@@ -1,5 +1,8 @@
 import type { Metadata } from "next";
+import { cookies } from 'next/headers';
 import { connection } from 'next/server';
+import { ThemeProvider } from '@/components/theme-provider';
+import { parseThemePreference, THEME_COOKIE } from '@/lib/theme';
 import "./globals.css";
 
 export const metadata: Metadata = {
@@ -8,14 +11,23 @@ export const metadata: Metadata = {
     template: "%s | 매출채권 증빙",
   },
   description:
-    "설치 없이 사용하는 제조업 협력사 ERP. 상세자료는 기업 기기에 암호화하고 확인된 납품 기록만 금융 심사 증빙으로 연결한다.",
+    "기업은 거래와 원본을 안전하게 관리하고, 금융기관은 동의된 최소정보만 검토하는 무설치 매출채권 증빙 서비스.",
 };
 
 export default async function RootLayout({ children }: LayoutProps<"/">) {
-  await connection();
+  const [, cookieStore] = await Promise.all([connection(), cookies()]);
+  const theme = parseThemePreference(cookieStore.get(THEME_COOKIE)?.value);
   return (
-    <html lang="ko" className="h-full">
-      <body className="flex min-h-full flex-col">{children}</body>
+    <html
+      lang="ko"
+      className="h-full"
+      data-theme={theme === 'system' ? undefined : theme}
+      data-theme-preference={theme}
+      suppressHydrationWarning
+    >
+      <body className="flex min-h-full flex-col">
+        <ThemeProvider initialPreference={theme}>{children}</ThemeProvider>
+      </body>
     </html>
   );
 }

@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
+import { ThemeToggle } from '@/components/theme-toggle';
 import { Badge } from '@/components/ui';
 
 export const metadata: Metadata = {
@@ -22,7 +23,10 @@ export default function TrustPage() {
           <span className="grid size-9 place-items-center rounded-xl bg-accent text-white" aria-hidden>매</span>
           매출채권 증빙
         </Link>
-        <Link href="/login" className="rounded-xl border border-line bg-surface px-4 py-2 text-[13px] font-semibold hover:bg-background">로그인</Link>
+        <div className="flex items-center gap-2">
+          <ThemeToggle compact />
+          <Link href="/login" className="rounded-[10px] border border-line bg-surface px-4 py-2 text-[13px] font-semibold hover:bg-background">로그인</Link>
+        </div>
       </nav>
 
       <header className="max-w-3xl">
@@ -37,7 +41,7 @@ export default function TrustPage() {
 
       <section className="mt-12" aria-labelledby="data-map-title">
         <h2 id="data-map-title" className="text-[22px] font-bold tracking-[-0.02em]">정보가 머무는 곳</h2>
-        <div className="mt-5 divide-y divide-line overflow-hidden rounded-[20px] border border-line bg-surface">
+        <div className="mt-5 divide-y divide-line overflow-hidden rounded-2xl border border-line bg-surface shadow-[var(--shadow-card)]">
           {boundaries.map(([place, data, rule]) => (
             <div key={place} className="grid gap-2 px-5 py-5 sm:grid-cols-[150px_minmax(0,1fr)] sm:gap-6">
               <p className="font-bold">{place}</p>
@@ -48,7 +52,7 @@ export default function TrustPage() {
       </section>
 
       <section className="mt-12 grid gap-5 md:grid-cols-2" aria-label="보안과 운영 경계">
-        <div className="rounded-[20px] border border-line bg-surface px-5 py-6">
+        <div className="rounded-2xl border border-line bg-surface px-5 py-6 shadow-[var(--shadow-card)]">
           <h2 className="text-[18px] font-bold">현재 적용된 통제</h2>
           <ul className="mt-4 space-y-3 text-[14px] leading-6 text-muted">
             <li>모든 업무 계정의 인증 앱 추가 인증</li>
@@ -58,7 +62,7 @@ export default function TrustPage() {
             <li>브라우저 내 암호화와 5분 미사용 잠금</li>
           </ul>
         </div>
-        <div className="rounded-[20px] border border-line bg-surface px-5 py-6">
+        <div className="rounded-2xl border border-line bg-surface px-5 py-6 shadow-[var(--shadow-card)]">
           <h2 className="text-[18px] font-bold">플랫폼이 하지 않는 일</h2>
           <ul className="mt-4 space-y-3 text-[14px] leading-6 text-muted">
             <li>고객 암구문·복호화 키 보관</li>
@@ -70,9 +74,9 @@ export default function TrustPage() {
         </div>
       </section>
 
-      <section className="mt-12 rounded-[20px] bg-foreground px-6 py-7 text-surface sm:px-8">
+      <section className="mt-12 rounded-2xl bg-inverse px-6 py-7 text-inverse-foreground shadow-[var(--shadow-card)] sm:px-8">
         <h2 className="text-[20px] font-bold">고객이 직접 관리해야 하는 부분</h2>
-        <p className="mt-3 max-w-3xl text-[14px] leading-6 text-white/70">
+        <p className="mt-3 max-w-3xl text-[14px] leading-6 text-inverse-muted">
           기기 분실과 브라우저 데이터 삭제에 대비해 회사 폴더 또는 별도 장치에 암호화 백업을 두고, 백업 파일이 실제로 열리는지 정기적으로 확인해야 합니다. 암구문을 잃으면 플랫폼도 자료를 복구할 수 없습니다.
         </p>
       </section>

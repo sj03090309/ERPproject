@@ -5,6 +5,7 @@ import { VaultPanel } from './vault-panel';
 import { LedgerPanel } from './ledger-panel';
 import { FinancePanel } from './finance-panel';
 import { StorageReadiness } from './storage-readiness';
+import { RoleDashboard } from '../dashboard/role-dashboard';
 const pageCopy: Record<string, { title: string; description: string }> = {
   dashboard: { title: '홈', description: '오늘 확인할 거래와 증빙 준비 상태를 한곳에서 봅니다.' },
   imports: { title: '파일 가져오기', description: '기존 거래 파일을 먼저 검토한 뒤 필요한 행만 장부에 기록합니다.' },
@@ -27,13 +28,17 @@ export async function WorkspacePage({view='dashboard'}:{view?:string}){
   if(session.suspended)redirect('/suspended');
   if(!session.profile)redirect('/onboarding');
   const p=session.profile;const isFinancial=p.company.company_type==='financial_institution';
+  const isDashboard=view==='dashboard';
   const local=['dashboard','items','partners','inventory','tax-invoices','evidence','imports'].includes(view)&&!isFinancial;
-  const copy=pageCopy[view]??{title:'장부',description:'거래와 증빙 상태를 확인합니다.'};
-  return <><PageHeader title={copy.title} description={copy.description} actions={<div className="flex flex-wrap gap-2 text-[12px] font-semibold text-muted" aria-label="현재 보안 방식"><span className="rounded-full border border-line bg-surface px-3 py-1.5">기기 암호화 보관</span><span className="rounded-full border border-line bg-surface px-3 py-1.5">추가 인증 적용</span></div>}/>
+  const copy=view==='financing'&&isFinancial
+    ? {title:'은행 제출 자료',description:'기업이 동의한 거래를 확인하고 내부 심사에 바로 쓸 수 있는 검토 묶음을 만듭니다.'}
+    : pageCopy[view]??{title:'장부',description:'거래와 증빙 상태를 확인합니다.'};
+  return <>{!isDashboard?<PageHeader title={copy.title} description={copy.description} actions={<div className="flex flex-wrap gap-2 text-[12px] font-semibold text-muted" aria-label="현재 보안 방식"><span className="rounded-full border border-line bg-surface px-3 py-1.5">기기 암호화 보관</span><span className="rounded-full border border-line bg-surface px-3 py-1.5">추가 인증 적용</span></div>}/>:null}
     <div className="space-y-6">
-      {local&&view==='dashboard'?<StorageReadiness companyId={p.company.id} userId={p.userId}/>:null}
+      {isDashboard?<RoleDashboard companyId={p.company.id} companyName={p.company.name} companyType={p.company.company_type} role={p.role} userName={p.name}/>:null}
+      {local&&isDashboard?<StorageReadiness companyId={p.company.id} userId={p.userId}/>:null}
       {local?<VaultPanel companyId={p.company.id} userId={p.userId} isAdmin={p.role==='admin'} view={view as 'dashboard'|'items'|'partners'|'inventory'|'tax-invoices'|'evidence'|'imports'}/>:null}
-      {['dashboard','deliveries','access','inbox','audit'].includes(view)?<LedgerPanel companyId={p.company.id} isAdmin={p.role==='admin'} isFinancial={isFinancial} view={view}/>:null}
+      {['deliveries','access','inbox','audit'].includes(view)?<LedgerPanel companyId={p.company.id} isAdmin={p.role==='admin'} isFinancial={isFinancial} view={view}/>:null}
       {view==='financing'?<FinancePanel companyId={p.company.id} isAdmin={p.role==='admin'} isFinancial={isFinancial}/>:null}
     </div></>;
 }

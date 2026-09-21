@@ -15,13 +15,13 @@ export function PageHeader({
   actions?: ReactNode;
 }) {
   return (
-    <header className="mb-7 flex flex-wrap items-start justify-between gap-5">
+    <header className="ui-page-header mb-8 flex flex-wrap items-start justify-between gap-5">
       <div className="min-w-0">
-        <h1 className="text-[26px] font-bold leading-tight tracking-[-0.025em] sm:text-[30px]">
+        <h1 className="text-[27px] font-bold leading-tight tracking-[-0.03em] sm:text-[32px]">
           {title}
         </h1>
         {description ? (
-          <p className="mt-2 max-w-3xl text-[14px] leading-6 text-muted sm:text-[15px]">
+          <p className="mt-2 max-w-3xl text-[14px] leading-6 text-muted">
             {description}
           </p>
         ) : null}
@@ -43,15 +43,15 @@ export function Card({
   footer?: ReactNode;
 }) {
   return (
-    <section className="overflow-hidden rounded-[18px] border border-line bg-surface shadow-[0_1px_2px_rgba(0,0,0,0.03)]">
+    <section className="ui-card overflow-hidden rounded-2xl border border-line bg-surface shadow-[var(--shadow-card)]">
       {title ? (
-        <div className="border-b border-line px-5 py-4">
-          <h2 className="text-[16px] font-bold tracking-[-0.01em]">{title}</h2>
+        <div className="border-b border-line bg-elevated/55 px-5 py-4">
+          <h2 className="text-[16px] font-bold tracking-[-0.015em]">{title}</h2>
           {description ? <p className="mt-1 max-w-3xl text-[13px] leading-5 text-muted">{description}</p> : null}
         </div>
       ) : null}
       <div className="px-5 py-5">{children}</div>
-      {footer ? <div className="border-t border-line bg-background/60 px-5 py-4">{footer}</div> : null}
+      {footer ? <div className="border-t border-line bg-elevated/65 px-5 py-4">{footer}</div> : null}
     </section>
   );
 }
@@ -70,7 +70,7 @@ export function Stat({
   const valueTone =
     tone === 'warn' ? 'text-warn' : tone === 'ok' ? 'text-ok' : 'text-foreground';
   return (
-    <div className="rounded-[18px] border border-line bg-surface px-5 py-4 shadow-[0_1px_2px_rgba(0,0,0,0.03)]">
+    <div className="ui-stat rounded-2xl border border-line bg-surface px-5 py-4 shadow-[var(--shadow-card)]">
       <p className="text-[13px] font-semibold text-muted">{label}</p>
       <p className={cx('tnum mt-1.5 text-[26px] font-bold tracking-[-0.025em]', valueTone)}>{value}</p>
       {hint ? <p className="mt-1 text-[12px] leading-5 text-muted">{hint}</p> : null}
@@ -100,7 +100,7 @@ export function Field({
       </span>
       {children}
       {error ? (
-        <span className="mt-1 block text-[12px] text-danger">{error}</span>
+        <span className="field-message mt-1 block text-[12px] text-danger">{error}</span>
       ) : hint ? (
         <span className="mt-1 block text-[12px] text-muted">{hint}</span>
       ) : null}
@@ -109,7 +109,7 @@ export function Field({
 }
 
 const controlClass =
-  'min-h-11 w-full rounded-xl border border-line-strong bg-surface px-3.5 py-2 text-[14px] text-foreground shadow-[inset_0_1px_0_rgba(0,0,0,0.02)] transition-[border-color,box-shadow] placeholder:text-subtle hover:border-subtle focus:border-accent focus:outline-none focus:ring-3 focus:ring-accent/15 disabled:cursor-not-allowed disabled:bg-background disabled:text-muted';
+  'ui-control min-h-11 w-full rounded-[10px] border border-line-strong bg-surface px-3.5 py-2 text-[14px] text-foreground placeholder:text-subtle hover:border-subtle focus:border-accent focus:outline-none focus:ring-3 focus:ring-accent/15 disabled:cursor-not-allowed disabled:bg-surface-muted disabled:text-muted';
 
 export function Input({ className, ...props }: InputHTMLAttributes<HTMLInputElement>) {
   return <input className={cx(controlClass, className)} {...props} />;
@@ -130,7 +130,7 @@ type ButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & {
 
 export function Button({ variant = 'primary', size = 'md', className, ...props }: ButtonProps) {
   const variants: Record<string, string> = {
-    primary: 'bg-accent text-white shadow-[0_1px_2px_rgba(49,130,246,0.24)] hover:bg-accent-hover disabled:bg-subtle disabled:shadow-none',
+    primary: 'border border-accent bg-accent text-white shadow-[0_4px_12px_rgb(36_107_221/18%)] hover:border-accent-hover hover:bg-accent-hover disabled:border-line disabled:bg-subtle disabled:shadow-none',
     secondary:
       'border border-line-strong bg-surface text-foreground hover:bg-background disabled:text-subtle',
     danger: 'border border-danger/20 bg-danger-soft text-danger hover:bg-danger/10',
@@ -144,7 +144,7 @@ export function Button({ variant = 'primary', size = 'md', className, ...props }
   return (
     <button
       className={cx(
-        'inline-flex items-center justify-center gap-1.5 rounded-xl font-semibold transition-[background-color,border-color,box-shadow,transform] active:translate-y-px disabled:cursor-not-allowed disabled:transform-none',
+        'ui-button inline-flex items-center justify-center gap-1.5 rounded-[10px] font-semibold disabled:cursor-not-allowed disabled:transform-none',
         variants[variant],
         sizes[size],
         className,
@@ -170,7 +170,11 @@ export function Alert({
     danger: 'border-danger/20 bg-danger-soft text-danger',
   };
   return (
-    <div role={tone === 'danger' ? 'alert' : undefined} className={cx('rounded-[14px] border px-4 py-3 text-[13px] leading-5', tones[tone])}>
+    <div
+      role={tone === 'danger' ? 'alert' : undefined}
+      data-tone={tone}
+      className={cx('ui-alert rounded-xl border px-4 py-3 text-[13px] leading-5', tones[tone])}
+    >
       {title ? <p className="font-semibold">{title}</p> : null}
       {children ? <div className={title ? 'mt-0.5' : undefined}>{children}</div> : null}
     </div>
@@ -180,14 +184,14 @@ export function Alert({
 // 표 -------------------------------------------------------------------------
 export function Table({ head, children }: { head: ReactNode; children: ReactNode }) {
   return (
-    <div className="overflow-x-auto rounded-[18px] border border-line bg-surface">
+    <div className="ui-table overflow-x-auto rounded-2xl border border-line bg-surface shadow-[var(--shadow-card)]">
       <table className="w-full min-w-[640px] border-collapse text-left">
-        <thead className="border-b border-line bg-background/80">
+        <thead className="border-b border-line bg-elevated/80">
           <tr className="[&>th]:whitespace-nowrap [&>th]:px-4 [&>th]:py-3 [&>th]:text-[12px] [&>th]:font-semibold [&>th]:text-muted">
             {head}
           </tr>
         </thead>
-        <tbody className="[&>tr:not(:last-child)]:border-b [&>tr]:border-line [&>tr]:transition-colors [&>tr]:hover:bg-background/70 [&>tr>td]:px-4 [&>tr>td]:py-3.5 [&>tr>td]:align-top">
+        <tbody className="[&>tr:not(:last-child)]:border-b [&>tr]:border-line [&>tr]:transition-colors [&>tr]:hover:bg-elevated/60 [&>tr>td]:px-4 [&>tr>td]:py-3.5 [&>tr>td]:align-top">
           {children}
         </tbody>
       </table>
@@ -219,9 +223,10 @@ export function Badge({ tone = 'neutral', children }: { tone?: BadgeTone; childr
   return (
     <span
       className={cx(
-        'inline-flex items-center rounded-full border px-2.5 py-1 text-[12px] font-semibold whitespace-nowrap',
+        'ui-badge inline-flex items-center rounded-full border px-2.5 py-1 text-[11px] font-semibold whitespace-nowrap',
         tones[tone],
       )}
+      data-tone={tone}
     >
       {children}
     </span>

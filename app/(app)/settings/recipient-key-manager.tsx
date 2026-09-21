@@ -1,7 +1,7 @@
 'use client';
 
 import { useRouter } from 'next/navigation';
-import { useState, useTransition } from 'react';
+import { useEffect, useState, useTransition } from 'react';
 import { registerPublicKey } from '@/app/actions/keys';
 import { CryptoError, generateRecipientKeyPair } from '@/lib/crypto';
 import { Alert, Button, Card, formatDateTime } from '@/components/ui';
@@ -24,6 +24,10 @@ export function RecipientKeyManager({
   );
   const [privateKeyUrl, setPrivateKeyUrl] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
+
+  useEffect(() => () => {
+    if (privateKeyUrl) URL.revokeObjectURL(privateKeyUrl);
+  }, [privateKeyUrl]);
 
   function generate() {
     setNotice(null);

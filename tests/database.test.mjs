@@ -82,20 +82,14 @@ test('platform administrator is MFA-bound, invite-safe, tenant-separated and pur
     await claims({sub:platformAdmin,aal:'aal2'});
     const session=(await db.query('select public.platform_admin_session() value')).rows[0].value;
     assert.deepEqual(Object.keys(session).sort(),['displayName','email','userId']);
-    const overview=(await db.query('select public.platform_admin_overview() value')).rows[0].value;
-    assert.deepEqual(Object.keys(overview).sort(),[
-      'activeUserCount','companyCount','lastSecurityEventAt','newCompanyCount30d','securityEventCount24h','suspendedUserCount',
-    ]);
-    assert.equal(overview.companyCount,2);assert.equal(overview.activeUserCount,1);
+    await assert.rejects(()=>db.exec('select public.platform_admin_overview()'),e=>e.code==='42501');
 
     const consoleView=(await db.query('select public.platform_admin_console() value')).rows[0].value;
     assert.deepEqual(Object.keys(consoleView).sort(),['administrators','institutions','overview']);
     assert.deepEqual(Object.keys(consoleView.overview).sort(),[
-      'activeUserCount','approvedInstitutionCount','companyCount','deniedSecurityEventCount24h',
-      'failedNotificationCount24h','lastNotificationSentAt','lastSecurityEventAt','newCompanyCount30d',
-      'notificationConfigured','pendingInstitutionCount','platformAdminCount','rateLimitedSecurityEventCount24h',
-      'securityChainCheckedCount','securityChainRecentHealthy','securityEventCount24h','skippedNotificationCount24h',
-      'stalledNotificationCount','suspendedUserCount','unknownNotificationCount24h',
+      'approvedInstitutionCount','deniedSecurityEventCount24h',
+      'lastSecurityEventAt','pendingInstitutionCount','platformAdminCount','rateLimitedSecurityEventCount24h',
+      'securityChainCheckedCount','securityChainRecentHealthy','securityEventCount24h',
     ]);
     assert.equal(consoleView.overview.pendingInstitutionCount,1);
     assert.equal(consoleView.institutions.length,1);
@@ -106,6 +100,9 @@ test('platform administrator is MFA-bound, invite-safe, tenant-separated and pur
     assert.equal(consoleView.institutions[0].legalName,'검토은행');
     assert.equal(JSON.stringify(consoleView).includes('고객사'),false);
     assert.equal(JSON.stringify(consoleView).includes('tenant@test.local'),false);
+    for(const removed of ['companyCount','activeUserCount','suspendedUserCount','newCompanyCount30d']){
+      assert.equal(Object.hasOwn(consoleView.overview,removed),false);
+    }
 
     const approved=(await db.query("select public.platform_admin_review_institution($1,'approve','BANK-REVIEW-001') value",[bankCompany])).rows[0].value;
     assert.deepEqual(approved,{companyId:bankCompany,approved:true});
@@ -128,7 +125,7 @@ test('platform administrator is MFA-bound, invite-safe, tenant-separated and pur
 
     await db.exec('reset role');
     await assert.rejects(()=>db.query("insert into public.users(id,company_id,name,email,role) values($1,$2,'충돌','operator@test.local','admin')",[platformAdmin,company]),e=>e.code==='42501');
-    assert.ok((await db.query("select count(*) count from app.security_events where action='platform.overview_read'")).rows[0].count>0);
+    assert.ok((await db.query("select count(*) count from app.security_events where action='platform.security_console_read'")).rows[0].count>0);
     assert.ok((await db.query("select count(*) count from app.security_events where action='platform.institution_approved'")).rows[0].count>0);
     assert.ok((await db.query("select count(*) count from app.security_events where action='platform.admin_access_changed'")).rows[0].count>0);
   }finally{await db.close();}

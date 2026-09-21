@@ -1,7 +1,7 @@
 'use client';
 
 import { useRouter } from 'next/navigation';
-import { useState, useTransition } from 'react';
+import { useEffect, useState, useTransition } from 'react';
 import { recordTransferVerification } from '@/app/actions/evidence';
 import {
   CryptoError,
@@ -43,6 +43,10 @@ export function InboxClient({ rows }: { rows: EvidenceInboxRow[] }) {
   const [notice, setNotice] = useState<Notice>(null);
   const [opened, setOpened] = useState<OpenedDocument | null>(null);
   const [pending, startTransition] = useTransition();
+
+  useEffect(() => () => {
+    if (opened?.objectUrl) URL.revokeObjectURL(opened.objectUrl);
+  }, [opened?.objectUrl]);
 
   async function loadPrivateKey(event: React.ChangeEvent<HTMLInputElement>) {
     const file = event.target.files?.[0];

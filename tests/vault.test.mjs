@@ -139,7 +139,8 @@ test('exact fixed point money and browser trust boundaries',()=>{
   const csp=contentSecurityPolicy('test-nonce','https://test.supabase.co',false);
   const script=csp.split(';').find(s=>s.includes('script-src'));
   assert.ok(script.includes("'nonce-test-nonce'"));assert.ok(!script.includes('unsafe-inline'));assert.ok(!script.includes('unsafe-eval'));
-  assert.ok(csp.includes("frame-ancestors 'none'"));assert.ok(csp.includes('https://test.supabase.co'));
+  assert.ok(csp.includes("frame-ancestors 'none'"));assert.ok(csp.includes("frame-src 'none'"));
+  assert.ok(csp.includes("script-src-attr 'none'"));assert.ok(csp.includes('https://test.supabase.co'));
 });
 
 test('legacy import preserves private masters, precise values and repeat-import stability',async()=>{
