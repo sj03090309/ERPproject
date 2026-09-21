@@ -1,0 +1,9 @@
+.git
+.next
+.next-security-browser
+node_modules
+graphify-out
+.env*
+!.env.example
+npm-debug.log*
+services/security-gateway/security-gateway

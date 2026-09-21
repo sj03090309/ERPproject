@@ -8,6 +8,10 @@ export default async function OnboardingPage() {
   const session = await getSessionProfile();
 
   if (!session.authenticated) redirect('/login');
+  if (session.requiresReauthentication) redirect('/session-recovery');
+  if (session.requiresMfa) redirect('/mfa');
+  if (session.platformAdmin) redirect('/platform-admin');
+  if (session.suspended) redirect('/suspended');
   if (session.profile) redirect('/dashboard');
 
   const invitations = await getMyInvitations();

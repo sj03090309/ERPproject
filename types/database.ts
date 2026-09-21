@@ -806,6 +806,7 @@ export type Database = {
       }
       users: {
         Row: {
+          is_active: boolean
           company_id: string
           created_at: string
           email: string
@@ -814,6 +815,7 @@ export type Database = {
           role: Database["public"]["Enums"]["user_role"]
         }
         Insert: {
+          is_active?: boolean
           company_id: string
           created_at?: string
           email: string
@@ -822,6 +824,7 @@ export type Database = {
           role?: Database["public"]["Enums"]["user_role"]
         }
         Update: {
+          is_active?: boolean
           company_id?: string
           created_at?: string
           email?: string
@@ -918,6 +921,28 @@ export type Database = {
       }
     }
     Functions: {
+      bootstrap_platform_admin: {
+        Args: { p_display_name: string; p_user_id: string }
+        Returns: Json
+      }
+      platform_admin_console: { Args: Record<PropertyKey, never>; Returns: Json }
+      platform_admin_overview: { Args: Record<PropertyKey, never>; Returns: Json }
+      platform_admin_review_institution: {
+        Args: {
+          p_company_id: string
+          p_decision: string
+          p_review_reference: string
+        }
+        Returns: Json
+      }
+      platform_admin_session: { Args: Record<PropertyKey, never>; Returns: Json }
+      platform_admin_set_active: {
+        Args: { p_active: boolean; p_user_id: string }
+        Returns: Json
+      }
+      security_profile: { Args: Record<PropertyKey, never>; Returns: Json }
+      security_session: { Args: Record<PropertyKey, never>; Returns: Json }
+      secure_workspace: { Args: { p_operation: string; p_payload?: Json }; Returns: Json }
       accept_invitation: {
         Args: {
           p_invitation_id: string

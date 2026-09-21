@@ -1,6 +1,5 @@
 'use server';
 
-import { headers } from 'next/headers';
 import { redirect } from 'next/navigation';
 import { AuthWeakPasswordError, type AuthError } from '@supabase/supabase-js';
 import { createSupabaseServerClient } from '@/lib/supabase/server';
@@ -22,6 +21,7 @@ import {
   type SignUpInput,
 } from '@/lib/validation';
 import type { Company } from '@/types/erp';
+import { trustedSiteOrigin } from '@/lib/security/policy';
 
 export interface SessionProfile {
   userId: string;
@@ -37,30 +37,70 @@ export interface SessionProfile {
     | 'business_registration_number'
     | 'business_start_date'
     | 'business_verified_at'
-  >;
+  > & { institution_approved: boolean };
 }
+
+export interface PlatformAdminProfile {
+  userId: string;
+  email: string;
+  displayName: string;
+}
+
+type AuthenticatedSession = {
+  authenticated: true;
+  profile: SessionProfile | null;
+  platformAdmin: PlatformAdminProfile | null;
+  requiresMfa?: boolean;
+  /**
+   * The Auth session was valid enough to identify the user, but it could not
+   * be attached to the platform-admin authorization RPC. Callers must stop
+   * rather than falling through to customer-company onboarding.
+   */
+  requiresReauthentication?: boolean;
+  suspended?: boolean;
+};
 
 /** 로그인 여부와 소속 기업까지 한 번에 확인한다. 미가입·미온보딩은 null 로 구분해 반환. */
 export async function getSessionProfile(): Promise<
-  { authenticated: false } | { authenticated: true; profile: SessionProfile | null }
+  { authenticated: false } | AuthenticatedSession
 > {
   const supabase = await createSupabaseServerClient();
   const { data, error } = await supabase.auth.getUser();
 
   if (error || !data.user) return { authenticated: false };
 
-  const { data: profile } = await supabase
-    .from('users')
-    .select(
-      'id, name, email, role, companies!inner(id, name, company_type, tier, business_registration_number, business_start_date, business_verified_at)',
-    )
-    .eq('id', data.user.id)
-    .maybeSingle();
+  const { data: assurance, error: assuranceError } = await supabase.auth.mfa.getAuthenticatorAssuranceLevel();
+  if (assuranceError || assurance?.currentLevel !== 'aal2') {
+    return { authenticated: true, profile: null, platformAdmin: null, requiresMfa: true };
+  }
 
-  if (!profile) return { authenticated: true, profile: null };
+  const { data: rawPlatformAdmin, error: platformAdminError } = await supabase.rpc('platform_admin_session');
+  if (platformAdminError) {
+    // Fail closed. Treating this as a normal non-admin response could send a
+    // platform operator into customer onboarding while their session is not
+    // reaching PostgREST. The recovery route only offers a fresh login.
+    return { authenticated: true, profile: null, platformAdmin: null, requiresReauthentication: true };
+  }
+  const platformAdmin = rawPlatformAdmin as unknown as PlatformAdminProfile | null;
+  if (platformAdmin) {
+    return { authenticated: true, profile: null, platformAdmin };
+  }
+
+  const { data: access } = await supabase.rpc('security_session');
+  if (access && typeof access === 'object' && !Array.isArray(access) && access.suspended === true) {
+    return { authenticated: true, profile: null, platformAdmin: null, suspended: true };
+  }
+
+  const { data: rawProfile } = await supabase.rpc('security_profile');
+  const profile = rawProfile as unknown as {
+    id: string; name: string; email: string; role: 'admin' | 'staff'; companies: SessionProfile['company'];
+  } | null;
+
+  if (!profile) return { authenticated: true, profile: null, platformAdmin: null };
 
   return {
     authenticated: true,
+    platformAdmin: null,
     profile: {
       userId: profile.id,
       email: profile.email,
@@ -95,7 +135,7 @@ function describeAuthError(error: AuthError): ActionResult<never> {
     case 'over_email_send_rate_limit':
       return fail('UNEXPECTED', '요청이 너무 많습니다. 잠시 후 다시 시도해 주세요.');
     default:
-      return fail('UNEXPECTED', error.message);
+      return fail('UNEXPECTED', '인증 요청을 처리하지 못했습니다. 잠시 후 다시 시도해 주세요.');
   }
 }
 
@@ -338,16 +378,9 @@ export async function updatePassword(input: { password: string }): Promise<Actio
 
 /**
  * 메일에 넣을 링크의 출처.
- * NEXT_PUBLIC_SITE_URL 이 있으면 그것을 쓰고, 없으면 요청 헤더에서 만든다
- * (로컬 개발에서 별도 설정 없이 동작하게 하기 위한 것이다).
+ * 운영에서는 설정된 HTTPS origin만 사용한다. 개발 환경의 기본값은
+ * localhost이며 요청 Host 헤더를 신뢰하지 않는다.
  */
 async function resolveSiteOrigin(): Promise<string> {
-  const configured = process.env.NEXT_PUBLIC_SITE_URL;
-  if (configured) return configured.replace(/\/$/, '');
-
-  const headerList = await headers();
-  const host = headerList.get('x-forwarded-host') ?? headerList.get('host') ?? 'localhost:3000';
-  const protocol = headerList.get('x-forwarded-proto') ?? (host.startsWith('localhost') ? 'http' : 'https');
-
-  return `${protocol}://${host}`;
+  return trustedSiteOrigin(process.env.NEXT_PUBLIC_SITE_URL, process.env.NODE_ENV !== 'production');
 }

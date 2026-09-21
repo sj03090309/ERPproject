@@ -1,5 +1,6 @@
 import { createServerClient } from '@supabase/ssr';
 import { NextResponse, type NextRequest } from 'next/server';
+import { contentSecurityPolicy } from '@/lib/security/policy';
 
 /**
  * Supabase 세션 갱신 전용 프록시 (Next.js 16 에서 middleware 가 proxy 로 이름이 바뀌었다).
@@ -10,7 +11,19 @@ import { NextResponse, type NextRequest } from 'next/server';
  * 두 곳에서 이뤄진다. 프록시는 만료가 임박한 토큰을 갱신해 쿠키를 다시 심는 역할만 한다.
  */
 export async function proxy(request: NextRequest) {
-  let response = NextResponse.next({ request });
+  const nonce = Buffer.from(crypto.randomUUID()).toString('base64');
+  const csp = contentSecurityPolicy(nonce, process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.NODE_ENV !== 'production');
+  const requestHeaders = new Headers(request.headers);
+  requestHeaders.set('x-nonce', nonce);
+  requestHeaders.set('Content-Security-Policy', csp);
+  const next = () => {
+    requestHeaders.set('cookie', request.cookies.toString());
+    const result = NextResponse.next({ request: { headers: requestHeaders } });
+    result.headers.set('Content-Security-Policy', csp);
+    result.headers.set('Cache-Control', 'private, no-store, max-age=0');
+    return result;
+  };
+  let response = next();
 
   const supabase = createServerClient(
     process.env.NEXT_PUBLIC_SUPABASE_URL!,
@@ -20,7 +33,7 @@ export async function proxy(request: NextRequest) {
         getAll: () => request.cookies.getAll(),
         setAll: (cookiesToSet) => {
           cookiesToSet.forEach(({ name, value }) => request.cookies.set(name, value));
-          response = NextResponse.next({ request });
+          response = next();
           cookiesToSet.forEach(({ name, value, options }) => {
             response.cookies.set(name, value, options);
           });

@@ -1,13 +1,12 @@
 name: CI
-
 on:
   push:
     branches: [main]
   pull_request:
-
+permissions:
+  contents: read
 jobs:
-  # 타입·린트·빌드는 비밀값이 필요 없으므로 항상 돈다.
-  build:
+  verify:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -16,58 +15,43 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci
-      - run: npx tsc --noEmit
-      - run: npx eslint .
-      # 빌드에는 Supabase 접속값이 필요하다. 실제 접속은 하지 않으므로 형식만 맞춘 값을 쓴다.
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: services/security-gateway/go.mod
+          cache-dependency-path: services/security-gateway/go.sum
+      - run: go test -race ./...
+        working-directory: services/security-gateway
+      - run: go test -run=^$ -fuzz=FuzzJSONBoundary -fuzztime=10s
+        working-directory: services/security-gateway
+      - run: go run golang.org/x/vuln/cmd/govulncheck@v1.8.0 ./...
+        working-directory: services/security-gateway
+      - run: npm run check:secrets
+      - run: npm run production:check
+        env:
+          NEXT_PUBLIC_SITE_URL: https://ledger.ci.test
+          NEXT_PUBLIC_SUPABASE_URL: https://project.supabase.co
+          NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: sb_publishable_ci_value
+          SECURITY_GATEWAY_URL: https://gateway.internal.test
+          GATEWAY_SHARED_KEY: ci_shared_key_32_characters_long
+          BUSINESS_VERIFICATION_SECRET: ci_business_verification_secret_64_characters_long_0000000000000000
+          NTS_BUSINESS_VALIDATION_API_KEY: ci-key
+      - run: npm run typecheck
+      - run: npm run lint
+      # Includes old 0001-0043 assertions, then new access/consent tests on 0044+.
+      # No privileged production database credential is kept in CI.
+      - run: npm test
+      - run: npx playwright install --with-deps chromium
+      - run: npm run test:browser
+      - run: npm audit --omit=dev --audit-level=high
       - run: npm run build
         env:
           NEXT_PUBLIC_SUPABASE_URL: https://placeholder.supabase.co
           NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: sb_publishable_ci_placeholder
-
-  # 보안 경계 회귀 테스트.
-  #
-  # 비밀값(SUPABASE_DB_URL)이 없으면 건너뛴다 — 처음 포크한 사람의 CI 가
-  # 빨간불로 시작하지 않게 하기 위해서다.
-  #
-  # 주의: 이 연결 문자열은 auth.users 에 픽스처를 만들 수 있는 권한(postgres)이 필요하다.
-  #       테스트 자체는 BEGIN … ROLLBACK 이라 데이터를 남기지 않지만, 그런 권한을
-  #       CI 에 두는 것이므로 **운영 DB 가 아니라 Supabase 브랜치 DB** 를 가리켜야 한다.
-  #       (https://supabase.com/docs/guides/deployment/branching)
-  security-assertions:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-
-      - name: 비밀값 확인
-        id: check
-        env:
-          DB_URL: ${{ secrets.SUPABASE_DB_URL }}
-        run: |
-          if [ -z "$DB_URL" ]; then
-            echo "configured=false" >> "$GITHUB_OUTPUT"
-            echo "SUPABASE_DB_URL 이 설정되지 않아 건너뜁니다."
-            echo "설정하면 100개 보안 단정이 매 푸시마다 검증됩니다." >> "$GITHUB_STEP_SUMMARY"
-          else
-            echo "configured=true" >> "$GITHUB_OUTPUT"
-          fi
-
-      - name: psql 설치
-        if: steps.check.outputs.configured == 'true'
-        run: sudo apt-get update && sudo apt-get install -y postgresql-client
-
-      - name: 보안 경계 단정 실행
-        if: steps.check.outputs.configured == 'true'
-        env:
-          DB_URL: ${{ secrets.SUPABASE_DB_URL }}
-        run: |
-          # ON_ERROR_STOP: 단정이 깨지면 그 자리에서 종료 코드 3 으로 실패한다.
-          # 파일 자체가 BEGIN … ROLLBACK 이므로 데이터는 남지 않는다.
-          psql "$DB_URL" \
-            --set ON_ERROR_STOP=1 \
-            --file supabase/tests/security_assertions.sql \
-            2>&1 | tee result.txt
-
-          if ! grep -q 'ALL ASSERTIONS PASSED' result.txt; then
-            echo "::error::보안 단정이 통과하지 못했습니다"
-            exit 1
-          fi
+          NEXT_PUBLIC_SITE_URL: https://ledger.example.invalid
+      - run: docker compose --env-file deploy/on-prem/.env.example -f deploy/on-prem/compose.yaml config --quiet
+      - run: >-
+          docker build -t napum-app:ci
+          --build-arg NEXT_PUBLIC_SUPABASE_URL=https://data.example.invalid
+          --build-arg NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=sb_publishable_ci_placeholder
+          --build-arg NEXT_PUBLIC_SITE_URL=https://erp.example.invalid .
+      - run: docker build -t napum-security-gateway:ci services/security-gateway

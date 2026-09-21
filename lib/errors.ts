@@ -333,6 +333,37 @@ const TOKEN_MAP: Record<string, { code: ErrorCode; message: string }> = {
   user_already_member: { code: 'DUPLICATE', message: '이미 이 기업에 속한 사용자입니다.' },
   invalid_email: { code: 'VALIDATION_FAILED', message: '이메일 형식이 올바르지 않습니다.' },
   invalid_user_name: { code: 'VALIDATION_FAILED', message: '담당자명을 입력해 주세요.' },
+  platform_admin_required: { code: 'FORBIDDEN', message: '플랫폼 관리자만 수행할 수 있습니다.' },
+  platform_admin_tenant_conflict: {
+    code: 'FORBIDDEN',
+    message: '플랫폼 관리자 계정은 고객사 계정과 함께 사용할 수 없습니다.',
+  },
+  invalid_institution_review: {
+    code: 'VALIDATION_FAILED',
+    message: '심사 결정과 내부 확인번호를 확인해 주세요.',
+  },
+  institution_not_found: { code: 'NOT_FOUND', message: '금융기관 신청 정보를 찾을 수 없습니다.' },
+  institution_business_verification_required: {
+    code: 'FORBIDDEN',
+    message: '국세청 진위확인이 완료된 금융기관만 승인할 수 있습니다.',
+  },
+  institution_not_approved: {
+    code: 'FORBIDDEN',
+    message: '승인된 금융기관이 아닙니다.',
+  },
+  platform_admin_not_found: { code: 'NOT_FOUND', message: '플랫폼 관리자 계정을 찾을 수 없습니다.' },
+  platform_admin_self_disable: {
+    code: 'FORBIDDEN',
+    message: '현재 로그인한 관리자 계정은 스스로 중지할 수 없습니다.',
+  },
+  last_platform_admin_required: {
+    code: 'FORBIDDEN',
+    message: '활성 플랫폼 관리자는 최소 1명 필요합니다.',
+  },
+  invalid_platform_admin_change: {
+    code: 'VALIDATION_FAILED',
+    message: '관리자 상태 변경값이 올바르지 않습니다.',
+  },
 };
 
 /** SQLSTATE → 도메인 오류 (토큰 매칭 실패 시 폴백) */
@@ -375,6 +406,6 @@ export function toActionError(error: unknown): ActionError {
   return {
     code: 'UNEXPECTED',
     message: '요청을 처리하지 못했습니다. 잠시 후 다시 시도해 주세요.',
-    cause: sqlstate ?? (message || undefined),
+    cause: sqlstate,
   };
 }

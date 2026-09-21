@@ -1,0 +1,70 @@
+name: napum-on-prem
+
+services:
+  app:
+    build:
+      context: ../..
+      dockerfile: Dockerfile
+      args:
+        NEXT_PUBLIC_SUPABASE_URL: ${SUPABASE_PUBLIC_URL:?set SUPABASE_PUBLIC_URL}
+        NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: ${SUPABASE_PUBLISHABLE_KEY:?set SUPABASE_PUBLISHABLE_KEY}
+        NEXT_PUBLIC_SITE_URL: ${SITE_URL:?set SITE_URL}
+    restart: unless-stopped
+    init: true
+    read_only: true
+    tmpfs:
+      - /tmp:size=64m,mode=1777
+    volumes:
+      - app_cache:/app/.next/cache
+    ports:
+      - 127.0.0.1:${APP_PORT:-3000}:3000
+    environment:
+      NEXT_PUBLIC_SUPABASE_URL: ${SUPABASE_PUBLIC_URL}
+      NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: ${SUPABASE_PUBLISHABLE_KEY}
+      NEXT_PUBLIC_SITE_URL: ${SITE_URL}
+      SECURITY_GATEWAY_URL: http://security-gateway:8081
+      SECURITY_GATEWAY_PRIVATE_HTTP_HOST: security-gateway
+      GATEWAY_SHARED_KEY: ${GATEWAY_SHARED_KEY}
+      NTS_BUSINESS_VALIDATION_API_KEY: ${NTS_BUSINESS_VALIDATION_API_KEY:-}
+      BUSINESS_VERIFICATION_SECRET: ${BUSINESS_VERIFICATION_SECRET}
+      NAPUM_DEPLOYMENT_MODE: on-prem
+    depends_on:
+      security-gateway:
+        condition: service_healthy
+    networks:
+      - service_net
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+
+  security-gateway:
+    build:
+      context: ../../services/security-gateway
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    read_only: true
+    environment:
+      SUPABASE_URL: ${SUPABASE_PUBLIC_URL}
+      SUPABASE_PUBLISHABLE_KEY: ${SUPABASE_PUBLISHABLE_KEY}
+      GATEWAY_SHARED_KEY: ${GATEWAY_SHARED_KEY}
+      GATEWAY_DATABASE_URL: ${GATEWAY_DATABASE_URL}
+      GATEWAY_LISTEN: 0.0.0.0:8081
+      GATEWAY_DB_MAX_CONNS: ${GATEWAY_DB_MAX_CONNS:-4}
+    expose:
+      - 8081
+    networks:
+      - service_net
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+
+networks:
+  # 이 네트워크의 포트는 호스트에 공개하지 않는다. Supabase·공공데이터
+  # 접근에 필요한 송신 범위는 고객사 방화벽에서 별도로 허용한다.
+  service_net:
+    internal: false
+
+volumes:
+  app_cache:

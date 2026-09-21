@@ -43,7 +43,7 @@ export function OnboardingForm() {
         return;
       }
 
-      router.replace('/dashboard');
+      router.replace(companyType === 'financial_institution' ? '/institution-review' : '/dashboard');
       router.refresh();
     });
   }

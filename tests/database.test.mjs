@@ -1,0 +1,325 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import { randomUUID, createHash } from 'node:crypto';
+import { testDatabase } from './helpers/database.mjs';
+
+test('business RPC requires the gateway role and grants no raw database access',async()=>{
+  const db=await testDatabase();
+  try{
+    for(const role of ['anon','authenticated','service_role']){
+      await db.exec(`reset role; set role ${role}`);
+      await assert.rejects(()=>db.query("select public.secure_workspace('state','{}')"),e=>e.code==='42501');
+    }
+    await db.exec('reset role; set role napum_gateway');
+    for(const table of ['public.users','public.companies','public.items','app.ledger_events','app.security_events','auth.users'])await assert.rejects(()=>db.exec(`select * from ${table}`),e=>e.code==='42501');
+    await assert.rejects(()=>db.exec("select public.invite_user('test@example.test')"),e=>e.code==='42501');
+    await assert.rejects(()=>db.exec("select public.secure_workspace('state','{}')"));
+  }finally{await db.close();}
+});
+
+test('all existing migrations and legacy security regression suite', async()=>{
+  const db=await testDatabase({beforeSecurity:true});
+  try { await db.exec(await readFile('supabase/tests/security_assertions.sql','utf8')); }
+  finally { await db.close(); }
+});
+
+test('optional external business email requires an explicit operator opt-in',async()=>{
+  const db=await testDatabase();
+  try {
+    const config={api_key:'test-key-not-real',from:'Test <noreply@example.test>',base_url:'https://example.test'};
+    await db.query("insert into vault.decrypted_secrets(name,decrypted_secret) values('notification_config',$1)",[JSON.stringify(config)]);
+    assert.equal((await db.query('select public.notification_delivery_enabled() enabled')).rows[0].enabled,false);
+    for(const enabled of [false,'true',true]){
+      await db.query("update vault.decrypted_secrets set decrypted_secret=$1 where name='notification_config'",[JSON.stringify({...config,enabled})]);
+      assert.equal((await db.query('select public.notification_delivery_enabled() enabled')).rows[0].enabled,enabled===true);
+    }
+    await db.exec('set role authenticated');
+    await assert.rejects(()=>db.exec('select app.notification_config()'));
+  }finally{await db.close();}
+});
+
+test('platform administrator is MFA-bound, invite-safe, tenant-separated and purpose-limited',async()=>{
+  const db=await testDatabase();
+  const platformAdmin=randomUUID(),pendingPlatformAdmin=randomUUID(),tenantAdmin=randomUUID(),company=randomUUID(),bankCompany=randomUUID();
+  async function claims(payload,role='authenticated'){
+    await db.exec('reset role');
+    await db.query("select set_config('request.jwt.claims',$1,false)",[JSON.stringify(payload)]);
+    await db.exec(`set role ${role}`);
+  }
+  try{
+    await db.query("insert into auth.users(id,email,email_confirmed_at,is_anonymous) values($1,'operator@test.local',now(),false),($2,'invited-operator@test.local',null,false),($3,'tenant@test.local',now(),false)",[platformAdmin,pendingPlatformAdmin,tenantAdmin]);
+    await db.query("insert into public.companies(id,name,business_registration_number,representative_name,company_type) values($1,'고객사','8881112222','대표','supplier')",[company]);
+    await db.query("insert into public.companies(id,name,business_registration_number,representative_name,company_type,business_verified_at) values($1,'검토은행','5554446664','은행대표','financial_institution',now())",[bankCompany]);
+    await db.query("insert into public.users(id,company_id,name,email,role) values($1,$2,'고객 관리자','tenant@test.local','admin')",[tenantAdmin,company]);
+
+    await claims({role:'service_role'},'service_role');
+    const bootstrapped=(await db.query("select public.bootstrap_platform_admin($1,'플랫폼 운영자') value",[platformAdmin])).rows[0].value;
+    assert.deepEqual(Object.keys(bootstrapped).sort(),['active','displayName','email','userId']);
+    await db.query("select public.bootstrap_platform_admin($1,'초대 대기 운영자')",[pendingPlatformAdmin]);
+
+    await claims({sub:pendingPlatformAdmin,aal:'aal2'});
+    assert.equal((await db.query('select public.platform_admin_session() value')).rows[0].value,null);
+    await assert.rejects(()=>db.exec('select public.platform_admin_overview()'),e=>e.code==='42501');
+    await db.exec('reset role');
+    await assert.rejects(()=>db.query("insert into public.users(id,company_id,name,email,role) values($1,$2,'초대 대기','invited-operator@test.local','admin')",[pendingPlatformAdmin,company]),e=>e.code==='42501');
+    await db.query('update auth.users set email_confirmed_at=now() where id=$1',[pendingPlatformAdmin]);
+    await claims({sub:pendingPlatformAdmin,aal:'aal2'});
+    assert.deepEqual(Object.keys((await db.query('select public.platform_admin_session() value')).rows[0].value).sort(),['displayName','email','userId']);
+
+    await claims({sub:tenantAdmin,aal:'aal2'});
+    assert.equal((await db.query('select public.platform_admin_session() value')).rows[0].value,null);
+    await assert.rejects(()=>db.exec('select public.platform_admin_overview()'),e=>e.code==='42501');
+    await assert.rejects(()=>db.exec('select public.platform_admin_console()'),e=>e.code==='42501');
+    await assert.rejects(()=>db.query("select public.platform_admin_review_institution($1,'approve','FORGED')",[bankCompany]),e=>e.code==='42501');
+    await assert.rejects(()=>db.query('select public.platform_admin_set_active($1,false)',[platformAdmin]),e=>e.code==='42501');
+    await assert.rejects(()=>db.query("select public.bootstrap_platform_admin($1,'위조')",[tenantAdmin]),e=>e.code==='42501');
+
+    await claims({sub:platformAdmin,aal:'aal1'});
+    await assert.rejects(()=>db.exec('select public.platform_admin_session()'),e=>e.code==='42501');
+    await assert.rejects(()=>db.exec('select public.platform_admin_overview()'),e=>e.code==='42501');
+
+    await claims({sub:platformAdmin,aal:'aal2'});
+    const session=(await db.query('select public.platform_admin_session() value')).rows[0].value;
+    assert.deepEqual(Object.keys(session).sort(),['displayName','email','userId']);
+    const overview=(await db.query('select public.platform_admin_overview() value')).rows[0].value;
+    assert.deepEqual(Object.keys(overview).sort(),[
+      'activeUserCount','companyCount','lastSecurityEventAt','newCompanyCount30d','securityEventCount24h','suspendedUserCount',
+    ]);
+    assert.equal(overview.companyCount,2);assert.equal(overview.activeUserCount,1);
+
+    const consoleView=(await db.query('select public.platform_admin_console() value')).rows[0].value;
+    assert.deepEqual(Object.keys(consoleView).sort(),['administrators','institutions','overview']);
+    assert.deepEqual(Object.keys(consoleView.overview).sort(),[
+      'activeUserCount','approvedInstitutionCount','companyCount','deniedSecurityEventCount24h',
+      'failedNotificationCount24h','lastNotificationSentAt','lastSecurityEventAt','newCompanyCount30d',
+      'notificationConfigured','pendingInstitutionCount','platformAdminCount','rateLimitedSecurityEventCount24h',
+      'securityChainCheckedCount','securityChainRecentHealthy','securityEventCount24h','skippedNotificationCount24h',
+      'stalledNotificationCount','suspendedUserCount','unknownNotificationCount24h',
+    ]);
+    assert.equal(consoleView.overview.pendingInstitutionCount,1);
+    assert.equal(consoleView.institutions.length,1);
+    assert.deepEqual(Object.keys(consoleView.institutions[0]).sort(),[
+      'approved','businessRegistrationNumber','businessVerifiedAt','companyId','legalName',
+      'registeredAt','reviewReference','reviewedAt',
+    ]);
+    assert.equal(consoleView.institutions[0].legalName,'검토은행');
+    assert.equal(JSON.stringify(consoleView).includes('고객사'),false);
+    assert.equal(JSON.stringify(consoleView).includes('tenant@test.local'),false);
+
+    const approved=(await db.query("select public.platform_admin_review_institution($1,'approve','BANK-REVIEW-001') value",[bankCompany])).rows[0].value;
+    assert.deepEqual(approved,{companyId:bankCompany,approved:true});
+    assert.equal((await db.query('select public.platform_admin_console() value')).rows[0].value.institutions[0].approved,true);
+    await assert.rejects(()=>db.query("select public.platform_admin_review_institution($1,null,'BAD-NULL-DECISION')",[bankCompany]),e=>e.code==='22023');
+    assert.equal((await db.query('select public.platform_admin_console() value')).rows[0].value.institutions[0].approved,true);
+    await db.query("select public.platform_admin_review_institution($1,'revoke','BANK-REVOKE-001')",[bankCompany]);
+    assert.equal((await db.query('select public.platform_admin_console() value')).rows[0].value.institutions[0].approved,false);
+    await assert.rejects(()=>db.query("select public.platform_admin_review_institution($1,'approve','BAD')",[company]),e=>e.code==='22023');
+
+    await assert.rejects(()=>db.query('select public.platform_admin_set_active($1,false)',[platformAdmin]),e=>e.code==='42501');
+    await db.query('select public.platform_admin_set_active($1,false)',[pendingPlatformAdmin]);
+    await claims({sub:pendingPlatformAdmin,aal:'aal2'});
+    assert.equal((await db.query('select public.platform_admin_session() value')).rows[0].value,null);
+    await claims({sub:platformAdmin,aal:'aal2'});
+    await db.query('select public.platform_admin_set_active($1,true)',[pendingPlatformAdmin]);
+    for(const table of ['public.users','public.companies','app.platform_admins','app.security_events','auth.users']){
+      await assert.rejects(()=>db.exec(`select * from ${table}`),e=>e.code==='42501');
+    }
+
+    await db.exec('reset role');
+    await assert.rejects(()=>db.query("insert into public.users(id,company_id,name,email,role) values($1,$2,'충돌','operator@test.local','admin')",[platformAdmin,company]),e=>e.code==='42501');
+    assert.ok((await db.query("select count(*) count from app.security_events where action='platform.overview_read'")).rows[0].count>0);
+    assert.ok((await db.query("select count(*) count from app.security_events where action='platform.institution_approved'")).rows[0].count>0);
+    assert.ok((await db.query("select count(*) count from app.security_events where action='platform.admin_access_changed'")).rows[0].count>0);
+  }finally{await db.close();}
+});
+
+test('local-only security boundary, real PostgreSQL privileges and consent lifecycle', async()=>{
+  const db=await testDatabase();
+  const supplier=randomUUID(),buyer=randomUUID(),bank=randomUUID(),outsider=randomUUID(),staff=randomUUID();
+  const cs=randomUUID(),cb=randomUUID(),cf=randomUUID(),co=randomUUID();
+  async function login(id,aal='aal2'){
+    await db.exec('reset role');
+    await db.query("select set_config('request.jwt.claims',$1,false)",[JSON.stringify({sub:id,aal})]);
+    await db.exec('set role authenticated');
+  }
+  async function rpc(op,payload={}){await db.exec('reset role; set role napum_gateway');try{return (await db.query('select public.secure_workspace($1,$2) value',[op,JSON.stringify(payload)])).rows[0].value;}finally{await db.exec('reset role; set role authenticated');}}
+  async function blocked(op,payload){try {const value=await rpc(op,payload);assert.ok(value.error,`Expected ${op} to be denied`);}catch(e){if(e.code)return;throw e;}}
+  try {
+    for(const [user,company,number,type] of [[supplier,cs,'8881112222','supplier'],[buyer,cb,'9992223331','buyer'],[bank,cf,'5554446664','financial_institution'],[outsider,co,'6667778881','supplier']]){
+      await db.query('insert into auth.users(id,email) values($1,$2)',[user,`${user}@test.local`]);
+      await db.query("insert into public.companies(id,name,business_registration_number,representative_name,company_type,business_verified_at) values($1,'테스트',$2,'대표',$3,now())",[company,number,type]);
+      await db.query("insert into public.users(id,company_id,name,email,role) values($1,$2,'관리자',$3,'admin')",[user,company,`${user}@test.local`]);
+    }
+    await db.query("insert into auth.users(id,email) values($1,'staff@test.local')",[staff]);
+    await db.query("insert into public.users(id,company_id,name,email,role) values($1,$2,'직원','staff@test.local','staff')",[staff,cs]);
+    await db.query("insert into app.approved_institutions(company_id,review_reference) values($1,'TEST-001')",[cf]);
+    await login(supplier,'aal1');await blocked('state');
+    assert.equal((await db.query('select app.current_company_id() c')).rows[0].c,null);
+    await login(supplier);
+    for(const table of ['users','companies','items','partners','inventory_transactions','data_hashes','access_requests','tax_invoices','evidence_transfers']){
+      await assert.rejects(()=>db.exec(`select * from public.${table}`));
+    }
+    await assert.rejects(()=>db.exec('select * from app.ledger_events'));
+    await assert.rejects(()=>db.exec("insert into public.audit_logs(action,target_resource) values('data.transmitted','forged')"));
+    await assert.rejects(()=>db.exec("select app.security_log('fake')"));
+    await assert.rejects(()=>db.exec("select public.get_evidence_inbox()"));
+    await assert.rejects(()=>db.exec("select public.get_approved_evidence(gen_random_uuid())"));
+    await assert.rejects(()=>db.exec("select public.set_encryption_salt('AAAAAAAAAAAAAAAAAAAAAA==')"));
+    const id=randomUUID();
+    const record={id,buyerNumber:'9992223331',amount:'123456789012345.6789',deliveredOn:'2026-09-20',dueOn:'2026-10-20',previousId:null,reasonCode:'initial',documentHash:'a'.repeat(64),evidenceHashes:['b'.repeat(64)]};
+    await blocked('record',{...record,unitPrice:'secret'});
+    await blocked('record',{...record,evidenceHashes:['invalid']});
+    const e=await rpc('record',record);
+    assert.equal(e.amount,record.amount);
+    assert.deepEqual(await rpc('record',record),e);
+    await blocked('record',{...record,amount:'1'});
+    await blocked('decide',{eventId:id,decision:'confirmed',reasonCode:'accepted'});
+    await blocked('grant',{eventId:id,recipientNumber:'5554446664',hours:24,consentVersion:'2026-09-20'});
+    await login(outsider);assert.equal((await rpc('state')).events.length,0);
+    await blocked('decide',{eventId:id,decision:'confirmed',reasonCode:'accepted'});
+    await login(buyer);await rpc('decide',{eventId:id,decision:'confirmed',reasonCode:'accepted'});
+    await blocked('decide',{eventId:id,decision:'disputed',reasonCode:'amount'});
+    await login(staff);await blocked('grant',{eventId:id,recipientNumber:'5554446664',hours:24,consentVersion:'2026-09-20'});
+    await login(supplier);
+    await blocked('grant',{eventId:id,recipientNumber:'5554446664',hours:24,consentVersion:'bad'});
+    const g=await rpc('grant',{eventId:id,recipientNumber:'5554446664',hours:24,consentVersion:'2026-09-20'});
+    await login(bank);assert.equal((await rpc('state')).events.length,0);
+    const packet=await rpc('export_grant',{grantId:g.id});assert.equal(packet.event.amount,record.amount);
+    for(const key of ['quantity','unit_price','item_id','memo','storage_path'])assert.ok(!(key in packet.event));
+    assert.equal(packet.confirmation.actor_id,buyer);assert.equal(packet.lineage.length,1);
+    await login(outsider);await blocked('read_grant',{grantId:g.id});
+    await login(supplier);await rpc('revoke',{grantId:g.id});
+    await login(bank);await blocked('read_grant',{grantId:g.id});
+    await login(supplier);
+    const g2=await rpc('grant',{eventId:id,recipientNumber:'5554446664',hours:1,consentVersion:'2026-09-20'});
+    const correction={...record,id:randomUUID(),previousId:id,reasonCode:'correction',amount:'10.0000'};
+    await rpc('record',correction);
+    await blocked('record',{...correction,id:randomUUID()});
+    await login(bank);await blocked('read_grant',{grantId:g2.id});
+    await login(buyer);await rpc('decide',{eventId:correction.id,decision:'confirmed',reasonCode:'accepted'});
+    await login(supplier);
+    const g3=await rpc('grant',{eventId:correction.id,recipientNumber:'5554446664',hours:24,consentVersion:'2026-09-20'});
+    await db.exec('reset role');
+    const expired=(await db.query(`insert into app.disclosure_grants(event_id,supplier_id,recipient_id,purpose,granted_by,granted_at,expires_at)
+      values($1,$2,$3,'receivable_evidence_review',$4,now()-interval '2 hours',now()-interval '1 hour') returning id`,
+      [correction.id,cs,cf,supplier])).rows[0].id;
+    await login(bank);await blocked('read_grant',{grantId:expired});await blocked('export_grant',{grantId:expired});
+    await login(supplier);
+    await rpc('member_access',{userId:staff,role:'staff',active:false});
+    await login(staff);await blocked('state');assert.equal((await db.query('select app.current_company_id() c')).rows[0].c,null);
+    await login(supplier);
+    await blocked('member_access',{userId:supplier,role:'staff',active:false});
+    await blocked('member_access',{userId:outsider,role:'admin',active:false});
+    const legacy=await rpc('legacy_export');assert.equal(legacy.payload.companyId,cs);
+    await blocked('legacy_receipt',{exportId:legacy.exportId,payloadHash:'bad',backupHash:'a'.repeat(64)});
+    await rpc('legacy_receipt',{exportId:legacy.exportId,payloadHash:legacy.payloadHash,backupHash:'a'.repeat(64)});
+    await db.exec('reset role');
+    // Even the ordinary table owner must encounter immutable guards.
+    await assert.rejects(()=>db.query('update app.ledger_events set amount=1 where id=$1',[id]));
+    await assert.rejects(()=>db.exec('truncate app.security_events'));
+    await db.query('delete from app.approved_institutions where company_id=$1',[cf]);
+    await login(bank);await blocked('read_grant',{grantId:g3.id});
+    await login(supplier);
+    let throttled=false;for(let i=0;i<125;i++){if((await rpc('state')).error==='RATE_LIMITED'){throttled=true;break;}}
+    assert.equal(throttled,true);
+    await db.exec('reset role');
+    const logs=(await db.query('select * from app.security_events order by id')).rows;
+    assert.ok(logs.some(l=>l.action==='disclosure.downloaded'));
+    assert.ok(logs.some(l=>l.action==='member.access_changed'));
+    assert.equal(logs[0].previous_hash,'0'.repeat(64));
+    for(let i=1;i<logs.length;i++)assert.equal(logs[i].previous_hash,logs[i-1].event_hash);
+    for(const log of logs)assert.equal(createHash('sha256').update(log.previous_hash+log.canonical_body).digest('hex'),log.event_hash);
+    assert.ok(logs.some(l=>l.action==='request.denied'));
+  } finally {await db.close();}
+});
+
+test('legacy cleanup requires a current backup and preserves minimum historical lineage',async()=>{
+  const db=await testDatabase({beforeSecurity:true});
+  const user=randomUUID(),company=randomUUID(),buyer=randomUUID(),item=randomUUID(),partner=randomUUID(),transaction=randomUUID();
+  try{
+    await db.query("insert into auth.users(id,email) values($1,'migration@test.local')",[user]);
+    await db.query("insert into public.companies(id,name,business_registration_number,representative_name,company_type) values($1,'Migration','8881112222','대표','supplier'),($2,'Buyer','9992223331','대표','buyer')",[company,buyer]);
+    await db.query("insert into public.users(id,company_id,name,email,role) values($1,$2,'관리자','migration@test.local','admin')",[user,company]);
+    await db.query("insert into public.items(id,company_id,item_code,name,unit,item_type) values($1,$2,'PRIVATE-CODE','PRIVATE-NAME','EA','finished_goods')",[item,company]);
+    await db.query("insert into public.partners(id,company_id,name,partner_type,business_registration_number,partner_company_id) values($1,$2,'PRIVATE-CUSTOMER','customer','9992223331',$3)",[partner,company,buyer]);
+    await db.query("insert into public.inventory_transactions(id,company_id,item_id,partner_id,transaction_type,quantity,unit_price,transaction_date,created_by) values($1,$2,$3,$4,'outbound',2,17.3519,'2026-09-20',$5)",[transaction,company,item,partner,user]);
+    const {readdir}=await import('node:fs/promises');
+    for(const file of (await readdir('supabase/migrations')).filter(f=>f.endsWith('.sql')&&f>='0044').sort())await db.exec(await readFile('supabase/migrations/'+file,'utf8'));
+    async function login(){await db.exec('reset role');await db.query("select set_config('request.jwt.claims',$1,false)",[JSON.stringify({sub:user,aal:'aal2'})]);await db.exec('set role authenticated');}
+    async function rpc(op,payload={}){await db.exec('reset role; set role napum_gateway');try{return(await db.query('select public.secure_workspace($1,$2) value',[op,JSON.stringify(payload)])).rows[0].value;}finally{await db.exec('reset role; set role authenticated');}}
+    async function receipt(){await login();const out=await rpc('legacy_export');assert.equal(out.payload.transactions[0].unit_price,'17.3519');await rpc('legacy_receipt',{exportId:out.exportId,payloadHash:out.payloadHash,backupHash:'e'.repeat(64)});await db.exec('reset role');}
+    await receipt();
+    const purge=await readFile('supabase/operations/purge_legacy_after_verified_backup.sql','utf8');
+    await assert.rejects(()=>db.exec(purge));await db.exec('rollback');
+    await db.exec("select set_config('app.legacy_purge_ticket','SEC-TEST-001',false),set_config('app.legacy_restore_verified','yes',false)");
+    // An old receipt must not authorize deletion after any source row changes.
+    await db.query("update public.items set name='CHANGED-PRIVATE' where id=$1",[item]);
+    await assert.rejects(()=>db.exec(purge));await db.exec('rollback');
+    await receipt();
+    await db.exec("insert into storage.objects(bucket_id,name) values('evidence','legacy/object.enc')");
+    await assert.rejects(()=>db.exec(purge));await db.exec('rollback');
+    await db.exec("delete from storage.objects where bucket_id='evidence'");
+    await db.exec(purge);
+    assert.equal((await db.query("select to_regclass('public.items') value")).rows[0].value,null);
+    const lineage=(await db.query('select * from app.legacy_lineage')).rows[0];
+    assert.equal(lineage.id,transaction);assert.equal(lineage.amount,'34.7038');
+    for(const privateField of ['quantity','unit_price','item_id','name','contact_email'])assert.ok(!(privateField in lineage));
+    await login();assert.ok(!(await rpc('state')).error);
+    await assert.rejects(()=>db.exec('select * from app.legacy_lineage'));
+    // Profile and unrelated Auth/member tables still work after the old FK graph is removed.
+    assert.equal((await db.query('select public.security_profile() value')).rows[0].value.id,user);
+    await db.exec('reset role');
+    const newcomer=randomUUID();
+    await db.query("insert into auth.users(id,email,email_confirmed_at) values($1,'newcomer@test.local',now())",[newcomer]);
+    const expires=(await db.query("select now()+interval '10 minutes' value")).rows[0].value;
+    const token=(await db.query("select app.business_verification_token('7778899990','2020-01-01','대표',$1,$2) value",[newcomer,expires])).rows[0].value;
+    await db.query("select set_config('request.jwt.claims',$1,false)",[JSON.stringify({sub:newcomer,aal:'aal2'})]);
+    await db.exec('set role authenticated');
+    const created=(await db.query(`select (public.bootstrap_company_and_owner('7778899990','신규기업','대표','supplier','새 관리자',
+      '2020-01-01',$1,$2)).id id`,[token,expires])).rows[0];
+    assert.ok(created.id);
+    assert.equal((await db.query('select public.security_profile() value')).rows[0].value.companies.id,created.id);
+  }finally{await db.close();}
+});
+
+test('invitations preserve tenant/admin isolation and require MFA plus verified email',async()=>{
+  const db=await testDatabase();
+  const admin=randomUUID(),staff=randomUUID(),outsider=randomUUID(),invitee=randomUUID(),unverified=randomUUID();
+  const company=randomUUID(),otherCompany=randomUUID();
+  async function login(id,aal='aal2'){
+    await db.exec('reset role');
+    await db.query("select set_config('request.jwt.claims',$1,false)",[JSON.stringify({sub:id,aal})]);
+    await db.exec('set role authenticated');
+  }
+  try{
+    for(const id of [admin,staff,outsider,invitee,unverified])await db.query(
+      'insert into auth.users(id,email,email_confirmed_at) values($1,$2,$3)',[id,`${id}@test.local`,id===unverified?null:new Date()]);
+    await db.query(`insert into public.companies(id,name,business_registration_number,representative_name,company_type)
+      values($1,'기업A','8881112222','대표','supplier'),($2,'기업B','9992223331','대표','buyer')`,[company,otherCompany]);
+    for(const [id,c,role] of [[admin,company,'admin'],[staff,company,'staff'],[outsider,otherCompany,'admin']])
+      await db.query("insert into public.users(id,company_id,name,email,role) values($1,$2,'구성원',$3,$4)",[id,c,`${id}@test.local`,role]);
+    await login(admin);
+    const invitation=(await db.query('select (public.invite_user($1)).id id',[`${invitee}@test.local`])).rows[0].id;
+    const unverifiedInvitation=(await db.query('select (public.invite_user($1)).id id',[`${unverified}@test.local`])).rows[0].id;
+    for(const id of [staff,outsider]){
+      await login(id);
+      await assert.rejects(()=>db.query('select public.revoke_invitation($1)',[invitation]));
+      await assert.rejects(()=>db.query("select public.accept_invitation($1,'위조')",[invitation]));
+    }
+    await login(staff);await assert.rejects(()=>db.query("select public.invite_user('test@test.local')"));
+    await login(invitee,'aal1');
+    await assert.rejects(()=>db.exec('select * from public.get_my_invitations()'));
+    await assert.rejects(()=>db.query("select public.accept_invitation($1,'직원')",[invitation]));
+    await login(unverified);
+    await assert.rejects(()=>db.query("select public.accept_invitation($1,'미인증')",[unverifiedInvitation]));
+    await login(invitee);
+    assert.equal((await db.query('select * from public.get_my_invitations()')).rows[0].invitation_id,invitation);
+    assert.equal((await db.query("select (public.accept_invitation($1,'직원')).company_id company",[invitation])).rows[0].company,company);
+    await login(admin);
+    await assert.rejects(()=>db.query('select public.revoke_invitation($1)',[invitation]));
+    await db.query('select public.revoke_invitation($1)',[unverifiedInvitation]);
+    await db.exec('reset role');
+    assert.ok((await db.query('select revoked_at from public.user_invitations where id=$1',[unverifiedInvitation])).rows[0].revoked_at);
+  }finally{await db.close();}
+});

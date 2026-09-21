@@ -4,91 +4,165 @@ import { getSessionProfile, signOut } from '@/app/actions/auth';
 import { Badge, COMPANY_TYPE_LABEL, formatBusinessNumber } from '@/components/ui';
 import { NavLink } from './nav-link';
 
-const SUPPLIER_NAV = [
-  { href: '/dashboard', label: '대시보드' },
-  { href: '/partners', label: '거래처' },
-  { href: '/items', label: '품목' },
-  { href: '/inventory', label: '입출고' },
-  { href: '/deliveries', label: '납품 확인' },
-  { href: '/tax-invoices', label: '세금계산서' },
-  { href: '/evidence', label: '증빙' },
-  { href: '/access', label: '열람 요청' },
-  { href: '/audit', label: '감사 로그' },
-  { href: '/settings', label: '설정' },
+interface NavItem { href: string; label: string }
+interface NavGroup { label: string; items: NavItem[] }
+
+const SUPPLIER_NAV: NavGroup[] = [
+  { label: '장부', items: [
+    { href: '/dashboard', label: '홈' },
+    { href: '/partners', label: '거래처' },
+    { href: '/items', label: '품목' },
+    { href: '/inventory', label: '입출고' },
+    { href: '/imports', label: '파일 가져오기' },
+    { href: '/tax-invoices', label: '세금계산서' },
+    { href: '/evidence', label: '원본 보관' },
+  ] },
+  { label: '확인과 금융', items: [
+    { href: '/deliveries', label: '납품 확인' },
+    { href: '/financing', label: '금융 준비' },
+    { href: '/access', label: '제공 동의' },
+    { href: '/audit', label: '이용 기록' },
+  ] },
+  { label: '관리', items: [{ href: '/settings', label: '기업 설정' }] },
 ];
 
-const FINANCIAL_NAV = [
-  { href: '/dashboard', label: '대시보드' },
-  { href: '/access', label: '열람 요청' },
-  { href: '/inbox', label: '수신함' },
-  { href: '/audit', label: '감사 로그' },
-  { href: '/settings', label: '설정' },
+const FINANCIAL_NAV: NavGroup[] = [
+  { label: '검토', items: [
+    { href: '/dashboard', label: '홈' },
+    { href: '/financing', label: '금융 검토' },
+    { href: '/inbox', label: '검토 자료' },
+    { href: '/access', label: '요청 이력' },
+  ] },
+  { label: '보안', items: [
+    { href: '/audit', label: '이용 기록' },
+    { href: '/settings', label: '기업 설정' },
+  ] },
 ];
 
 export default async function AppLayout({ children }: LayoutProps<'/'>) {
   const session = await getSessionProfile();
 
   if (!session.authenticated) redirect('/login');
+  if (session.requiresReauthentication) redirect('/session-recovery');
+  if (session.requiresMfa) redirect('/mfa');
+  if (session.platformAdmin) redirect('/platform-admin');
+  if (session.suspended) redirect('/suspended');
   if (!session.profile) redirect('/onboarding');
+  if (
+    session.profile.company.company_type === 'financial_institution'
+    && !session.profile.company.institution_approved
+  ) redirect('/institution-review');
 
   const { profile } = session;
   const isFinancial = profile.company.company_type === 'financial_institution';
-  const nav = isFinancial ? FINANCIAL_NAV : SUPPLIER_NAV;
+  const navGroups = isFinancial ? FINANCIAL_NAV : SUPPLIER_NAV;
+  const mobileNav = navGroups.flatMap((group) => group.items);
 
   return (
-    <div className="flex min-h-full flex-col">
-      <header className="border-b border-line bg-surface">
-        <div className="mx-auto flex w-full max-w-7xl flex-wrap items-center justify-between gap-3 px-4 py-3">
-          <div className="flex items-baseline gap-2 sm:gap-3">
-            <span className="hidden text-[13px] font-semibold tracking-tight lg:inline">
-              매출채권 증빙 플랫폼
-            </span>
-            <span className="hidden text-line-strong lg:inline">|</span>
-            <span className="font-semibold">{profile.company.name}</span>
+    <div className="min-h-full lg:grid lg:grid-cols-[232px_minmax(0,1fr)]">
+      <a
+        href="#main-content"
+        className="sr-only z-50 rounded-lg bg-accent px-4 py-2 text-white focus:not-sr-only focus:fixed focus:left-4 focus:top-4"
+      >
+        본문으로 바로가기
+      </a>
+
+      <aside className="sticky top-0 hidden h-screen flex-col border-r border-line bg-surface px-3 py-5 lg:flex">
+        <Link href="/dashboard" className="flex items-center gap-3 px-3 py-2">
+          <span
+            className="grid size-9 place-items-center rounded-xl bg-accent text-[16px] font-bold text-white shadow-[0_4px_12px_rgba(49,130,246,0.22)]"
+            aria-hidden
+          >
+            매
+          </span>
+          <span>
+            <span className="block text-[15px] font-bold tracking-[-0.02em]">매출채권 증빙</span>
+            <span className="block text-[11px] font-medium text-subtle">확인 가능한 거래 장부</span>
+          </span>
+        </Link>
+
+        <div className="mx-2 mt-4 rounded-2xl bg-background px-3.5 py-3.5">
+          <p className="truncate text-[14px] font-bold">{profile.company.name}</p>
+          <div className="mt-2 flex flex-wrap items-center gap-1.5">
             <Badge tone={isFinancial ? 'accent' : 'neutral'}>
               {COMPANY_TYPE_LABEL[profile.company.company_type]}
               {profile.company.tier ? ` · ${profile.company.tier}차` : ''}
             </Badge>
-            <span className="mono hidden text-[12px] text-subtle sm:inline">
-              {formatBusinessNumber(profile.company.business_registration_number)}
-            </span>
           </div>
+          <p className="mono mt-2 text-[11px] text-subtle">
+            {formatBusinessNumber(profile.company.business_registration_number)}
+          </p>
+        </div>
 
-          <div className="flex items-center gap-3 text-[13px]">
-            <span className="hidden text-muted sm:inline">
-              {profile.name}
-              <span className="text-subtle"> · {profile.role === 'admin' ? '관리자' : '담당자'}</span>
-            </span>
+        <nav className="mt-5 min-h-0 flex-1 overflow-y-auto" aria-label="주요 메뉴">
+          {navGroups.map((group) => (
+            <div key={group.label} className="mb-5">
+              <p className="mb-1 px-3.5 text-[11px] font-semibold text-subtle">{group.label}</p>
+              <ul className="space-y-0.5">
+                {group.items.map((item) => (
+                  <li key={item.href}><NavLink href={item.href}>{item.label}</NavLink></li>
+                ))}
+              </ul>
+            </div>
+          ))}
+        </nav>
+
+        <div className="mx-2 rounded-2xl border border-line px-3.5 py-3 text-[12px] leading-5 text-muted">
+          <p className="font-semibold text-foreground">기기 보관 · 최소 공개</p>
+          <p className="mt-0.5">상세자료와 복호화 키는 플랫폼에 저장하지 않습니다.</p>
+        </div>
+        <div className="mt-3 flex items-center justify-between gap-2 px-3">
+          <div className="min-w-0">
+            <p className="truncate text-[13px] font-semibold">{profile.name}</p>
+            <p className="text-[11px] text-subtle">{profile.role === 'admin' ? '관리자' : '담당자'}</p>
+          </div>
+          <form action={signOut}>
+            <button
+              type="submit"
+              className="rounded-lg px-2 py-1.5 text-[12px] font-semibold text-muted hover:bg-background hover:text-foreground"
+            >
+              로그아웃
+            </button>
+          </form>
+        </div>
+      </aside>
+
+      <div className="flex min-h-screen min-w-0 flex-col">
+        <header className="sticky top-0 z-30 border-b border-line bg-surface/95 backdrop-blur lg:hidden">
+          <div className="flex items-center justify-between gap-3 px-4 py-3">
+            <div className="min-w-0">
+              <p className="truncate text-[15px] font-bold">{profile.company.name}</p>
+              <p className="text-[11px] text-subtle">추가 인증으로 보호 중</p>
+            </div>
             <form action={signOut}>
-              <button
-                type="submit"
-                className="rounded-md border border-line-strong px-2.5 py-1 font-medium hover:bg-accent-soft"
-              >
+              <button type="submit" className="rounded-xl border border-line px-3 py-2 text-[12px] font-semibold">
                 로그아웃
               </button>
             </form>
           </div>
-        </div>
+          <nav className="overflow-x-auto px-3 pb-2" aria-label="주요 메뉴">
+            <ul className="flex gap-1">
+              {mobileNav.map((item) => (
+                <li key={item.href}><NavLink href={item.href}>{item.label}</NavLink></li>
+              ))}
+            </ul>
+          </nav>
+        </header>
 
-        <nav className="mx-auto w-full max-w-7xl overflow-x-auto px-4">
-          <ul className="flex gap-1">
-            {nav.map((item) => (
-              <li key={item.href}>
-                <NavLink href={item.href}>{item.label}</NavLink>
-              </li>
-            ))}
-          </ul>
-        </nav>
-      </header>
+        <main
+          id="main-content"
+          className="mx-auto w-full max-w-[1180px] flex-1 px-4 py-7 sm:px-6 sm:py-9 xl:px-10"
+        >
+          {children}
+        </main>
 
-      <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-8">{children}</main>
-
-      <footer className="border-t border-line px-4 py-4 text-center text-[12px] text-subtle">
-        원본 파일은 브라우저에서 암호화되어 저장되며, 이 플랫폼은 복호화 키를 보관하지 않습니다.{' '}
-        <Link href="/audit" className="text-accent hover:underline">
-          모든 열람 기록 보기
-        </Link>
-      </footer>
+        <footer className="px-4 pb-7 text-center text-[12px] leading-5 text-subtle">
+          원본·단가·품목 상세와 복호화 키는 플랫폼에 저장하지 않습니다.{' '}
+          <Link href="/audit" className="font-semibold text-accent hover:underline">이용 기록 확인</Link>
+          {' · '}
+          <Link href="/trust" className="font-semibold text-accent hover:underline">데이터 보호 방식</Link>
+        </footer>
+      </div>
     </div>
   );
 }

@@ -53,11 +53,10 @@ export async function resolveActionContext(): Promise<ActionResult<ActionContext
     return fail('UNAUTHENTICATED', '로그인이 필요합니다.');
   }
 
-  const { data: profile, error: profileError } = await supabase
-    .from('users')
-    .select('id, company_id, role, companies!inner(company_type)')
-    .eq('id', authData.user.id)
-    .single();
+  const { data: rawProfile, error: profileError } = await supabase.rpc('security_profile');
+  const profile = rawProfile as unknown as {
+    id: string; company_id: string; role: UserRole; companies: { company_type: CompanyType };
+  } | null;
 
   if (profileError) {
     if (profileError.code === 'PGRST116') {
@@ -65,6 +64,8 @@ export async function resolveActionContext(): Promise<ActionResult<ActionContext
     }
     return { ok: false, error: toActionError(profileError) };
   }
+
+  if (!profile) return fail('FORBIDDEN', '기업 접근권한과 추가 인증을 확인해 주세요.');
 
   return {
     ok: true,

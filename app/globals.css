@@ -1,30 +1,29 @@
 @import "tailwindcss";
 
 /*
- * 디자인 방향: 재무 장부에 가까운 밀도와 정확성.
- * 금액·수량은 항상 tabular-nums 로 자리수를 맞추고, 색은 상태 전달에만 쓴다.
- * 다크 모드는 도입하지 않는다(문서 성격 + 상태색 대비 유지).
+ * 업무 화면은 소비자 금융 앱처럼 설명이 짧고 행동이 분명해야 한다.
+ * 장식보다 계층·간격·문장으로 구분하고, 상태색에는 항상 텍스트를 함께 둔다.
  */
 
 :root {
-  --background: #fbfbfc;
+  --background: #f7f8fa;
   --surface: #ffffff;
-  --foreground: #16181d;
-  --muted: #5c6470;
-  --subtle: #8b939f;
-  --border: #e3e5ea;
-  --border-strong: #cfd3da;
+  --foreground: #191f28;
+  --muted: #6b7684;
+  --subtle: #8b95a1;
+  --border: #e5e8eb;
+  --border-strong: #d1d6db;
 
-  --accent: #1f3f7a;
-  --accent-hover: #182f5c;
-  --accent-soft: #eef2fa;
+  --accent: #3182f6;
+  --accent-hover: #1b64da;
+  --accent-soft: #e8f3ff;
 
-  --ok: #17673f;
-  --ok-soft: #e8f4ed;
-  --warn: #8a5a00;
-  --warn-soft: #fdf3e2;
-  --danger: #a32222;
-  --danger-soft: #fceded;
+  --ok: #087f5b;
+  --ok-soft: #e8f8f2;
+  --warn: #9a6700;
+  --warn-soft: #fff4d6;
+  --danger: #d33b3b;
+  --danger-soft: #fff0f0;
 }
 
 @theme inline {
@@ -56,8 +55,14 @@ body {
   font-family: -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Pretendard",
     "Malgun Gothic", "Segoe UI", Roboto, sans-serif;
   -webkit-font-smoothing: antialiased;
-  font-size: 14px;
-  line-height: 1.5;
+  text-rendering: optimizeLegibility;
+  font-size: 15px;
+  line-height: 1.55;
+}
+
+::selection {
+  background: var(--accent-soft);
+  color: var(--foreground);
 }
 
 /* 금액·수량·식별자: 자리수 정렬 */
@@ -72,6 +77,24 @@ body {
 }
 
 *:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 1px;
+  outline: 3px solid color-mix(in srgb, var(--accent) 45%, transparent);
+  outline-offset: 2px;
+}
+
+button,
+a,
+input,
+select {
+  -webkit-tap-highlight-color: transparent;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    scroll-behavior: auto !important;
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+  }
 }

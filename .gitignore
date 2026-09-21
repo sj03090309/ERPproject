@@ -42,3 +42,8 @@ next-env.d.ts
 
 # 예시 파일은 커밋한다
 !.env.example
+
+/.next-security-browser/
+/services/security-gateway/security-gateway
+/supabase/.temp/
+/graphify-out/

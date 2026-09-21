@@ -1,0 +1,133 @@
+package main
+
+import (
+	"context"
+	"encoding/base64"
+	"encoding/json"
+	"errors"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+	"time"
+)
+
+func TestGatewayBoundary(t *testing.T) {
+	key := strings.Repeat("test-only-", 4)
+	executed := 0
+	g := gateway{secret: key, auth: func(_ context.Context, token string) (identity, error) {
+		if token == "bad" {
+			return identity{}, errors.New("bad")
+		}
+		if token == "aal1" {
+			return identity{"user", "aal1"}, nil
+		}
+		return identity{"user", "aal2"}, nil
+	}, execute: func(_ context.Context, _ identity, _ request) (json.RawMessage, error) {
+		executed++
+		return json.RawMessage(`{"ok":true}`), nil
+	}}
+	for _, tc := range []struct {
+		name, body, token, key string
+		status                 int
+	}{
+		{"valid", `{"operation":"state","payload":{}}`, "valid", key, 200},
+		{"key", `{"operation":"state","payload":{}}`, "valid", "", 403},
+		{"invalid token", `{"operation":"state","payload":{}}`, "bad", key, 401},
+		{"mfa", `{"operation":"state","payload":{}}`, "aal1", key, 403},
+		{"private field", `{"operation":"state","payload":{"unitPrice":"PRIVATE"}}`, "valid", key, 400},
+		{"unknown operation", `{"operation":"sql","payload":{}}`, "valid", key, 400},
+		{"duplicate", `{"operation":"state","operation":"state","payload":{}}`, "valid", key, 400},
+		{"nested duplicate", `{"operation":"member_access","payload":{"userId":"fff0eb01-558b-4314-91d6-9f8b3012875a","role":"admin","active":true,"active":false}}`, "valid", key, 400},
+		{"oversize", strings.Repeat("x", bodyLimit+1), "valid", key, 400},
+		{"null", `{"operation":"state","payload":null}`, "valid", key, 400},
+		{"trailing", `{"operation":"state","payload":{}} {}`, "valid", key, 400},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			r := httptest.NewRequest("POST", "/v1/workspace", strings.NewReader(tc.body))
+			r.Header.Set("Content-Type", "application/json")
+			r.Header.Set("Authorization", "Bearer "+tc.token)
+			r.Header.Set("X-Gateway-Key", tc.key)
+			w := httptest.NewRecorder()
+			g.ServeHTTP(w, r)
+			if w.Code != tc.status {
+				t.Fatalf("status %d, wanted %d", w.Code, tc.status)
+			}
+		})
+	}
+	if executed != 1 {
+		t.Fatalf("unauthorized request reached DB: %d", executed)
+	}
+}
+
+func TestHealthDoesNotExposeConfiguration(t *testing.T) {
+	g := gateway{ready: func(context.Context) error { return nil }}
+	r := httptest.NewRequest(http.MethodGet, "/healthz", nil)
+	w := httptest.NewRecorder()
+	g.ServeHTTP(w, r)
+	if w.Code != http.StatusOK || strings.TrimSpace(w.Body.String()) != `{"status":"ok"}` {
+		t.Fatalf("unexpected health response: %d %s", w.Code, w.Body.String())
+	}
+
+	g.ready = func(context.Context) error { return errors.New("database unavailable") }
+	w = httptest.NewRecorder()
+	g.ServeHTTP(w, r)
+	if w.Code != http.StatusServiceUnavailable || strings.Contains(w.Body.String(), "database") {
+		t.Fatalf("health failure leaked details: %d %s", w.Code, w.Body.String())
+	}
+}
+
+func TestAuthClaimsOnlyAfterValidation(t *testing.T) {
+	id := "fff0eb01-558b-4314-91d6-9f8b3012875a"
+	accepted := ""
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("Authorization") != "Bearer "+accepted || r.Header.Get("apikey") != "public-key" {
+			w.WriteHeader(401)
+			return
+		}
+		json.NewEncoder(w).Encode(map[string]string{"id": id})
+	}))
+	defer server.Close()
+	claims := map[string]any{"sub": id, "aal": "aal2", "aud": "authenticated", "role": "authenticated", "iss": server.URL + "/auth/v1", "exp": time.Now().Unix() + 60}
+	token := func() string {
+		raw, _ := json.Marshal(claims)
+		return "header." + base64.RawURLEncoding.EncodeToString(raw) + ".signature"
+	}
+	verify := authVerifier(server.URL, "public-key")
+	accepted = token()
+	if result, err := verify(context.Background(), accepted); err != nil || result.Sub != id {
+		t.Fatal("valid token rejected")
+	}
+	if _, err := verify(context.Background(), accepted+"tampered"); err == nil {
+		t.Fatal("unverified token accepted")
+	}
+	for field, value := range map[string]any{"iss": "https://other-project/auth/v1", "aud": "service_role", "role": "service_role", "sub": "aaa0eb01-558b-4314-91d6-9f8b3012875a", "exp": time.Now().Unix() - 1, "nbf": time.Now().Unix() + 60} {
+		before, had := claims[field]
+		claims[field] = value
+		accepted = token()
+		if _, err := verify(context.Background(), accepted); err == nil {
+			t.Fatalf("bad %s accepted", field)
+		}
+		if had {
+			claims[field] = before
+		} else {
+			delete(claims, field)
+		}
+	}
+}
+
+func FuzzJSONBoundary(f *testing.F) {
+	f.Add([]byte(`{"operation":"state","payload":{}}`))
+	f.Add([]byte(`{"operation":"state","payload":{"x":1,"x":2}}`))
+	f.Fuzz(func(t *testing.T, raw []byte) {
+		if len(raw) > bodyLimit {
+			return
+		}
+		if uniqueJSON(raw) {
+			var r request
+			if strictJSON(raw, &r) == nil {
+				validate(r)
+			}
+		}
+	})
+}
