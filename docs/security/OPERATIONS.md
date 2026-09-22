@@ -5,6 +5,7 @@
 ## 출시 전에 확인할 항목
 
 - 운영·검증·개발은 별도 Supabase 프로젝트, 별도 인증 사용자와 키, 별도 배포 환경을 사용한다. 운영 원문을 검증 환경으로 복제하지 않는다.
+- 로컬 테스트 웹이 운영 Supabase를 가리키면 테스트 계정이 곧 운영 계정이고 테스트 변경이 곧 운영 변경이다. 연결된 Vercel 운영 환경의 Supabase URL과 로컬 URL을 비교하고, 같으면 별도 검증 프로젝트를 준비하기 전까지 로컬 스택을 시작하지 않는다. 자동 비교는 `.vercel/.env.production.local` 또는 `NAPUM_PRODUCTION_SUPABASE_URL`이 있어야 가능하다.
 - 앱은 publishable key와 개별 세션만 사용한다. DB 소유자 비밀번호와 service_role은 앱·일반 개발자·CI에 배포하지 않는다.
 - DB/풀러의 외부 직접 접속을 차단하거나 승인된 운영망만 허용하고 SSL을 강제한다. Supabase Network Restrictions는 DB 직접 연결 통제이며 Auth/REST API 통제를 대신하지 않는다. VPC 사설 연결이 계약 요건이면 해당 상품/구조를 별도로 구성·시험한다. [네트워크 제한](https://supabase.com/docs/guides/platform/network-restrictions), [SSL 강제](https://supabase.com/docs/guides/platform/ssl-enforcement), [PrivateLink](https://supabase.com/docs/guides/platform/privatelink)
 - WAF에 요청 본문 크기·비정상 호출·로그인 공격 제한을 적용한다. 공급자 Auth 로그인/가입/재설정 호출제한과 유출 비밀번호 차단 지원 여부도 확인한다.

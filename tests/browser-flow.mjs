@@ -308,6 +308,9 @@ try{
   await login('operator','platform-admin');
   await page.getByRole('heading',{name:'플랫폼 운영자 보안 관리자님',exact:true}).waitFor();
   await page.getByRole('heading',{name:'고객 접근 긴급 제어',exact:true}).waitFor();
+  await page.getByText('최근 24시간 접근 거부 1건',{exact:true}).waitFor();
+  await page.getByRole('heading',{name:'문제가 생겼을 때 바로 할 일',exact:true}).waitFor();
+  assert.equal(await page.getByText('승인 대기, 알림 실패, 보안 이상이 감지되지 않았습니다.',{exact:true}).count(),0);
   assert.equal(await page.getByText('SensitiveWidget-PRIVATE',{exact:true}).count(),0);
   await page.getByLabel('사업자등록번호').fill('8881112222');
   await page.getByLabel('사건번호').fill('SEC-BROWSER-001');

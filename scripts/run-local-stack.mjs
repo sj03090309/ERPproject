@@ -1,8 +1,10 @@
 import { spawn } from 'node:child_process';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { assertLocalIsolation } from './lib/local-isolation.mjs';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
+await assertLocalIsolation(root);
 const webArgs = [join(root, 'node_modules/next/dist/bin/next'), 'dev'];
 const localHost = process.env.NAPUM_LOCAL_WEB_HOST?.trim();
 const localPort = process.env.NAPUM_LOCAL_WEB_PORT?.trim();

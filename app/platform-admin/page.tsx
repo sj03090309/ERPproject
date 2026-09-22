@@ -96,6 +96,21 @@ export default async function PlatformAdminPage() {
       detail: '복구 근거가 확인된 건은 사고 대응 화면에서 접근을 다시 허용하세요.',
       href: '#incident-response', tone: 'danger' as const,
     } : null,
+    activeIncidentsResult && !activeIncidentsResult.ok ? {
+      title: '진행 중인 사건 목록을 불러오지 못했습니다',
+      detail: 'DB 적용 상태와 요청 제한을 확인하세요. 신고된 회사는 사업자번호와 사건번호로 개별 조회할 수 있습니다.',
+      href: '#incident-response', tone: 'danger' as const,
+    } : null,
+    overview.deniedSecurityEventCount24h > 0 ? {
+      title: `최근 24시간 접근 거부 ${overview.deniedSecurityEventCount24h.toLocaleString('ko-KR')}건`,
+      detail: '거부 기록만으로 침해를 단정하지 않습니다. 신고나 로그로 회사를 확인한 뒤 사건번호를 남기고 대상별 접근을 제어하세요.',
+      href: '#incident-response', tone: 'warn' as const,
+    } : null,
+    overview.rateLimitedSecurityEventCount24h > 0 ? {
+      title: `최근 24시간 요청 제한 ${overview.rateLimitedSecurityEventCount24h.toLocaleString('ko-KR')}건`,
+      detail: '반복 호출의 원인과 범위를 로그에서 확인하세요. 진행 중인 정상 작업이면 제한 창이 끝난 후 재시도합니다.',
+      href: '#security-health', tone: 'warn' as const,
+    } : null,
     !overview.securityChainRecentHealthy ? {
       title: '최근 감사 체인의 무결성을 확인할 수 없습니다',
       detail: `최근 ${overview.securityChainCheckedCount.toLocaleString('ko-KR')}건을 기준으로 점검했습니다.`,
@@ -103,7 +118,12 @@ export default async function PlatformAdminPage() {
     } : null,
     consoleData.serviceHealth.gateway !== 'ok' ? {
       title: 'Go 보안 게이트웨이가 응답하지 않습니다',
-      detail: '고객 업무 요청이 실패할 수 있으므로 내부 게이트웨이 상태를 확인하세요.',
+      detail: '고객 업무 요청이 실패할 수 있습니다. 배포 로그와 DB 연결을 확인하고 배포 운영 절차에 따라 복구하세요.',
+      href: '#service-health', tone: 'danger' as const,
+    } : null,
+    consoleData.serviceHealth.publicSiteOrigin !== 'ok' ? {
+      title: '공개 서비스 주소 설정을 확인할 수 없습니다',
+      detail: '인증 메일과 비밀번호 재설정 링크가 잘못될 수 있으므로 배포 환경의 주소를 확인하세요.',
       href: '#service-health', tone: 'danger' as const,
     } : null,
   ].filter((task): task is NonNullable<typeof task> => task !== null) : [];
@@ -147,7 +167,7 @@ export default async function PlatformAdminPage() {
             <div className="grid gap-6 px-6 py-6 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-end sm:px-8 sm:py-7">
               <div>
                 <h2 id="attention-title" className="text-[22px] font-bold tracking-[-0.025em] sm:text-[26px]">
-                  {tasks.length ? `지금 확인할 일 ${tasks.length}개` : '지금 확인할 일이 없습니다'}
+                  {tasks.length ? `지금 확인할 일 ${tasks.length}개` : '이 화면에서 확인된 긴급 항목이 없습니다'}
                 </h2>
                 <p className="mt-2 max-w-2xl text-[14px] leading-6 text-inverse-muted">
                   고객 원문·장부·금액·복호화 키는 볼 수 없습니다. 회사 식별과 계정 제어는 사건번호가 있는 사고 대응에만 열립니다.
@@ -164,9 +184,19 @@ export default async function PlatformAdminPage() {
               </ul>
             ) : (
               <div className="bg-surface px-6 py-5 text-[14px] text-muted sm:px-8">
-                승인 대기, 알림 실패, 보안 이상이 감지되지 않았습니다.
+                마지막 조회 기준 게이트웨이와 최근 감사 체인이 정상입니다. 이 화면은 자동 경보나 전체 서비스·인증·알림 상태를 보증하지 않습니다.
               </div>
             )}
+          </section>
+
+          <section className="mt-6 rounded-[18px] border border-line bg-surface px-5 py-5" aria-labelledby="response-guide-title">
+            <h2 id="response-guide-title" className="font-bold">문제가 생겼을 때 바로 할 일</h2>
+            <ol className="mt-3 list-decimal space-y-2 pl-5 text-[13px] leading-6 text-muted">
+              <li>고객 신고·접근 거부: 내부 사건번호와 정확한 사업자번호를 확인하고 아래에서 회사 또는 해당 계정을 중지합니다. 복구는 본인 확인과 위협 차단 후 따로 진행합니다.</li>
+              <li>게이트웨이·DB 장애: 이 계정은 인프라 권한을 갖지 않습니다. 배포 운영자가 런타임 로그·DB 연결을 확인하고 검증된 배포로 복구해야 합니다.</li>
+              <li>감사 체인 이상: 변경을 서두르지 말고 독립 감사 사본을 보존한 뒤 운영 담당자와 원인·영향 범위를 확인합니다.</li>
+            </ol>
+            <p className="mt-3 text-[12px] leading-5 text-muted">수치는 화면을 연 시점의 조회 결과입니다. 자동 사고 탐지·알림과 기기에 이미 저장된 자료의 회수는 제공하지 않습니다.</p>
           </section>
 
           <section className="mt-6 overflow-hidden rounded-[20px] border border-line bg-surface" aria-label="보안 요약">

@@ -4,6 +4,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { resolveGoBinary } from './lib/go-binary.mjs';
+import { assertLocalIsolation } from './lib/local-isolation.mjs';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const serviceDir = join(root, 'services/security-gateway');
@@ -33,6 +34,7 @@ function run(command, args, options = {}) {
 }
 
 const gatewayEnv = parseEnv(await readFile(localEnvPath, 'utf8'));
+await assertLocalIsolation(root, gatewayEnv.SUPABASE_URL);
 for (const name of ['SUPABASE_URL', 'SUPABASE_PUBLISHABLE_KEY', 'GATEWAY_SHARED_KEY', 'GATEWAY_DATABASE_URL']) {
   if (!gatewayEnv[name]) throw new Error(`${localEnvPath}에 ${name} 설정이 필요합니다.`);
 }

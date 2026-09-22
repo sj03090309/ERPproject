@@ -56,7 +56,7 @@ NAPUM_BROWSER_ENGINE=webkit npm run test:browser
 
 ## 로컬 테스트 서버
 
-로컬 테스트 서버는 외부 네트워크에 열리지 않고 `127.0.0.1`에서만 실행됩니다. 시작·중지·상태 확인은 아래 명령만 사용하면 됩니다.
+로컬 테스트 서버는 외부 네트워크에 열리지 않고 `127.0.0.1`에서만 실행됩니다. 다만 브라우저 주소가 로컬이어도 Supabase가 같으면 운영 계정·고객 DB를 그대로 사용합니다. `.env.local`과 연결된 `.vercel/.env.production.local`의 Supabase 프로젝트가 같으면 로컬 웹/게이트웨이 시작을 거부합니다. 별도 검증 프로젝트와 게이트웨이 연결을 구성한 후 아래 명령을 사용하세요. 운영 URL을 로컬에서 확인할 수 없는 체크아웃에서는 자동 비교가 불가능하므로 `NAPUM_PRODUCTION_SUPABASE_URL`로 운영 프로젝트 URL을 전달하거나 시작 전 수동으로 비교하세요.
 
 ```sh
 npm run test:server:start
