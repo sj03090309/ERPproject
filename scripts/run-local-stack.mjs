@@ -3,9 +3,22 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
+const webArgs = [join(root, 'node_modules/next/dist/bin/next'), 'dev'];
+const localHost = process.env.NAPUM_LOCAL_WEB_HOST?.trim();
+const localPort = process.env.NAPUM_LOCAL_WEB_PORT?.trim();
+
+if (localHost) webArgs.push('--hostname', localHost);
+if (localPort) {
+  const port = Number(localPort);
+  if (!Number.isInteger(port) || port < 1024 || port > 65_535) {
+    throw new Error('NAPUM_LOCAL_WEB_PORT는 1024~65535 사이의 포트여야 합니다.');
+  }
+  webArgs.push('--port', String(port));
+}
+
 const processes = [
   spawn(process.execPath, ['scripts/run-security-gateway.mjs'], { cwd: root, stdio: 'inherit' }),
-  spawn(process.execPath, [join(root, 'node_modules/next/dist/bin/next'), 'dev'], { cwd: root, stdio: 'inherit' }),
+  spawn(process.execPath, webArgs, { cwd: root, stdio: 'inherit' }),
 ];
 
 let stopping = false;

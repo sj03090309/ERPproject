@@ -47,3 +47,4 @@ next-env.d.ts
 /services/security-gateway/security-gateway
 /supabase/.temp/
 /graphify-out/
+/.napum-local/

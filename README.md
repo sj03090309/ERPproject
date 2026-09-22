@@ -54,6 +54,18 @@ npm run test:browser
 NAPUM_BROWSER_ENGINE=webkit npm run test:browser
 ```
 
+## 로컬 테스트 서버
+
+로컬 테스트 서버는 외부 네트워크에 열리지 않고 `127.0.0.1`에서만 실행됩니다. 시작·중지·상태 확인은 아래 명령만 사용하면 됩니다.
+
+```sh
+npm run test:server:start
+npm run test:server:status
+npm run test:server:stop
+```
+
+기본 주소는 `http://127.0.0.1:3000`이며, 로그 위치는 `npm run test:server:logs`로 확인합니다. 다른 포트가 필요하면 `NAPUM_TEST_SERVER_PORT=3100 npm run test:server:start`를 사용합니다. 터미널에서 로그를 직접 보며 작업할 때는 기존 `npm run dev:full`을 사용하고 `Ctrl+C`로 종료합니다.
+
 필수 환경변수는 `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`, 운영 환경의 HTTPS `NEXT_PUBLIC_SITE_URL`입니다. 앱에 DB 소유자 키나 `service_role` 키를 두지 않습니다.
 
 ## 배포
