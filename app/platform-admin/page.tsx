@@ -3,6 +3,7 @@ import { redirect } from 'next/navigation';
 import { getSessionProfile, signOut } from '@/app/actions/auth';
 import {
   getPlatformAdminConsole,
+  getPlatformActiveIncidents,
   type PlatformServiceHealth,
 } from '@/app/actions/platform-admin';
 import {
@@ -76,6 +77,9 @@ export default async function PlatformAdminPage() {
   const consoleResult = await getPlatformAdminConsole();
 
   const consoleData = consoleResult.ok ? consoleResult.data : null;
+  const activeIncidentsResult = consoleData?.migrationReady
+    ? await getPlatformActiveIncidents()
+    : null;
   const overview = consoleData?.overview;
   const migrationDetail = consoleData?.incidentResponseReady
     ? '0056 마이그레이션을 적용하면 속도 제한이 포함된 사고 대응 권한과 감사기록을 사용할 수 있습니다.'
@@ -182,10 +186,15 @@ export default async function PlatformAdminPage() {
             </div>
           </section>
 
-          {consoleData.incidentResponseReady ? <PlatformIncidentControls /> : (
+          {consoleData.migrationReady ? (
+            <PlatformIncidentControls
+              activeIncidents={activeIncidentsResult?.ok ? activeIncidentsResult.data : null}
+              activeIncidentCount={overview.activeCompanyHoldCount}
+            />
+          ) : (
             <section id="incident-response" className="mt-10 scroll-mt-6" aria-labelledby="incident-response-title">
               <Alert tone="warn" title="사고 대응 DB 업데이트가 필요합니다">
-                0055와 0056 마이그레이션을 적용하기 전에는 고객 계정 조회·중지·복구를 열지 않습니다. 현재 보안 요약과 관리자 목록만 확인할 수 있습니다.
+                0055와 0056 마이그레이션을 모두 적용하기 전에는 고객 계정 조회·중지·복구를 열지 않습니다. 현재 보안 요약과 관리자 목록만 확인할 수 있습니다.
               </Alert>
             </section>
           )}

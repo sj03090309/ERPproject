@@ -926,6 +926,7 @@ export type Database = {
         Returns: Json
       }
       platform_admin_console: { Args: Record<PropertyKey, never>; Returns: Json }
+      platform_admin_active_incidents: { Args: Record<PropertyKey, never>; Returns: Json }
       platform_admin_incident_target: {
         Args: {
           p_business_registration_number: string

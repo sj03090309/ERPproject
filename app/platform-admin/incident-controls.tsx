@@ -5,6 +5,7 @@ import {
   lookupPlatformIncidentTarget,
   setPlatformCompanyHold,
   setPlatformCustomerUserActive,
+  type PlatformActiveIncident,
   type PlatformIncidentTarget,
 } from '@/app/actions/platform-admin';
 import {
@@ -66,12 +67,39 @@ function IncidentReferenceField({ defaultValue }: { defaultValue: string }) {
   );
 }
 
-export function PlatformIncidentControls() {
+export function PlatformIncidentControls({
+  activeIncidents,
+  activeIncidentCount,
+}: {
+  activeIncidents: PlatformActiveIncident[] | null;
+  activeIncidentCount: number;
+}) {
   const [target, setTarget] = useState<PlatformIncidentTarget | null>(null);
   const [searched, setSearched] = useState(false);
   const [incidentReference, setIncidentReference] = useState('');
   const [notice, setNotice] = useState<Notice | null>(null);
   const [pending, startTransition] = useTransition();
+
+  function lookupTarget(businessRegistrationNumber: string, reference: string) {
+    setNotice(null);
+    startTransition(async () => {
+      const result = await lookupPlatformIncidentTarget({
+        businessRegistrationNumber,
+        incidentReference: reference,
+      });
+      setSearched(true);
+      if (!result.ok) {
+        setTarget(null);
+        setNotice({ tone: 'danger', text: result.error.message });
+        return;
+      }
+      setTarget(result.data);
+      setIncidentReference(reference);
+      setNotice(result.data
+        ? { tone: 'ok', text: '지정한 회사의 사고 대응 상태를 불러왔습니다.' }
+        : { tone: 'warn', text: '일치하는 협력사 또는 구매기업이 없습니다.' });
+    });
+  }
 
   return (
     <section id="incident-response" className="mt-10 scroll-mt-6" aria-labelledby="incident-response-title">
@@ -96,6 +124,38 @@ export function PlatformIncidentControls() {
           </div>
         </div>
 
+        <div className="border-b border-line px-5 py-5 sm:px-7">
+          <div className="flex flex-wrap items-end justify-between gap-2">
+            <div>
+              <h3 className="text-[16px] font-bold">현재 조치 중인 회사</h3>
+              <p className="mt-1 text-[12px] text-muted">접근 중지 상태인 회사만 표시합니다. 후속 조치는 대상 확인 후 진행됩니다.</p>
+            </div>
+            <Badge tone={activeIncidentCount ? 'danger' : 'ok'}>{activeIncidentCount.toLocaleString('ko-KR')}곳 통제 중</Badge>
+          </div>
+          {activeIncidents === null ? (
+            <div className="mt-4"><Alert tone="warn">조치 목록을 불러오지 못했습니다. 0057 DB 업데이트를 확인하세요. 사업자등록번호로 개별 대응은 계속할 수 있습니다.</Alert></div>
+          ) : activeIncidents.length ? (
+            <div className="mt-4 divide-y divide-line overflow-hidden rounded-2xl border border-line">
+              {activeIncidents.map((incident) => (
+                <div key={incident.businessRegistrationNumber} className="flex flex-wrap items-center justify-between gap-3 px-4 py-3">
+                  <div className="min-w-0">
+                    <p className="font-bold">{incident.companyName}</p>
+                    <p className="mt-1 text-[12px] text-muted">{incident.incidentReference} · {formatDateTime(incident.changedAt)} · {REASON_LABEL[incident.reasonCode]}</p>
+                  </div>
+                  <Button type="button" variant="secondary" size="sm" disabled={pending} onClick={() => lookupTarget(incident.businessRegistrationNumber, incident.incidentReference)}>
+                    대응 계속
+                  </Button>
+                </div>
+              ))}
+              {activeIncidentCount > activeIncidents.length ? (
+                <p className="px-4 py-3 text-[12px] text-muted">최근 20곳만 표시합니다. 나머지는 정확한 사업자등록번호로 조회하세요.</p>
+              ) : null}
+            </div>
+          ) : (
+            <p className="mt-4 rounded-xl bg-background px-4 py-3 text-[13px] text-muted">현재 중지된 회사가 없습니다.</p>
+          )}
+        </div>
+
         <form
           className="grid gap-4 px-5 py-5 sm:px-7 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] lg:items-end"
           onSubmit={(event) => {
@@ -103,24 +163,7 @@ export function PlatformIncidentControls() {
             const data = new FormData(event.currentTarget);
             const businessRegistrationNumber = normalizeBusinessNumber(data.get('businessRegistrationNumber'));
             const reference = normalizeReference(data.get('incidentReference'));
-            setNotice(null);
-            startTransition(async () => {
-              const result = await lookupPlatformIncidentTarget({
-                businessRegistrationNumber,
-                incidentReference: reference,
-              });
-              setSearched(true);
-              if (!result.ok) {
-                setTarget(null);
-                setNotice({ tone: 'danger', text: result.error.message });
-                return;
-              }
-              setTarget(result.data);
-              setIncidentReference(reference);
-              setNotice(result.data
-                ? { tone: 'ok', text: '지정한 회사의 사고 대응 상태를 불러왔습니다.' }
-                : { tone: 'warn', text: '일치하는 협력사 또는 구매기업이 없습니다.' });
-            });
+            lookupTarget(businessRegistrationNumber, reference);
           }}
         >
           <Field label="사업자등록번호" hint="하이픈 없이 10자리 · 정확히 일치할 때만 결과 표시" required>

@@ -104,6 +104,7 @@ test('platform administrator is MFA-bound, tenant-separated and limited to audit
     await assert.rejects(()=>db.exec('select public.platform_admin_overview()'),e=>e.code==='42501');
     await assert.rejects(()=>db.exec('select public.platform_admin_console()'),e=>e.code==='42501');
     await assert.rejects(()=>db.query("select public.platform_admin_incident_target('8881112222','SEC-TEST-001')"),e=>e.code==='42501');
+    await assert.rejects(()=>db.query('select public.platform_admin_active_incidents()'),e=>e.code==='42501');
     await assert.rejects(()=>db.query("select public.platform_admin_set_company_hold($1,true,'malicious_activity','SEC-TEST-001',true)",[company]),e=>e.code==='42501');
     await assert.rejects(()=>db.query("select public.platform_admin_set_customer_user_active($1,false,'malicious_activity','SEC-TEST-001',true)",[tenantAdmin]),e=>e.code==='42501');
     await assert.rejects(()=>db.query("select app.platform_admin_rate_allowed($1,'platform_console',60,null)",[tenantAdmin]),e=>e.code==='42501');
@@ -129,6 +130,7 @@ test('platform administrator is MFA-bound, tenant-separated and limited to audit
       'securityChainCheckedCount','securityChainRecentHealthy','securityEventCount24h',
     ]);
     assert.equal(consoleView.overview.activeCompanyHoldCount,0);
+    assert.deepEqual((await db.query('select public.platform_admin_active_incidents() value')).rows[0].value,{incidents:[]});
     assert.equal(JSON.stringify(consoleView).includes('고객사'),false);
     assert.equal(JSON.stringify(consoleView).includes('tenant@test.local'),false);
     for(const removed of ['companyCount','activeUserCount','suspendedUserCount','newCompanyCount30d']){
@@ -166,11 +168,19 @@ test('platform administrator is MFA-bound, tenant-separated and limited to audit
     assert.equal(companyHold.incidentReference,'SEC-TEST-001');
     assert.equal((await db.query("select public.platform_admin_incident_target('8881112222','SEC-TEST-001') value")).rows[0].value.access.held,true);
     assert.equal((await db.query('select public.platform_admin_console() value')).rows[0].value.overview.activeCompanyHoldCount,1);
+    const activeIncidents=(await db.query('select public.platform_admin_active_incidents() value')).rows[0].value.incidents;
+    assert.equal(activeIncidents.length,1);
+    assert.deepEqual(Object.keys(activeIncidents[0]).sort(),[
+      'businessRegistrationNumber','changedAt','companyName','incidentReference','reasonCode',
+    ]);
+    assert.equal(activeIncidents[0].businessRegistrationNumber,'8881112222');
+    assert.equal(activeIncidents[0].incidentReference,'SEC-TEST-001');
     await claims({sub:tenantAdmin,aal:'aal2'});
     assert.equal((await db.query('select public.security_session() value')).rows[0].value.suspended,true);
     assert.equal((await db.query('select app.current_company_id() value')).rows[0].value,null);
     await claims({sub:platformAdmin,aal:'aal2'});
     await db.query("select public.platform_admin_set_company_hold($1,false,'threat_contained','SEC-TEST-001',true)",[company]);
+    assert.deepEqual((await db.query('select public.platform_admin_active_incidents() value')).rows[0].value,{incidents:[]});
     await claims({sub:tenantAdmin,aal:'aal2'});
     const activeSecuritySession=(await db.query('select public.security_session() value')).rows[0].value;
     assert.deepEqual(activeSecuritySession,{provisioned:true,suspended:false});

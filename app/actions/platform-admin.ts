@@ -191,9 +191,22 @@ const incidentTargetSchema = z.object({
   }
 });
 
+const activeIncidentSchema = z.object({
+  companyName: z.string().min(1),
+  businessRegistrationNumber: z.string().regex(/^\d{10}$/),
+  reasonCode: suspensionReasonSchema,
+  incidentReference: incidentReferenceSchema,
+  changedAt: timestampSchema,
+}).strict();
+
+const activeIncidentsSchema = z.object({
+  incidents: z.array(activeIncidentSchema).max(20),
+}).strict();
+
 export type PlatformAdminOverview = z.infer<typeof overviewSchema>;
 export type PlatformAdministrator = z.infer<typeof administratorSchema>;
 export type PlatformIncidentTarget = z.infer<typeof incidentTargetSchema>;
+export type PlatformActiveIncident = z.infer<typeof activeIncidentSchema>;
 
 type ServiceState = 'ok' | 'configured' | 'not_configured' | 'unavailable';
 
@@ -281,6 +294,18 @@ export async function getPlatformAdminConsole(): Promise<ActionResult<PlatformAd
     incidentResponseReady,
     serviceHealth: externalServiceHealth(gateway),
   });
+}
+
+export async function getPlatformActiveIncidents(): Promise<ActionResult<PlatformActiveIncident[]>> {
+  const supabase = await createSupabaseServerClient();
+  const { data, error } = await supabase.rpc('platform_admin_active_incidents');
+  if (error) return { ok: false, error: toActionError(error) };
+  if (rateLimitedResultSchema.safeParse(data).success) {
+    return fail('RATE_LIMITED', '사고 목록 조회가 너무 잦습니다. 1분 후 다시 시도해 주세요.');
+  }
+  const parsed = activeIncidentsSchema.safeParse(data);
+  if (!parsed.success) return fail('UNEXPECTED', '사고 목록 응답을 검증하지 못했습니다.');
+  return ok(parsed.data.incidents);
 }
 
 export async function setPlatformAdministratorActive(

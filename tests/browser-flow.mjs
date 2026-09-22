@@ -88,10 +88,11 @@ const backend=createServer(async(req,res)=>{
   if(path==='/rest/v1/companies'&&req.method==='GET'&&user){res.end(JSON.stringify({encryption_salt:null,public_key_jwk:null,public_key_registered_at:null}));return;}
   if(path.startsWith('/rest/v1/rpc/')&&user){
     const name=path.split('/').at(-1);
-    if(!['platform_admin_session','platform_admin_console','platform_admin_incident_target','platform_admin_set_company_hold','platform_admin_set_customer_user_active','platform_admin_set_active','security_profile','security_session','secure_workspace'].includes(name)){res.statusCode=404;res.end('{}');return;}
+    if(!['platform_admin_session','platform_admin_console','platform_admin_active_incidents','platform_admin_incident_target','platform_admin_set_company_hold','platform_admin_set_customer_user_active','platform_admin_set_active','security_profile','security_session','secure_workspace'].includes(name)){res.statusCode=404;res.end('{}');return;}
     requests.push({name,body});
     if(name==='platform_admin_session'){res.end(JSON.stringify(user.id===users.operator.id?{userId:user.id,displayName:'플랫폼 운영자',email:user.email}:null));return;}
     if(name==='platform_admin_console'){if(user.id!==users.operator.id){res.statusCode=403;res.end(JSON.stringify({code:'42501',message:'platform_admin_required'}));return;}res.end(JSON.stringify(platformConsole()));return;}
+    if(name==='platform_admin_active_incidents'){if(user.id!==users.operator.id){res.statusCode=403;res.end(JSON.stringify({code:'42501',message:'platform_admin_required'}));return;}res.end(JSON.stringify({incidents:incidentState.held?[{companyName:'supplier',businessRegistrationNumber:'8881112222',reasonCode:incidentState.reasonCode,incidentReference:incidentState.incidentReference,changedAt:incidentState.changedAt}]:[]}));return;}
     if(name==='platform_admin_incident_target'){if(user.id!==users.operator.id){res.statusCode=403;res.end(JSON.stringify({code:'42501',message:'platform_admin_required'}));return;}res.end(JSON.stringify(body.p_business_registration_number==='8881112222'?platformIncidentTarget():null));return;}
     if(name==='platform_admin_set_company_hold'){incidentState.held=body.p_hold_active;incidentState.changedAt=new Date().toISOString();incidentState.reasonCode=body.p_reason_code;incidentState.incidentReference=body.p_incident_reference;res.end(JSON.stringify({companyId:users.supplier.company,held:incidentState.held,changedAt:incidentState.changedAt,reasonCode:body.p_reason_code,incidentReference:body.p_incident_reference}));return;}
     if(name==='platform_admin_set_customer_user_active'){const member=incidentState.members.find(candidate=>candidate.userId===body.p_user_id);if(member)member.active=body.p_active;res.end(JSON.stringify({userId:body.p_user_id,companyId:users.supplier.company,active:body.p_active,changedAt:new Date().toISOString(),reasonCode:body.p_reason_code,incidentReference:body.p_incident_reference}));return;}
@@ -320,6 +321,9 @@ try{
   await companyControl.getByRole('button',{name:'회사 전체 접근 중지',exact:true}).click();
   await page.getByRole('button',{name:'회사 접근 복구',exact:true}).waitFor();
   await page.getByText(/기존 세션도 다음 요청부터 차단됩니다/).waitFor();
+  await page.getByRole('button',{name:'대응 계속',exact:true}).waitFor();
+  await page.getByRole('button',{name:'대응 계속',exact:true}).click();
+  await page.getByText('지정한 회사의 사고 대응 상태를 불러왔습니다.',{exact:true}).waitFor();
   await page.screenshot({path:'/tmp/erp-platform-company-hold.png',fullPage:true});
   companyControl=page.getByRole('button',{name:'회사 접근 복구',exact:true}).locator('xpath=ancestor::form');
   await companyControl.getByRole('checkbox').check();
@@ -338,7 +342,7 @@ try{
   await memberControl.getByRole('checkbox').check();
   await memberControl.getByRole('button',{name:'이 계정 복구',exact:true}).click();
   await memberControl.getByText('접근 허용',{exact:true}).waitFor();
-  assert.equal(requests.filter(request=>request.name==='platform_admin_incident_target'&&request.body.p_incident_reference==='SEC-BROWSER-001').length,1);
+  assert.equal(requests.filter(request=>request.name==='platform_admin_incident_target'&&request.body.p_incident_reference==='SEC-BROWSER-001').length,2);
   assert.ok(requests.some(request=>request.name==='platform_admin_set_company_hold'&&request.body.p_hold_active===true));
   assert.ok(requests.some(request=>request.name==='platform_admin_set_customer_user_active'&&request.body.p_active===false));
   legacyPlatformConsole=true;
