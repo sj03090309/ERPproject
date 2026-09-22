@@ -77,11 +77,14 @@ export default async function PlatformAdminPage() {
 
   const consoleData = consoleResult.ok ? consoleResult.data : null;
   const overview = consoleData?.overview;
+  const migrationDetail = consoleData?.incidentResponseReady
+    ? '0056 마이그레이션을 적용하면 속도 제한이 포함된 사고 대응 권한과 감사기록을 사용할 수 있습니다.'
+    : '0055와 0056 마이그레이션을 적용하면 사고 대응 권한, 속도 제한, 감사기록을 사용할 수 있습니다.';
 
   const tasks = overview && consoleData ? [
     !consoleData.migrationReady ? {
       title: '보안 콘솔 DB 업데이트가 필요합니다',
-      detail: '0056 마이그레이션을 적용하면 속도 제한이 포함된 사고 대응 권한과 감사기록을 사용할 수 있습니다.',
+      detail: migrationDetail,
       href: '#service-health', tone: 'danger' as const,
     } : null,
     overview.activeCompanyHoldCount > 0 ? {
@@ -179,7 +182,13 @@ export default async function PlatformAdminPage() {
             </div>
           </section>
 
-          <PlatformIncidentControls />
+          {consoleData.incidentResponseReady ? <PlatformIncidentControls /> : (
+            <section id="incident-response" className="mt-10 scroll-mt-6" aria-labelledby="incident-response-title">
+              <Alert tone="warn" title="사고 대응 DB 업데이트가 필요합니다">
+                0055와 0056 마이그레이션을 적용하기 전에는 고객 계정 조회·중지·복구를 열지 않습니다. 현재 보안 요약과 관리자 목록만 확인할 수 있습니다.
+              </Alert>
+            </section>
+          )}
 
           <section id="service-health" className="mt-10 scroll-mt-6" aria-labelledby="service-health-title">
             <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
@@ -191,7 +200,15 @@ export default async function PlatformAdminPage() {
             </div>
             <div className="divide-y divide-line overflow-hidden rounded-[18px] border border-line bg-surface">
               {[
-                ['데이터베이스 권한 경계', consoleData.migrationReady ? consoleData.serviceHealth.database : 'unavailable', consoleData.migrationReady ? '은행 연결 종료 0054 · 사고 대응 0055 적용됨' : '0055 적용 필요'],
+                [
+                  '데이터베이스 권한 경계',
+                  consoleData.migrationReady ? consoleData.serviceHealth.database : 'unavailable',
+                  consoleData.migrationReady
+                    ? '은행 연결 종료 0054 · 사고 대응·호출 제한 0055~0056 적용됨'
+                    : consoleData.incidentResponseReady
+                      ? '0055 적용됨 · 호출 제한과 응답 상한을 위해 0056 적용 필요'
+                      : '사고 대응을 위해 0055와 0056 적용 필요',
+                ],
                 ['Go 보안 게이트웨이', consoleData.serviceHealth.gateway, '고객 업무 요청 검증 경로'],
                 ['국세청 사업자 진위확인', consoleData.serviceHealth.nationalTaxService, '인증키와 서명 비밀 설정 여부 · 실제 결과는 기업 인증 기록에서 확인'],
                 ['공개 서비스 주소', consoleData.serviceHealth.publicSiteOrigin, '비밀번호 재설정·인증 링크 기준 주소'],

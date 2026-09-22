@@ -8,15 +8,18 @@ import { fail, ok, toActionError, type ActionResult } from '@/lib/errors';
 
 const timestampSchema = z.string().datetime({ offset: true });
 
-const overviewSchema = z.object({
+const legacyOverviewSchema = z.object({
   platformAdminCount: z.number().int().nonnegative(),
-  activeCompanyHoldCount: z.number().int().nonnegative(),
   securityEventCount24h: z.number().int().nonnegative(),
   deniedSecurityEventCount24h: z.number().int().nonnegative(),
   rateLimitedSecurityEventCount24h: z.number().int().nonnegative(),
   lastSecurityEventAt: timestampSchema.nullable(),
   securityChainCheckedCount: z.number().int().nonnegative(),
   securityChainRecentHealthy: z.boolean(),
+});
+
+const overviewSchema = legacyOverviewSchema.extend({
+  activeCompanyHoldCount: z.number().int().nonnegative(),
 }).strict();
 
 const administratorSchema = z.object({
@@ -30,9 +33,12 @@ const administratorSchema = z.object({
 
 const consoleSchema = z.object({
   hardeningVersion: z.literal(56).optional(),
-  overview: overviewSchema,
+  // 0052~0054 may contain retired fields. They are stripped here and never
+  // reach the browser; the remaining minimal DTO still lets us show a safe,
+  // actionable migration warning instead of a generic failure.
+  overview: z.union([overviewSchema, legacyOverviewSchema]),
   administrators: z.array(administratorSchema),
-}).strict();
+});
 
 const administratorAccessSchema = z.object({
   userId: z.string().uuid(),
@@ -204,6 +210,7 @@ export interface PlatformAdminConsole {
   administrators: PlatformAdministrator[];
   serviceHealth: PlatformServiceHealth;
   migrationReady: boolean;
+  incidentResponseReady: boolean;
 }
 
 async function gatewayState(): Promise<ServiceState> {
@@ -262,9 +269,16 @@ export async function getPlatformAdminConsole(): Promise<ActionResult<PlatformAd
   const parsed = consoleSchema.safeParse(data);
   if (!parsed.success) return fail('UNEXPECTED', '관리자 보안 응답을 검증하지 못했습니다.');
   const { hardeningVersion, ...consoleData } = parsed.data;
+  const currentOverview = overviewSchema.safeParse(consoleData.overview);
+  const incidentResponseReady = currentOverview.success;
+  const overview: PlatformAdminOverview = currentOverview.success
+    ? currentOverview.data
+    : overviewSchema.parse({ ...consoleData.overview, activeCompanyHoldCount: 0 });
   return ok({
     ...consoleData,
+    overview,
     migrationReady: hardeningVersion === 56,
+    incidentResponseReady,
     serviceHealth: externalServiceHealth(gateway),
   });
 }

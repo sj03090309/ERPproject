@@ -54,7 +54,8 @@ const incidentState={
     {userId:users.supplierStaff.id,name:'공급기업 담당자',email:users.supplierStaff.email,role:'staff',active:true,createdAt:users.supplierStaff.created_at},
   ],
 };
-function platformConsole(){return {hardeningVersion:56,overview:{platformAdminCount:1,activeCompanyHoldCount:incidentState.held?1:0,securityEventCount24h:7,deniedSecurityEventCount24h:1,rateLimitedSecurityEventCount24h:0,lastSecurityEventAt:new Date().toISOString(),securityChainCheckedCount:7,securityChainRecentHealthy:true},administrators:[{userId:users.operator.id,displayName:'플랫폼 운영자',email:users.operator.email,active:true,createdAt:users.operator.created_at,emailConfirmed:true}]};}
+let legacyPlatformConsole=false;
+function platformConsole(){const overview={platformAdminCount:1,securityEventCount24h:7,deniedSecurityEventCount24h:1,rateLimitedSecurityEventCount24h:0,lastSecurityEventAt:new Date().toISOString(),securityChainCheckedCount:7,securityChainRecentHealthy:true};return {...(legacyPlatformConsole?{}:{hardeningVersion:56}),overview:legacyPlatformConsole?overview:{...overview,activeCompanyHoldCount:incidentState.held?1:0},administrators:[{userId:users.operator.id,displayName:'플랫폼 운영자',email:users.operator.email,active:true,createdAt:users.operator.created_at,emailConfirmed:true}]};}
 function platformIncidentTarget(){return {company:{id:users.supplier.company,name:'supplier',businessRegistrationNumber:'8881112222',companyType:'supplier',tier:null},access:{held:incidentState.held,changedAt:incidentState.changedAt,reasonCode:incidentState.reasonCode,incidentReference:incidentState.incidentReference},security:{deniedCount24h:1,rateLimitedCount24h:0,lastEventAt:new Date().toISOString()},members:incidentState.members,memberCount:incidentState.members.length,membersTruncated:false};}
 // PGlite's wire adapter uses one underlying session, so only Go owns it after
 // seeding. Auth/profile are fixture DTOs; business SQL and privilege tests are real.
@@ -340,6 +341,11 @@ try{
   assert.equal(requests.filter(request=>request.name==='platform_admin_incident_target'&&request.body.p_incident_reference==='SEC-BROWSER-001').length,1);
   assert.ok(requests.some(request=>request.name==='platform_admin_set_company_hold'&&request.body.p_hold_active===true));
   assert.ok(requests.some(request=>request.name==='platform_admin_set_customer_user_active'&&request.body.p_active===false));
+  legacyPlatformConsole=true;
+  await page.reload();
+  await page.getByText('보안 콘솔 DB 업데이트가 필요합니다',{exact:true}).waitFor();
+  await page.getByText('사고 대응 DB 업데이트가 필요합니다',{exact:true}).waitFor();
+  assert.equal(await page.getByRole('heading',{name:'고객 접근 긴급 제어',exact:true}).count(),0);
   await stopGateway();
   const unavailable=await fetch('http://127.0.0.1:3109/api/health');
   assert.equal(unavailable.status,503);
