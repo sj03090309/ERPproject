@@ -18,7 +18,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 2
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Make a read-only Supabase database request
         env:
           SUPABASE_HEARTBEAT_URL: ${{ secrets.SUPABASE_HEARTBEAT_URL }}
