@@ -70,12 +70,27 @@ npm run test:server:stop
 
 ## 배포
 
-기존 DB에는 `0044`부터 최신 `0057` 마이그레이션을 프런트엔드보다 먼저 적용합니다. `0054`는 금융기관 계정·기존 제공 경로를 차단하고, `0055`는 관리자 사고 대응, `0056`은 호출 제한·응답 상한·집계 최적화, `0057`은 진행 중인 사건 목록을 추가합니다. 운영 DB 변경 전에는 복구 가능한 백업을 확인합니다. 과거 이력은 감사용으로 보존됩니다.
+기존 DB에는 `0044`부터 최신 `0058` 마이그레이션을 프런트엔드보다 먼저 적용합니다. `0054`는 금융기관 계정·기존 제공 경로를 차단하고, `0055`는 관리자 사고 대응, `0056`은 호출 제한·응답 상한·집계 최적화, `0057`은 진행 중인 사건 목록, `0058`은 무료 요금제용 읽기 전용 DB 활동 확인을 추가합니다. 운영 DB 변경 전에는 복구 가능한 백업을 확인합니다. 과거 이력은 감사용으로 보존됩니다.
 
 ```sh
 npm run production:check
 npm run gateway:test
 ```
+
+### Supabase 무료 요금제 활동 확인 자동화
+
+`0058`을 적용한 뒤 GitHub 저장소의 **Settings → Secrets and variables → Actions**에 아래 두 값을 넣으면, 기본 브랜치의 `Supabase database heartbeat`가 매일 한 번 DB에 읽기 전용 요청을 보냅니다.
+
+- `SUPABASE_HEARTBEAT_URL`: `https://<project-ref>.supabase.co`
+- `SUPABASE_HEARTBEAT_PUBLISHABLE_KEY`: publishable key (`service_role`·`sb_secret_` 키 금지)
+
+즉시 확인은 아래 명령으로 합니다. 실패 시 GitHub Actions 작업이 빨갛게 표시되고, `HTTP 540`이면 Supabase Dashboard에서 **Resume project**를 누르면 됩니다.
+
+```sh
+npm run supabase:heartbeat
+```
+
+이 자동화는 회사 자료·사용자 정보·감사기록을 읽거나 쓰지 않습니다. Supabase의 무료 요금제 중지 기준은 Supabase가 결정하므로 중지 방지를 보장하지는 않습니다. GitHub의 예약 실행도 드물게 지연·누락될 수 있어, 중요한 서비스는 대시보드 경고와 수동 백업을 함께 확인합니다.
 
 운영 문서:
 

@@ -1,0 +1,25 @@
+name: Supabase database heartbeat
+
+on:
+  schedule:
+    # Daily at 02:17 UTC. Avoid the top of the hour, when scheduled jobs can be delayed.
+    - cron: '17 2 * * *'
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: supabase-database-heartbeat
+  cancel-in-progress: false
+
+jobs:
+  heartbeat:
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - uses: actions/checkout@v4
+      - name: Make a read-only Supabase database request
+        env:
+          SUPABASE_HEARTBEAT_URL: ${{ secrets.SUPABASE_HEARTBEAT_URL }}
+          SUPABASE_HEARTBEAT_PUBLISHABLE_KEY: ${{ secrets.SUPABASE_HEARTBEAT_PUBLISHABLE_KEY }}
+        run: node scripts/supabase-heartbeat.mjs

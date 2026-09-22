@@ -19,6 +19,7 @@
     "test:server:stop": "node scripts/local-test-server.mjs stop",
     "test:server:status": "node scripts/local-test-server.mjs status",
     "test:server:logs": "node scripts/local-test-server.mjs logs",
+    "supabase:heartbeat": "node --env-file-if-exists=.env.local scripts/supabase-heartbeat.mjs",
     "admin:bootstrap": "node scripts/bootstrap-platform-admin.mjs",
     "onprem:check": "node scripts/check-on-prem-config.mjs",
     "production:check": "node scripts/check-production-config.mjs",
