@@ -154,6 +154,8 @@ body {
   -moz-osx-font-smoothing: grayscale;
   text-rendering: optimizeLegibility;
   font-size: 15px;
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
   line-height: 1.55;
   transition:
     background-color var(--motion-base) var(--ease-standard),
@@ -185,10 +187,66 @@ body {
 .workspace-shell .ui-page-header { padding-bottom: 20px; border-bottom: 1px solid var(--border); }
 .readiness-details > summary { min-height: 36px; padding-block: 7px; }
 .mobile-navigation[open] > summary { margin-bottom: 4px; }
+.mobile-navigation > summary { min-height: 44px; padding-block: 10px; }
+.mobile-navigation .nav-link { min-height: 44px; }
+
+/* Same-page navigation, not tabs: keep native links, history and keyboard use. */
+html:has(.platform-admin) { scroll-behavior: auto; }
+.admin-section-nav {
+  position: sticky;
+  top: 0;
+  z-index: 30;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  margin-bottom: 28px;
+  border-block: 1px solid var(--border);
+  background: var(--background);
+}
+.admin-section-nav a {
+  display: flex;
+  min-height: 52px;
+  align-items: center;
+  justify-content: center;
+  border-bottom: 2px solid transparent;
+  padding: 10px 4px 8px;
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.admin-section-nav a:hover { color: var(--foreground); background: var(--surface); }
+.admin-section-nav a[aria-current="location"] {
+  border-bottom-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+.platform-admin > section[id] { scroll-margin-top: 74px; }
+@media (min-width: 640px) {
+  .admin-section-nav { grid-template-columns: repeat(4, max-content); gap: 8px; }
+  .admin-section-nav a { padding-inline: 22px; font-size: 14px; }
+}
 @media (max-width: 639px) {
   .workflow-rail { grid-template-columns: 1fr; }
   .workflow-step { padding: 13px 4px; }
   .workflow-step + .workflow-step { border-left: 0; border-top: 1px solid var(--border); }
+  .admin-header-actions { display: grid; width: 100%; grid-template-columns: auto 1fr 1fr; gap: 4px; }
+  .admin-header-actions a, .admin-header-actions button { font-size: 13px; white-space: nowrap; }
+  .admin-header-actions > a, .admin-header-actions > form > button { justify-content: center; width: 100%; padding-inline: 4px; }
+  .ui-page-header { gap: 12px; }
+  .ui-page-header h1 { overflow-wrap: anywhere; }
+}
+@media (pointer: coarse) {
+  /* 16px controls prevent iOS focus zoom without disabling user zoom. */
+  input:not([type="checkbox"]):not([type="radio"]), select, textarea {
+    font-size: 16px;
+    scroll-margin-block: 160px 24px;
+  }
+  .ui-button, .theme-option { min-height: 44px; min-width: 44px; }
+  summary { min-height: 44px; padding-block: 10px; }
+  label:has(> input[type="checkbox"]), label:has(> input[type="radio"]) {
+    min-height: 44px;
+    padding-block: 10px;
+  }
 }
 
 *:focus-visible {

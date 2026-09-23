@@ -5,6 +5,7 @@ import { RouteMotion } from '@/components/route-motion';
 import { ThemeToggle } from '@/components/theme-toggle';
 import { Badge, COMPANY_TYPE_LABEL, formatBusinessNumber } from '@/components/ui';
 import { NavLink } from './nav-link';
+import { MobileNavigation } from './mobile-navigation';
 
 interface NavItem { href: string; label: string }
 interface NavGroup { label: string; items: NavItem[] }
@@ -117,7 +118,7 @@ export default async function AppLayout({ children }: LayoutProps<'/'>) {
 
       <div className="flex min-h-dvh min-w-0 flex-col">
         <header className="sticky top-0 z-30 border-b border-line bg-surface lg:hidden">
-          <div className="flex items-center justify-between gap-3 px-4 py-3">
+          <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3">
             <div className="min-w-0">
               <p className="truncate text-[15px] font-bold">{profile.company.name}</p>
               <p className="text-[11px] text-subtle">기기 암호화 보관 · {isAdmin ? '관리자' : '담당자'}</p>
@@ -125,22 +126,19 @@ export default async function AppLayout({ children }: LayoutProps<'/'>) {
             <div className="flex items-center gap-2">
               <ThemeToggle compact />
               <form action={signOut}>
-                <button type="submit" className="min-h-9 rounded-[10px] border border-line bg-surface px-3 text-[12px] font-semibold">
+                <button type="submit" className="min-h-11 rounded-[10px] border border-line bg-surface px-3 text-[12px] font-semibold">
                   로그아웃
                 </button>
               </form>
             </div>
           </div>
-          <details className="mobile-navigation px-4 pb-3">
-            <summary className="cursor-pointer text-[13px] font-semibold text-accent">업무 메뉴</summary>
-          <nav className="max-h-[60dvh] overflow-y-auto pt-3" aria-label="주요 메뉴">
+          <MobileNavigation>
             <ul className="grid grid-cols-2 gap-1">
               {mobileNav.map((item) => (
                 <li key={item.href}><NavLink href={item.href}>{item.label}</NavLink></li>
               ))}
             </ul>
-          </nav>
-          </details>
+          </MobileNavigation>
         </header>
 
         <main

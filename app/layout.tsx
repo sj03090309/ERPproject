@@ -1,9 +1,16 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { cookies } from 'next/headers';
 import { connection } from 'next/server';
 import { ThemeProvider } from '@/components/theme-provider';
 import { parseThemePreference, THEME_COOKIE } from '@/lib/theme';
 import "./globals.css";
+
+export const viewport: Viewport = {
+  width: 'device-width',
+  initialScale: 1,
+  // Let Android resize the layout for its keyboard. Keep pinch zoom enabled.
+  interactiveWidget: 'resizes-content',
+};
 
 export const metadata: Metadata = {
   title: {

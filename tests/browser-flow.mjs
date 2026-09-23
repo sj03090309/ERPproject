@@ -18,6 +18,7 @@ import { unzipSync } from 'fflate';
 import { testDatabase } from './helpers/database.mjs';
 import { pdfBytes,officeBytes,hwpxBytes } from './helpers/documents.mjs';
 import { resolveGoBinary } from '../scripts/lib/go-binary.mjs';
+import { checkAdminNavigation, checkMobileUI } from './helpers/mobile-ui.mjs';
 
 const db=await testDatabase();
 const requestedBrowser=process.env.NAPUM_BROWSER_ENGINE??'chromium';
@@ -198,6 +199,7 @@ try{
   async function unlock(){await page.getByLabel('보관함 암구문').fill('local-only-private-passphrase-2026!');await page.getByRole('button',{name:'보관함 열기',exact:true}).click();await page.getByRole('button',{name:'암호화 백업',exact:true}).waitFor();}
   async function open(path){await page.goto(appBase+path);await unlock();}
   await login('supplier');
+  const customerState = await context.storageState();
   assert.equal(await page.locator('.route-motion').evaluate(element=>getComputedStyle(element).animationName),'route-enter');
   await page.getByRole('heading',{name:'supplier님, 오늘 처리할 업무입니다',exact:true}).waitFor();
   await page.getByText('기업 관리자',{exact:true}).first().waitFor();
@@ -355,6 +357,7 @@ try{
   await login('operator','platform-admin');
   await page.getByRole('heading',{name:'플랫폼 운영자 보안 관리자님',exact:true}).waitFor();
   await page.getByRole('heading',{name:'고객 접근 긴급 제어',exact:true}).waitFor();
+  await checkAdminNavigation(page);
   await page.getByText('최근 24시간 접근 거부 1건',{exact:true}).waitFor();
   await page.getByRole('heading',{name:'문제가 생겼을 때 바로 할 일',exact:true}).waitFor();
   assert.equal(await page.getByText('승인 대기, 알림 실패, 보안 이상이 감지되지 않았습니다.',{exact:true}).count(),0);
@@ -408,6 +411,7 @@ try{
   assert.equal(requests.filter(request=>request.name==='platform_admin_incident_target'&&request.body.p_incident_reference==='SEC-BROWSER-001').length,2);
   assert.ok(requests.some(request=>request.name==='platform_admin_set_company_hold'&&request.body.p_hold_active===true));
   assert.ok(requests.some(request=>request.name==='platform_admin_set_customer_user_active'&&request.body.p_active===false));
+  await checkMobileUI({browser,engine:requestedBrowser,appBase,ignoreHTTPSErrors:productionBuild,customerState,adminState:await context.storageState()});
   legacyPlatformConsole=true;
   await page.reload();
   await page.getByText('보안 콘솔 DB 업데이트가 필요합니다',{exact:true}).waitFor();

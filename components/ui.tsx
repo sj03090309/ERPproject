@@ -109,7 +109,7 @@ export function Field({
 }
 
 const controlClass =
-  'ui-control min-h-11 w-full rounded-[10px] border border-line-strong bg-surface px-3.5 py-2 text-[14px] text-foreground placeholder:text-subtle hover:border-subtle focus:border-accent focus:outline-none focus:ring-3 focus:ring-accent/15 disabled:cursor-not-allowed disabled:bg-surface-muted disabled:text-muted';
+  'ui-control min-h-11 min-w-0 w-full max-w-full rounded-[10px] border border-line-strong bg-surface px-3.5 py-2 text-[14px] text-foreground placeholder:text-subtle hover:border-subtle focus:border-accent focus:outline-none focus:ring-3 focus:ring-accent/15 disabled:cursor-not-allowed disabled:bg-surface-muted disabled:text-muted';
 
 export function Input({ className, ...props }: InputHTMLAttributes<HTMLInputElement>) {
   return <input className={cx(controlClass, className)} {...props} />;

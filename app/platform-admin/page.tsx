@@ -9,14 +9,13 @@ import {
 import {
   Alert,
   Badge,
-  EmptyRow,
   PageHeader,
-  Table,
   formatDateTime,
 } from '@/components/ui';
 import { ThemeToggle } from '@/components/theme-toggle';
 import { AdministratorAccessControl } from './admin-controls';
 import { PlatformIncidentControls } from './incident-controls';
+import { AdminSectionNav } from './section-nav';
 
 type ServiceState = PlatformServiceHealth['database'];
 
@@ -58,7 +57,7 @@ function TaskRow({
           <p className="mt-1 text-[13px] leading-5 text-muted">{detail}</p>
         </div>
       </div>
-      <a href={href} className="shrink-0 text-[13px] font-semibold text-accent hover:underline">
+      <a href={href} className="inline-flex min-h-11 shrink-0 items-center text-[13px] font-semibold text-accent hover:underline">
         확인하기
       </a>
     </li>
@@ -131,24 +130,20 @@ export default async function PlatformAdminPage() {
   ].filter((task): task is NonNullable<typeof task> => task !== null) : [];
 
   return (
-    <main id="admin-content" className="mx-auto min-h-dvh w-full max-w-7xl px-4 py-7 sm:px-6 sm:py-10">
-      <div className="mb-8 flex flex-wrap items-center justify-between gap-4">
-        <div className="flex items-center gap-3">
-          <span className="grid size-10 place-items-center rounded-[14px] bg-foreground text-[15px] font-bold text-surface" aria-hidden>
-            납
-          </span>
-          <div>
-            <p className="text-[13px] font-semibold text-muted">납품 · 운영 작업실</p>
-            <p className="font-bold">보안과 신뢰 관리</p>
-          </div>
+    <main id="admin-content" className="platform-admin mx-auto min-h-dvh w-full max-w-7xl px-4 py-6 sm:px-6 sm:py-8">
+      <div className="mb-7 flex flex-wrap items-center justify-between gap-x-6 gap-y-3 border-b border-line pb-5">
+        <div className="flex min-h-11 items-center gap-4" aria-label="납품 플랫폼 관리">
+          <span className="text-[24px] font-bold tracking-[-0.06em]">납품</span>
+          <span className="h-4 w-px bg-line-strong" aria-hidden />
+          <span className="text-[14px] font-semibold text-muted">플랫폼 관리</span>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="admin-header-actions flex items-center gap-2">
           <ThemeToggle compact />
-          <Link href="/trust" className="rounded-xl px-3 py-2 text-[13px] font-semibold text-muted hover:bg-surface">
+          <Link href="/trust" className="inline-flex min-h-11 items-center whitespace-nowrap rounded-lg px-3 text-[13px] font-semibold text-muted hover:bg-surface">
             신뢰센터
           </Link>
           <form action={signOut}>
-            <button type="submit" className="rounded-xl border border-line bg-surface px-4 py-2 text-[13px] font-semibold hover:bg-background">
+            <button type="submit" className="min-h-11 whitespace-nowrap rounded-lg border border-line bg-surface px-3 text-[13px] font-semibold hover:bg-background">
               로그아웃
             </button>
           </form>
@@ -161,12 +156,7 @@ export default async function PlatformAdminPage() {
         actions={<Badge tone="ok">MFA 확인됨</Badge>}
       />
 
-      <nav aria-label="운영 작업 바로가기" className="mb-7 flex flex-wrap gap-2 border-y border-line py-3 text-[13px] font-semibold">
-        <a href="#incident-response" className="rounded-lg bg-accent-soft px-4 py-2 text-accent">01 사고 대응</a>
-        <a href="#service-health" className="rounded-lg px-4 py-2 hover:bg-surface">02 서비스 상태</a>
-        <a href="#security-health" className="rounded-lg px-4 py-2 hover:bg-surface">03 기록 무결성</a>
-        <a href="#administrators" className="rounded-lg px-4 py-2 hover:bg-surface">04 운영자 권한</a>
-      </nav>
+      {consoleData && overview ? <AdminSectionNav /> : null}
 
       {!consoleResult.ok ? (
         <Alert tone="danger" title="운영 현황을 불러오지 못했습니다">{consoleResult.error.message}</Alert>
@@ -232,14 +222,14 @@ export default async function PlatformAdminPage() {
               sessionResponseReady={consoleData.sessionResponseReady}
             />
           ) : (
-            <section id="incident-response" className="mt-10 scroll-mt-6" aria-labelledby="incident-response-title">
+            <section id="incident-response" className="mt-10" aria-label="사고 대응">
               <Alert tone="warn" title="사고 대응 DB 업데이트가 필요합니다">
                 0055와 0056 마이그레이션을 모두 적용하기 전에는 고객 계정 조회·중지·복구를 열지 않습니다. 현재 보안 요약과 관리자 목록만 확인할 수 있습니다.
               </Alert>
             </section>
           )}
 
-          <section id="service-health" className="mt-10 scroll-mt-6" aria-labelledby="service-health-title">
+          <section id="service-health" className="mt-10" aria-labelledby="service-health-title">
             <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
               <div>
                 <h2 id="service-health-title" className="text-[20px] font-bold tracking-[-0.02em]">보안 경계 상태</h2>
@@ -270,7 +260,7 @@ export default async function PlatformAdminPage() {
             </div>
           </section>
 
-          <section id="security-health" className="mt-10 scroll-mt-6" aria-labelledby="security-health-title">
+          <section id="security-health" className="mt-10" aria-labelledby="security-health-title">
             <h2 id="security-health-title" className="text-[20px] font-bold tracking-[-0.02em]">보안 상태</h2>
             <div className="mt-4 grid gap-4 lg:grid-cols-2">
               <div className="rounded-[18px] border border-line bg-surface px-5 py-5">
@@ -296,23 +286,25 @@ export default async function PlatformAdminPage() {
             </div>
           </section>
 
-          <section id="administrators" className="mt-10 scroll-mt-6" aria-labelledby="administrators-title">
+          <section id="administrators" className="mt-10" aria-labelledby="administrators-title">
             <div className="mb-4">
               <h2 id="administrators-title" className="text-[20px] font-bold tracking-[-0.02em]">플랫폼 관리자</h2>
               <p className="mt-1 max-w-3xl text-[13px] leading-5 text-muted">
                 고객사 계정과 분리된 운영자만 표시합니다. 신규 관리자 초대는 서비스 역할 키를 브라우저에 두지 않기 위해 운영 CLI에서만 진행합니다.
               </p>
             </div>
-            <Table head={<><th>관리자</th><th>인증</th><th>접근 상태</th><th>처리</th></>}>
+            <ul className="divide-y divide-line rounded-2xl border border-line bg-surface" aria-label="플랫폼 관리자 목록">
               {consoleData.administrators.length ? consoleData.administrators.map((administrator) => (
-                <tr key={administrator.userId}>
-                  <td><p className="font-bold">{administrator.displayName}</p><p className="mt-1 text-[12px] text-muted">{administrator.email}</p></td>
-                  <td><Badge tone={administrator.emailConfirmed ? 'ok' : 'warn'}>{administrator.emailConfirmed ? '이메일 확인' : '초대 대기'}</Badge></td>
-                  <td><Badge tone={administrator.active ? 'ok' : 'danger'}>{administrator.active ? '접근 허용' : '접근 중지'}</Badge></td>
-                  <td>{consoleData.migrationReady ? <AdministratorAccessControl administrator={administrator} currentUserId={platformAdmin.userId} /> : <span className="text-[12px] text-muted">DB 업데이트 후 사용</span>}</td>
-                </tr>
-              )) : <EmptyRow colSpan={4}>운영 콘솔 DB 업데이트 후 관리자 목록이 표시됩니다.</EmptyRow>}
-            </Table>
+                <li key={administrator.userId} className="grid min-w-0 gap-4 px-5 py-5 sm:grid-cols-[minmax(0,1fr)_auto] lg:grid-cols-[minmax(0,1fr)_auto_minmax(210px,1fr)] lg:items-start">
+                  <div className="min-w-0"><p className="font-bold">{administrator.displayName}</p><p className="mt-1 break-all text-[13px] text-muted">{administrator.email}</p></div>
+                  <div className="flex flex-wrap gap-2">
+                    <Badge tone={administrator.emailConfirmed ? 'ok' : 'warn'}>{administrator.emailConfirmed ? '이메일 확인' : '초대 대기'}</Badge>
+                    <Badge tone={administrator.active ? 'ok' : 'danger'}>{administrator.active ? '접근 허용' : '접근 중지'}</Badge>
+                  </div>
+                  <div className="min-w-0 sm:col-span-2 lg:col-span-1 lg:justify-self-end">{consoleData.migrationReady ? <AdministratorAccessControl administrator={administrator} currentUserId={platformAdmin.userId} /> : <span className="text-[12px] text-muted">DB 업데이트 후 사용</span>}</div>
+                </li>
+              )) : <li className="px-5 py-8 text-[14px] text-muted">운영 콘솔 DB 업데이트 후 관리자 목록이 표시됩니다.</li>}
+            </ul>
           </section>
 
           <section className="mt-10 rounded-[18px] border border-line bg-surface px-5 py-5">

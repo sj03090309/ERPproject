@@ -21,7 +21,7 @@ export function AdministratorAccessControl({
   if (isSelf) return <span className="text-[12px] font-semibold text-muted">현재 계정</span>;
 
   return (
-    <details className="min-w-[210px] rounded-xl border border-line bg-background/60 px-3 py-2 open:bg-surface">
+    <details className="min-w-0 rounded-xl border border-line bg-background/60 px-3 py-2 open:bg-surface sm:min-w-[210px]">
       <summary className="cursor-pointer text-[13px] font-semibold text-accent">접근권한 변경</summary>
       <form
         className="mt-3 space-y-3"

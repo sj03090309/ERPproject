@@ -106,7 +106,7 @@ export function PlatformIncidentControls({
   }
 
   return (
-    <section id="incident-response" className="mt-10 scroll-mt-6" aria-labelledby="incident-response-title">
+    <section id="incident-response" className="mt-10" aria-labelledby="incident-response-title">
       <div className="overflow-hidden rounded-[22px] border border-line bg-surface shadow-[var(--shadow-card)]">
         <div className="grid gap-6 border-b border-line bg-inverse px-5 py-6 text-inverse-foreground sm:px-7 lg:grid-cols-[minmax(0,1fr)_260px] lg:items-end">
           <div>

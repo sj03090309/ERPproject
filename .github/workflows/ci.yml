@@ -40,10 +40,16 @@ jobs:
       # Includes old 0001-0043 assertions, then new access/consent tests on 0044+.
       # No privileged production database credential is kept in CI.
       - run: npm test
-      - run: npx playwright install --with-deps chromium
-      - run: npm run test:browser
+      - run: npx playwright install --with-deps chromium webkit
+      - name: Chromium desktop and Android emulation
+        run: npm run test:browser
         env:
           NAPUM_BROWSER_PRODUCTION: '1'
+      - name: WebKit desktop and iOS emulation
+        run: npm run test:browser
+        env:
+          NAPUM_BROWSER_PRODUCTION: '1'
+          NAPUM_BROWSER_ENGINE: webkit
       - run: npm audit --omit=dev --audit-level=high
       - run: npm run build
         env:
