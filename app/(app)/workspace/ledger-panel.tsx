@@ -1,12 +1,17 @@
 'use client';
 
 import { useEffect, useState, useTransition } from 'react';
+import Link from 'next/link';
+import { useSearchParams } from 'next/navigation';
+import { ConfirmationChart } from '@/components/transaction-charts';
+import { companyEvents, confirmationOf, deliveryFilter, inPeriod } from '@/lib/security/analytics';
 import { Alert, Button, Card, Select, Table, formatDateTime } from '@/components/ui';
 import { workspaceRequest } from '@/lib/security/api';
 import type { SecurityEvent, WorkspaceState } from '@/lib/security/workspace';
 import { formatRecordAmount } from '@/lib/security/workspace';
 
-export function LedgerPanel({ companyId, view }: { companyId: string; view: string }) {
+export function LedgerPanel({ companyId, view, companySide }: { companyId: string; view: string; companySide: 'supplier' | 'buyer' }) {
+  const params = useSearchParams();
   const [state, setState] = useState<WorkspaceState | null>(null);
   const [logs, setLogs] = useState<SecurityEvent[]>([]);
   const [notice, setNotice] = useState('');
@@ -31,7 +36,7 @@ export function LedgerPanel({ companyId, view }: { companyId: string; view: stri
         if (active) setNotice('자료를 불러오지 못했습니다. 추가 인증과 보안 게이트웨이 상태를 확인해 주세요.');
       });
     return () => { active = false; };
-  }, [view]);
+  }, [view, companyId]);
 
   function run(work: () => Promise<void>) {
     start(async () => {
@@ -70,9 +75,13 @@ export function LedgerPanel({ companyId, view }: { companyId: string; view: stri
     );
   }
 
-  const events = state?.events ?? [];
-  const superseded = new Set(events.flatMap((event) => event.previous_id ? [event.previous_id] : []));
-  const current = events.filter((event) => !superseded.has(event.id) && event.buyer_id === companyId);
+  const current = companyEvents(state?.events ?? [], companyId, companySide);
+  const decisions = new Map((state?.decisions ?? []).map(decision => [decision.event_id, decision]));
+  const filter = deliveryFilter(params);
+  const dated = current.filter(event => inPeriod(event.delivered_on, { key: 'filter', label: '', ...filter }));
+  const visible = dated.filter(event => !filter.confirmation || confirmationOf(decisions.get(event.id)) === filter.confirmation);
+  const filtered = Boolean(filter.from || filter.to || filter.confirmation);
+  const statusLabels = { pending: '확인 대기', confirmed: '확인 완료', disputed: '이의 제기' };
 
   return (
     <div className="space-y-5">
@@ -80,16 +89,22 @@ export function LedgerPanel({ companyId, view }: { companyId: string; view: stri
       {!state ? <p role="status">거래 확인 기록을 불러오는 중…</p> : null}
       {state?.truncated ? <Alert tone="warn">최근 1,000건 기준입니다. 이전 거래는 이 화면에 포함되지 않습니다.</Alert> : null}
       {state ? (
+        <>
+        <ConfirmationChart events={dated} decisions={decisions} truncated={state.truncated} from={filter.from} to={filter.to} selected={filter.confirmation} />
         <Card title="상대방 거래 확인" description="품목·수량·단가·원본 파일은 포함하지 않습니다. 금액과 날짜가 다르면 확인 대신 이의를 기록해 주세요.">
+          <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+            <p className="text-[13px] text-muted" role="status">{filter.from || filter.to ? `납품일 ${filter.from ?? '전체'} ~ ${filter.to ?? '전체'} · ` : ''}{filter.confirmation ? `${statusLabels[filter.confirmation]} · ` : ''}표시 {visible.length}건 / 조회 {current.length}건</p>
+            {filtered ? <Link prefetch={false} className="inline-flex min-h-11 items-center text-[13px] text-accent" href="/deliveries">필터 해제</Link> : null}
+          </div>
           <Table head={<><th>거래일·당사자</th><th>금액·만기</th><th>확인</th><th>작업</th></>}>
-            {current.map((event) => {
-              const decision = state.decisions.find((row) => row.event_id === event.id);
+            {visible.map((event) => {
+              const decision = decisions.get(event.id);
               return (
                 <tr key={event.id}>
                   <td>{event.delivered_on}<p className="text-xs">{event.supplier_number} → {event.buyer_number}</p>{event.previous_id ? <p className="text-xs text-muted">이전 기록의 {event.reason_code === 'cancellation' ? '취소' : '정정'}</p> : null}</td>
                   <td>{formatRecordAmount(event.amount)}<p className="text-xs">{event.due_on}</p></td>
                   <td>{decision?.decision === 'confirmed' ? '확인 완료' : decision?.decision === 'disputed' ? '이의 제기' : '확인 대기'}</td>
-                  <td>{!decision ? (
+                  <td>{!decision && event.buyer_id === companyId ? (
                     <form onSubmit={(submitEvent) => {
                       submitEvent.preventDefault();
                       const form = new FormData(submitEvent.currentTarget);
@@ -117,7 +132,9 @@ export function LedgerPanel({ companyId, view }: { companyId: string; view: stri
               );
             })}
           </Table>
+          {!visible.length ? <p className="py-6 text-center text-[13px] text-muted">{filtered ? '조건에 맞는 거래가 없습니다. 필터를 해제하면 다른 거래를 볼 수 있습니다.' : '확인할 거래가 없습니다.'}</p> : null}
         </Card>
+        </>
       ) : null}
     </div>
   );

@@ -10,9 +10,9 @@ const Ledger = dynamic(() => import('./ledger-panel').then(module => module.Ledg
 const Finance = dynamic(() => import('./finance-panel').then(module => module.FinancePanel), { loading: LoadingPanel });
 type LocalView = 'items' | 'partners' | 'inventory' | 'tax-invoices' | 'evidence' | 'imports';
 
-export function WorkspacePanels({ companyId, userId, isAdmin, view }: { companyId: string; userId: string; isAdmin: boolean; view: string }) {
+export function WorkspacePanels({ companyId, userId, isAdmin, view, companySide }: { companyId: string; userId: string; isAdmin: boolean; view: string; companySide: 'supplier' | 'buyer' }) {
   if (view === 'dashboard') return null;
-  if (view === 'financing') return <Finance companyId={companyId} isAdmin={isAdmin} />;
-  if (view === 'deliveries' || view === 'audit') return <Ledger companyId={companyId} view={view} />;
+  if (view === 'financing') return <Finance key={companyId} companyId={companyId} isAdmin={isAdmin} />;
+  if (view === 'deliveries' || view === 'audit') return <Ledger key={`${companyId}:${view}`} companyId={companyId} view={view} companySide={companySide} />;
   return <Vault companyId={companyId} userId={userId} isAdmin={isAdmin} view={view as LocalView} />;
 }

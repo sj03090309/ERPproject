@@ -19,6 +19,7 @@ import { testDatabase } from './helpers/database.mjs';
 import { pdfBytes,officeBytes,hwpxBytes } from './helpers/documents.mjs';
 import { resolveGoBinary } from '../scripts/lib/go-binary.mjs';
 import { checkAdminNavigation, checkMobileUI } from './helpers/mobile-ui.mjs';
+import { checkTransactionCharts } from './helpers/transaction-charts.mjs';
 
 const db=await testDatabase();
 const requestedBrowser=process.env.NAPUM_BROWSER_ENGINE??'chromium';
@@ -167,6 +168,7 @@ try{
   });
   const context=await browser.newContext({ignoreHTTPSErrors:productionBuild});const page=await context.newPage();activePage=page;const errors=[];const traffic=[];
   const expectedBrowserAbortErrors=[];
+  page.on('requestfailed',request=>console.error('Browser request failed:',new URL(request.url()).pathname,request.failure()?.errorText));
   context.on('request',request=>traffic.push({url:request.url(),body:request.postData()??''}));
   page.on('pageerror',e=>{
     if(requestedBrowser==='webkit'&&/api\/workspace due to access control checks\.$/.test(e.message)){
@@ -348,6 +350,7 @@ try{
   await page.getByText('등록 완료 2건 · 등록 대기 0건 · 확인 필요 0건',{exact:true}).waitFor();
   await page.goto(`${appBase}/financing`);await page.getByRole('cell',{name:/1,200/}).waitFor();
   assert.equal(await page.getByRole('cell',{name:/1,100/}).count(),0);
+  await checkTransactionCharts(page,appBase,requestedBrowser);
   const allTraffic=JSON.stringify(traffic);
   for(const value of ['PRIVATE-INVOICE-0001','PRIVATE-INVOICE-0002','PRIVATE-IMPORT-DETAIL','PRIVATE-UNREGISTERED','PRIVATE-IMPORT-CORRECTION',importFile.name,importFile.buffer.toString('base64')])assert.ok(!allTraffic.includes(value),`Import leaked private data: ${value}`);
   assert.ok(traffic.every(request=>[appBase,authBase].includes(new URL(request.url).origin)));
@@ -425,5 +428,5 @@ try{
     `WebKit reported too many aborted API errors: ${expectedBrowserAbortErrors.length}`);
   assert.deepEqual(errors,[]);
   console.log('Browser flow passed: customer workflows and company-owned submission ZIP, plus exact-target platform incident lookup, company hold/release, and account suspend/restore. No bank account/API path, document bytes/names in browser traffic, or customer business details in platform-admin responses. Health is ready only while the gateway and database are reachable.');
-}catch(e){if(activePage&&!activePage.isClosed()){try{await activePage.screenshot({path:'/tmp/erp-security-failure.png',fullPage:true});console.error((await activePage.locator('body').innerText()).slice(-2200));}catch{}}console.error(gatewayOutput);console.error(output.slice(-3500));throw e;}
+}catch(e){console.error('Browser flow primary failure:',e?.stack??String(e));if(activePage&&!activePage.isClosed()){try{console.error('Failure route:',new URL(activePage.url()).pathname);await activePage.screenshot({path:'/tmp/erp-security-failure.png',fullPage:true});console.error((await activePage.locator('body').innerText()).slice(-2200));}catch{}}console.error(gatewayOutput);console.error(output.slice(-3500));throw e;}
 finally{await browser?.close();app.kill('SIGTERM');if(tlsProxy)await new Promise(resolve=>tlsProxy.close(resolve));await stopGateway();await socket.stop();await new Promise(resolve=>backend.close(resolve));await queue;await db.close();await rm(buildDir,{recursive:true,force:true});}

@@ -32,6 +32,6 @@ export async function WorkspacePage({view='dashboard'}:{view?:string}){
     <div className="space-y-6">
       {isDashboard?<RoleDashboard companyId={p.company.id} companyName={p.company.name} companyType={p.company.company_type} role={p.role} userName={p.name}/>:null}
       {local&&isDashboard?<StorageReadiness companyId={p.company.id} userId={p.userId}/>:null}
-      <WorkspacePanels companyId={p.company.id} userId={p.userId} isAdmin={p.role==='admin'} view={view}/>
+      <WorkspacePanels companyId={p.company.id} userId={p.userId} isAdmin={p.role==='admin'} view={view} companySide={p.company.company_type === 'buyer' ? 'buyer' : 'supplier'}/>
     </div></>;
 }

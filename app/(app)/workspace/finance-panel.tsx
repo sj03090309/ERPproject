@@ -2,6 +2,8 @@
 
 import { useEffect, useMemo, useState, useTransition } from 'react';
 import { Alert, Badge, Button, Card, Stat, Table } from '@/components/ui';
+import { DueChart } from '@/components/transaction-charts';
+import { aggregatePeriods, companyEvents, duePeriods, inPeriod } from '@/lib/security/analytics';
 import { downloadFile } from '@/lib/local/download';
 import { workspaceRequest } from '@/lib/security/api';
 import {
@@ -17,11 +19,6 @@ import {
 
 function todayInKorea(timestamp: number) {
   return new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Seoul' }).format(timestamp);
-}
-
-function currentEvents(events: LedgerEvent[]) {
-  const old = new Set(events.flatMap((event) => event.previous_id ? [event.previous_id] : []));
-  return events.filter((event) => !old.has(event.id));
 }
 
 function collectLineage(event: LedgerEvent, events: LedgerEvent[]): LedgerEvent[] {
@@ -52,6 +49,7 @@ const packageFiles = [
 export function FinancePanel({ companyId, isAdmin }: { companyId: string; isAdmin: boolean }) {
   const [state, setState] = useState<WorkspaceState | null>(null);
   const [selected, setSelected] = useState<Set<string>>(new Set());
+  const [dueFilter, setDueFilter] = useState<string | null>(null);
   const [notice, setNotice] = useState<{ tone: 'ok' | 'danger'; text: string } | null>(null);
   const [pending, start] = useTransition();
   const [referenceTime] = useState(() => Date.now());
@@ -65,20 +63,21 @@ export function FinancePanel({ companyId, isAdmin }: { companyId: string; isAdmi
         if (mounted) setNotice({ tone: 'danger', text: '제출 자료 준비 상태를 불러오지 못했습니다.' });
       });
     return () => { mounted = false; };
-  }, []);
+  }, [companyId]);
 
-  const events = useMemo(() => currentEvents(state?.events ?? []), [state]);
+  const supplierEvents = useMemo(() => companyEvents(state?.events ?? [], companyId, 'supplier'), [state, companyId]);
   const decisions = useMemo(
     () => new Map((state?.decisions ?? []).map((decision) => [decision.event_id, decision])),
     [state],
   );
-  const supplierEvents = events.filter(
-    (event) => event.supplier_id === companyId && event.reason_code !== 'cancellation',
-  );
+  const dueBuckets = aggregatePeriods(supplierEvents, duePeriods(today), 'due_on');
+  const activePeriod = dueBuckets.find(bucket => bucket.key === dueFilter);
+  const visibleEvents = activePeriod ? supplierEvents.filter(event => inPeriod(event.due_on, activePeriod)) : supplierEvents;
   const readinessByEvent = new Map(
     supplierEvents.map((event) => [event.id, receivableReadiness(event, decisions.get(event.id), today)]),
   );
   const ready = supplierEvents.filter((event) => readinessByEvent.get(event.id)?.ready);
+  const visibleReady = visibleEvents.filter(event => readinessByEvent.get(event.id)?.ready);
   const confirmed = supplierEvents.filter((event) => decisions.get(event.id)?.decision === 'confirmed');
   const selectedReady = ready.filter((event) => selected.has(event.id));
   const blockerCounts = Array.from(readinessByEvent.values())
@@ -164,26 +163,33 @@ export function FinancePanel({ companyId, isAdmin }: { companyId: string; isAdmi
           </div>
         </div>
         <div className="grid border-t border-line sm:grid-cols-3">
-          <Stat label="현재 매출채권" value={formatRecordAmount(sumRecordAmounts(supplierEvents.map((event) => event.amount)))} hint={`${supplierEvents.length}건 · 지급 여부는 별도 확인`} />
+          <Stat label="등록 매출채권" value={formatRecordAmount(sumRecordAmounts(supplierEvents.map((event) => event.amount)))} hint={`${supplierEvents.length}건 · 지급 여부는 별도 확인`} />
           <Stat label="상대방 확인 완료" value={formatRecordAmount(sumRecordAmounts(confirmed.map((event) => event.amount)))} hint={`${confirmed.length}건`} />
           <Stat label="제출 준비 완료" value={formatRecordAmount(sumRecordAmounts(ready.map((event) => event.amount)))} hint={`${ready.length}건 · 금융 승인 의미 아님`} tone="ok" />
         </div>
       </section>
 
+      <DueChart buckets={dueBuckets} selected={dueFilter} today={today} truncated={state.truncated} disabled={pending} onSelect={key => {
+        setDueFilter(key);
+        setSelected(new Set());
+        if (selected.size) setNotice({ tone: 'ok', text: '기간을 변경하여 기존 제출 선택을 해제했습니다. 아래 목록에서 다시 선택해 주세요.' });
+      }} />
+
       <Card title="1. 제출할 거래 고르기" description="점검을 통과한 현재 매출채권만 선택할 수 있습니다.">
+        <p className="mb-3 text-[13px] text-muted" role="status">{activePeriod ? `${activePeriod.label} · ` : '모든 기간 · '}표시 {visibleEvents.length}건 / 조회 {supplierEvents.length}건</p>
         {Object.keys(blockerCounts).length ? (
           <div className="mb-4 flex flex-wrap gap-2" aria-label="보완 필요 요약">
             {Object.entries(blockerCounts).map(([code, row]) => (
               <Badge key={code} tone={code === 'disputed' ? 'danger' : 'warn'}>{row.label} {row.count}건</Badge>
             ))}
           </div>
-        ) : <Alert tone="ok">모든 현재 거래가 제출 자료 요건을 충족했습니다.</Alert>}
+        ) : supplierEvents.length ? <Alert tone="ok">조회된 현재 거래가 제출 자료 요건을 충족했습니다.</Alert> : null}
         <div className="mb-4 mt-3 flex flex-wrap gap-2">
-          <Button type="button" variant="secondary" size="sm" disabled={!isAdmin || pending || ready.length === 0} onClick={() => setSelected(new Set(ready.slice(0, 20).map((event) => event.id)))}>제출 가능 거래 모두 선택</Button>
+          <Button type="button" variant="secondary" size="sm" disabled={!isAdmin || pending || visibleReady.length === 0} onClick={() => setSelected(new Set(visibleReady.slice(0, 20).map((event) => event.id)))}>표시된 제출 가능 거래 선택 (최대 20건)</Button>
           <Button type="button" variant="ghost" size="sm" disabled={pending || selected.size === 0} onClick={() => setSelected(new Set())}>선택 해제</Button>
         </div>
         <Table head={<><th>선택</th><th>거래·상대방</th><th>금액·만기</th><th>자료 상태</th></>}>
-          {supplierEvents.map((event) => {
+          {visibleEvents.map((event) => {
             const readiness = readinessByEvent.get(event.id)!;
             return (
               <tr key={event.id}>
@@ -195,6 +201,7 @@ export function FinancePanel({ companyId, isAdmin }: { companyId: string; isAdmi
             );
           })}
         </Table>
+        {!visibleEvents.length ? <p className="py-6 text-center text-[13px] text-muted">{activePeriod ? '이 기간에 해당하는 거래가 없습니다.' : '등록된 매출 거래가 없습니다.'}</p> : null}
       </Card>
 
       <Card title="2. 제출 묶음 만들기" description="선택한 거래의 요약·표준 목록·검증 이력을 ZIP 파일 하나로 만듭니다.">

@@ -1,6 +1,8 @@
 'use client';
 
 import Link from 'next/link';
+import { ConfirmationChart, DeliveryTrend } from '@/components/transaction-charts';
+import { companyEvents } from '@/lib/security/analytics';
 import { useEffect, useState } from 'react';
 import {
   Alert,
@@ -14,7 +16,6 @@ import { receivableReadiness, sumRecordAmounts } from '@/lib/security/finance';
 import { workspaceRequest } from '@/lib/security/api';
 import {
   formatRecordAmount,
-  type LedgerEvent,
   type WorkspaceState,
 } from '@/lib/security/workspace';
 import type { CompanyType, UserRole } from '@/types/erp';
@@ -41,11 +42,6 @@ const actionLinkClass =
 const primaryActionLinkClass =
   'motion-action inline-flex min-h-10 items-center justify-center rounded-[10px] border border-accent bg-accent px-3.5 text-[13px] font-semibold text-accent-foreground shadow-[0_4px_12px_rgb(36_107_221/18%)] hover:bg-accent-hover';
 
-function currentEvents(events: LedgerEvent[]): LedgerEvent[] {
-  const superseded = new Set(events.flatMap((event) => event.previous_id ? [event.previous_id] : []));
-  return events.filter((event) => !superseded.has(event.id));
-}
-
 function decisionLabel(decision: WorkspaceState['decisions'][number] | undefined) {
   if (decision?.decision === 'confirmed') return <Badge tone="ok">확인 완료</Badge>;
   if (decision?.decision === 'disputed') return <Badge tone="danger">이의 확인</Badge>;
@@ -71,7 +67,7 @@ function TaskList({ tasks }: { tasks: Task[] }) {
       <ul className="divide-y divide-line">
         {tasks.map((task) => (
           <li key={task.title}>
-            <Link href={task.href} className="interactive-row flex items-center gap-4 px-5 py-4 hover:bg-background/70">
+            <Link href={task.href} prefetch={false} className="interactive-row flex items-center gap-4 px-5 py-4 hover:bg-background/70">
               <span className={`grid size-9 shrink-0 place-items-center rounded-xl text-[13px] font-bold ${
                 task.tone === 'danger' ? 'bg-danger-soft text-danger'
                   : task.tone === 'warn' ? 'bg-warn-soft text-warn'
@@ -121,10 +117,8 @@ export function RoleDashboard({ companyId, companyName, companyType, role, userN
   }
 
   const { state, readAt } = snapshot;
-  const events = currentEvents(state.events);
   const decisions = new Map(state.decisions.map((decision) => [decision.event_id, decision]));
-  const related = events
-    .filter((event) => event.reason_code !== 'cancellation' && (companyType === 'buyer' ? event.buyer_id === companyId : event.supplier_id === companyId))
+  const related = companyEvents(state.events, companyId, companyType === 'buyer' ? 'buyer' : 'supplier')
     .toSorted((left, right) => right.created_at.localeCompare(left.created_at));
   const waiting = related.filter((event) => !decisions.has(event.id));
   const disputed = related.filter((event) => decisions.get(event.id)?.decision === 'disputed');
@@ -146,12 +140,12 @@ export function RoleDashboard({ companyId, companyName, companyType, role, userN
       ];
   const tasks: Task[] = companyType === 'buyer'
     ? [
-        { title: '거래 사실 확인', detail: '금액·날짜가 다르면 확인 대신 이의를 기록합니다.', count: waiting.length, href: '/deliveries', tone: waiting.length ? 'accent' : 'neutral' },
-        { title: '이의가 기록된 거래', detail: '공급기업의 정정 기록이 필요한 거래입니다.', count: disputed.length, href: '/deliveries', tone: disputed.length ? 'danger' : 'neutral' },
+        { title: '거래 사실 확인', detail: '금액·날짜가 다르면 확인 대신 이의를 기록합니다.', count: waiting.length, href: '/deliveries?confirmation=pending', tone: waiting.length ? 'accent' : 'neutral' },
+        { title: '이의가 기록된 거래', detail: '공급기업의 정정 기록이 필요한 거래입니다.', count: disputed.length, href: '/deliveries?confirmation=disputed', tone: disputed.length ? 'danger' : 'neutral' },
         { title: '이용 기록 확인', detail: '중요한 열람과 변경이 감사 기록에 남습니다.', count: 0, href: '/audit', tone: 'neutral' },
       ]
     : [
-        { title: '상대방 확인을 기다리는 거래', detail: '구매기업의 거래 사실 확인이 필요합니다.', count: waiting.length, href: '/deliveries', tone: waiting.length ? 'accent' : 'neutral' },
+        { title: '상대방 확인을 기다리는 거래', detail: '구매기업의 거래 사실 확인이 필요합니다.', count: waiting.length, href: '/deliveries?confirmation=pending', tone: waiting.length ? 'accent' : 'neutral' },
         { title: '원본 연결이 필요한 거래', detail: '제출 자료에 증빙 해시가 포함되도록 준비합니다.', count: needsEvidence.length, href: '/inventory', tone: needsEvidence.length ? 'warn' : 'neutral' },
         { title: isAdmin ? '제출 묶음 생성 가능' : '관리자 내려받기 대기', detail: isAdmin ? '준비된 거래를 골라 제출 파일로 만듭니다.' : '자료 준비 상태를 확인하고 관리자에게 생성을 요청합니다.', count: readyForSubmission.length, href: '/financing', tone: readyForSubmission.length ? 'accent' : 'neutral' },
       ];
@@ -201,6 +195,10 @@ export function RoleDashboard({ companyId, companyName, companyType, role, userN
             <Link href="/trust" prefetch={false}>보호 방식 ↗</Link>
           </div>
         </aside>
+      </div>
+      <div className="grid min-w-0 items-start gap-5 xl:grid-cols-[minmax(0,1.7fr)_minmax(0,1fr)]">
+        <DeliveryTrend events={related} today={today} truncated={state.truncated} />
+        <ConfirmationChart events={related} decisions={decisions} truncated={state.truncated} />
       </div>
       <section aria-labelledby="recent-work-title">
         <div className="mb-3 flex items-end justify-between gap-3">

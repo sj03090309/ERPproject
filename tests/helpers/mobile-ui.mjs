@@ -119,6 +119,25 @@ export async function checkMobileUI({ browser, engine, appBase, ignoreHTTPSError
       await page.waitForLoadState('networkidle');
     }
     await page.setViewportSize({ width: 390, height: 844 });
+    const trend = page.getByRole('region', { name: '납품 추이', exact: true });
+    await trend.getByRole('button', { name: '월별', exact: true }).waitFor();
+    await touchTarget(trend.getByRole('button', { name: '월별', exact: true }));
+    await trend.getByRole('button', { name: '월별', exact: true }).tap();
+    await expect(trend.getByRole('button', { name: '월별', exact: true })).toHaveAttribute('aria-pressed', 'true');
+    await trend.getByRole('link').last().tap();
+    await expect(page.getByRole('table').locator('tbody tr')).toHaveCount(2);
+    await noOverflow(page, `${engine} chart-filtered deliveries`);
+    await page.goto(`${appBase}/financing`);
+    const due = page.getByRole('region', { name: '지급예정일별 등록 금액', exact: true });
+    await due.getByRole('button', { name: /기준일 이전/ }).tap();
+    await expect(page.getByRole('table').locator('tbody tr')).toHaveCount(0);
+    await page.setViewportSize({ width: 320, height: 568 });
+    await noOverflow(page, `${engine} due chart at 320px`);
+    await page.goto(`${appBase}/dashboard`);
+    await trend.getByRole('button', { name: '월별', exact: true }).waitFor();
+    await noOverflow(page, `${engine} loaded charts at 320px`);
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.screenshot({ path: `/tmp/erp-charts-${engine}-mobile.png`, fullPage: true });
     await page.screenshot({ path: `/tmp/erp-mobile-${engine}-customer.png` });
 
     const operator = await admin.newPage();

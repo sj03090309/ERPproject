@@ -57,7 +57,7 @@ export default async function AppLayout({ children }: LayoutProps<'/'>) {
       </a>
 
       <aside className="sticky top-0 hidden h-dvh flex-col border-r border-line bg-surface px-3 py-4 lg:flex">
-        <Link href="/dashboard" className="flex items-center gap-3 px-3 py-2.5">
+        <Link href="/dashboard" prefetch={false} className="flex items-center gap-3 px-3 py-2.5">
           <span
             className="grid size-9 place-items-center rounded-[10px] border border-accent bg-accent text-[15px] font-bold text-accent-foreground shadow-[0_5px_14px_rgb(36_107_221/20%)]"
             aria-hidden
@@ -150,9 +150,9 @@ export default async function AppLayout({ children }: LayoutProps<'/'>) {
 
         <footer className="px-4 pb-7 text-center text-[12px] leading-5 text-subtle">
           원본·단가·품목 상세와 복호화 키는 플랫폼에 저장하지 않습니다.{' '}
-          <Link href="/audit" className="font-semibold text-accent hover:underline">이용 기록 확인</Link>
+          <Link href="/audit" prefetch={false} className="font-semibold text-accent hover:underline">이용 기록 확인</Link>
           {' · '}
-          <Link href="/trust" className="font-semibold text-accent hover:underline">데이터 보호 방식</Link>
+          <Link href="/trust" prefetch={false} className="font-semibold text-accent hover:underline">데이터 보호 방식</Link>
         </footer>
       </div>
     </div>

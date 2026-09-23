@@ -1,5 +1,21 @@
 @import "tailwindcss";
 
+/* Charts use the product palette, exact numeric labels and native touch targets. */
+.chart-switch { display: flex; padding: 3px; border: 1px solid var(--border); border-radius: 10px; background: var(--background); }
+.chart-switch button { min-width: 48px; min-height: 44px; padding: 0 10px; border-radius: 7px; font-size: 12px; font-weight: 600; }
+.chart-switch button[aria-pressed="true"] { background: var(--accent-soft); color: var(--accent); box-shadow: 0 1px 3px rgb(0 0 0 / 8%); }
+.chart-columns { display: grid; gap: 8px; }
+.chart-column { display: flex; min-width: 44px; flex-direction: column; align-items: stretch; padding: 4px; border-radius: 8px; text-align: center; }
+.chart-column:hover { background: var(--background); }
+.chart-plot { display: flex; height: 128px; align-items: flex-end; justify-content: center; border-bottom: 1px solid var(--border); background: repeating-linear-gradient(to top, transparent 0, transparent 31px, var(--border) 31px, var(--border) 32px); }
+.chart-plot > span { width: 65%; max-width: 48px; background: var(--accent); border-radius: 5px 5px 0 0; }
+.chart-due { min-height: 112px; }
+.chart-due:hover, .chart-due[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-soft); }
+.chart-due[aria-pressed="true"] { box-shadow: inset 0 0 0 1px var(--accent); }
+.chart-reset { min-height: 44px; padding: 0 8px; color: var(--accent); font-size: 13px; }
+.chart-reset:disabled { color: var(--muted); opacity: .65; }
+.transaction-chart :is(a, button):focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
 /*
  * 회계 장부의 정돈된 밀도와 금융 서비스의 신뢰감을 함께 사용한다.
  * 장식보다 선·면·행 간격으로 계층을 만들고, 상태색에는 항상 텍스트를 함께 둔다.
