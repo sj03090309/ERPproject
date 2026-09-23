@@ -1,6 +1,6 @@
 # 실제 서비스 출시 점검
 
-검토일: 2026-09-22
+검토일: 2026-09-23. 구체적인 실행 결과와 남은 범위는 [릴리스 기록](release-2026-09-23.md)을 따른다.
 
 이 문서는 이 프로젝트의 실제 사용 범위에 맞춘 출시 기준이다. 대기업용 운영 체계를 무조건 요구하지
 않지만, 고객사 장부와 외부 제출 자료의 신뢰에 직접 영향을 주는 경계는 생략하지 않는다.
@@ -14,6 +14,7 @@ npm run typecheck
 npm run lint
 npm test
 npm run test:browser
+NAPUM_BROWSER_PRODUCTION=1 npm run test:browser
 npm audit --omit=dev --audit-level=high
 npm run build
 cd services/security-gateway
@@ -37,7 +38,7 @@ npm run onprem:check -- deploy/on-prem/.env
 
 - [ ] 개발·시연 데이터가 없는 별도 Supabase 운영 프로젝트를 사용한다.
 - [ ] 운영 프로젝트에 모든 마이그레이션을 순서대로 적용하고 관리자 콘솔 RPC가 성공한다.
-- [ ] 관리자 화면에서 `0056` DB 업데이트 경고가 없고, 조회 30회/분·사고 변경 12회/분 제한과 200개 계정 응답 상한을 검증한다.
+- [ ] 관리자 화면에서 DB 업데이트 경고가 없고, 조회 30회/분·사고 변경 12회/분 제한과 200개 계정 응답 상한을 검증한다. `0060` 응답 버전에서는 기존 세션 차단과 사건 이력이 활성화된다.
 - [ ] `business_verification_hmac_key`와 서버의 `BUSINESS_VERIFICATION_SECRET`이 같은지 시험 기업으로 확인한다.
 - [ ] `napum_gateway_login`만 사용하고 DB 소유자·`service_role` 키가 앱과 Go 환경에 없는지 확인한다.
 - [ ] Go 실행 환경의 고정 egress가 정해진 뒤에만 Supabase 네트워크 제한을 켠다. 출구가 정해지기 전 임의 제한은 장애를 만든다.
@@ -57,7 +58,7 @@ AES-GCM 객체로 분리하고 manifest만 revision 충돌 검사하므로 기�
 
 다음 조건은 코드만으로 완료 처리할 수 없다.
 
-- 별도 운영 Supabase 프로젝트와 안정된 Go 배포 주소
+- 운영 Supabase `ERPmain`과 비공개 Go 배포는 분리되어 있다. 릴리스마다 실제 health와 권한 검사를 반복한다.
 - 실제 도메인·인증 메일·MFA를 포함한 운영 로그인 시험
 - 고객사 PC/NAS에서 수행한 복구 훈련과 용량 측정
 - 실제 국세청 API 성공·실패 기록 확인
