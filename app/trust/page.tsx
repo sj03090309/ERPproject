@@ -20,7 +20,7 @@ export default function TrustPage() {
     <main className="mx-auto w-full max-w-5xl px-4 py-10 sm:px-6 sm:py-14">
       <nav className="mb-12 flex items-center justify-between gap-4">
         <Link href="/" className="flex items-center gap-3 font-bold">
-          <span className="grid size-9 place-items-center rounded-xl bg-accent text-white" aria-hidden>매</span>
+          <span className="grid size-9 place-items-center rounded-xl bg-accent text-accent-foreground" aria-hidden>매</span>
           매출채권 증빙
         </Link>
         <div className="flex items-center gap-2">

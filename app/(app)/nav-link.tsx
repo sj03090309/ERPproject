@@ -3,6 +3,7 @@
 import Link, { useLinkStatus } from 'next/link';
 import { usePathname } from 'next/navigation';
 import type { ReactNode } from 'react';
+import { NavigationIcon } from '@/components/navigation-icon';
 
 function NavigationPending() {
   const { pending } = useLinkStatus();
@@ -16,6 +17,7 @@ export function NavLink({ href, children }: { href: string; children: ReactNode 
   return (
     <Link
       href={href}
+      prefetch={false}
       aria-current={active ? 'page' : undefined}
       data-active={active || undefined}
       className={
@@ -24,7 +26,7 @@ export function NavLink({ href, children }: { href: string; children: ReactNode 
           : 'nav-link relative block whitespace-nowrap rounded-[10px] border border-transparent px-3.5 py-2.5 pr-8 text-[14px] font-medium text-muted hover:border-line hover:bg-surface hover:text-foreground'
       }
     >
-      <span>{children}</span>
+      <span className="flex items-center gap-3"><NavigationIcon name={href.slice(1)} />{children}</span>
       <NavigationPending />
     </Link>
   );

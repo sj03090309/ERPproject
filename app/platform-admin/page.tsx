@@ -74,11 +74,13 @@ export default async function PlatformAdminPage() {
   if (session.requiresMfa) redirect('/mfa');
   if (!session.platformAdmin) redirect('/');
   const platformAdmin = session.platformAdmin;
-  const consoleResult = await getPlatformAdminConsole();
+  const [consoleResult, incidentsResult] = await Promise.all([
+    getPlatformAdminConsole(), getPlatformActiveIncidents(),
+  ]);
 
   const consoleData = consoleResult.ok ? consoleResult.data : null;
   const activeIncidentsResult = consoleData?.migrationReady
-    ? await getPlatformActiveIncidents()
+    ? incidentsResult
     : null;
   const overview = consoleData?.overview;
   const migrationDetail = consoleData?.incidentResponseReady
@@ -129,15 +131,15 @@ export default async function PlatformAdminPage() {
   ].filter((task): task is NonNullable<typeof task> => task !== null) : [];
 
   return (
-    <main className="mx-auto min-h-dvh w-full max-w-7xl px-4 py-7 sm:px-6 sm:py-10">
+    <main id="admin-content" className="mx-auto min-h-dvh w-full max-w-7xl px-4 py-7 sm:px-6 sm:py-10">
       <div className="mb-8 flex flex-wrap items-center justify-between gap-4">
         <div className="flex items-center gap-3">
           <span className="grid size-10 place-items-center rounded-[14px] bg-foreground text-[15px] font-bold text-surface" aria-hidden>
-            운
+            납
           </span>
           <div>
-            <p className="text-[13px] font-semibold text-muted">플랫폼 보안</p>
-            <p className="font-bold">매출채권 증빙</p>
+            <p className="text-[13px] font-semibold text-muted">납품 · 운영 작업실</p>
+            <p className="font-bold">보안과 신뢰 관리</p>
           </div>
         </div>
         <div className="flex items-center gap-2">
@@ -158,6 +160,13 @@ export default async function PlatformAdminPage() {
         description="평상시에는 보안 상태만 관리하고, 사고가 발생하면 정확히 지정한 회사의 접근만 중지·복구합니다. 고객 업무자료는 열람할 수 없습니다."
         actions={<Badge tone="ok">MFA 확인됨</Badge>}
       />
+
+      <nav aria-label="운영 작업 바로가기" className="mb-7 flex flex-wrap gap-2 border-y border-line py-3 text-[13px] font-semibold">
+        <a href="#incident-response" className="rounded-lg bg-accent-soft px-4 py-2 text-accent">01 사고 대응</a>
+        <a href="#service-health" className="rounded-lg px-4 py-2 hover:bg-surface">02 서비스 상태</a>
+        <a href="#security-health" className="rounded-lg px-4 py-2 hover:bg-surface">03 기록 무결성</a>
+        <a href="#administrators" className="rounded-lg px-4 py-2 hover:bg-surface">04 운영자 권한</a>
+      </nav>
 
       {!consoleResult.ok ? (
         <Alert tone="danger" title="운영 현황을 불러오지 못했습니다">{consoleResult.error.message}</Alert>
@@ -189,15 +198,15 @@ export default async function PlatformAdminPage() {
             )}
           </section>
 
-          <section className="mt-6 rounded-[18px] border border-line bg-surface px-5 py-5" aria-labelledby="response-guide-title">
-            <h2 id="response-guide-title" className="font-bold">문제가 생겼을 때 바로 할 일</h2>
+          <details className="mt-6 rounded-[18px] border border-line bg-surface px-5 py-5">
+            <summary className="cursor-pointer"><span role="heading" aria-level={2} id="response-guide-title" className="font-bold">문제가 생겼을 때 바로 할 일</span><span className="ml-3 text-[12px] text-muted">대응 절차 펼치기</span></summary>
             <ol className="mt-3 list-decimal space-y-2 pl-5 text-[13px] leading-6 text-muted">
               <li>고객 신고·접근 거부: 내부 사건번호와 정확한 사업자번호를 확인하고 아래에서 회사 또는 해당 계정을 중지합니다. 복구는 본인 확인과 위협 차단 후 따로 진행합니다.</li>
               <li>게이트웨이·DB 장애: 이 계정은 인프라 권한을 갖지 않습니다. 배포 운영자가 런타임 로그·DB 연결을 확인하고 검증된 배포로 복구해야 합니다.</li>
               <li>감사 체인 이상: 변경을 서두르지 말고 독립 감사 사본을 보존한 뒤 운영 담당자와 원인·영향 범위를 확인합니다.</li>
             </ol>
             <p className="mt-3 text-[12px] leading-5 text-muted">수치는 화면을 연 시점의 조회 결과입니다. 자동 사고 탐지·알림과 기기에 이미 저장된 자료의 회수는 제공하지 않습니다.</p>
-          </section>
+          </details>
 
           <section className="mt-6 overflow-hidden rounded-[20px] border border-line bg-surface" aria-label="보안 요약">
             <div className="grid grid-cols-2 lg:grid-cols-4">
@@ -220,6 +229,7 @@ export default async function PlatformAdminPage() {
             <PlatformIncidentControls
               activeIncidents={activeIncidentsResult?.ok ? activeIncidentsResult.data : null}
               activeIncidentCount={overview.activeCompanyHoldCount}
+              sessionResponseReady={consoleData.sessionResponseReady}
             />
           ) : (
             <section id="incident-response" className="mt-10 scroll-mt-6" aria-labelledby="incident-response-title">

@@ -5,7 +5,6 @@ import { useEffect, useState, useTransition } from 'react';
 import { Alert, Badge, Button, Card, Field, Input } from '@/components/ui';
 import { getCompanyFolderStatus, type CompanyFolderStatus } from '@/lib/local/company-folder';
 import { readLocalStorage, writeLocalStorage } from '@/lib/local/safe-storage';
-import { openVaultBackup } from '@/lib/local/vault';
 
 type Readiness = {
   persistent: boolean | null;
@@ -63,7 +62,9 @@ export function StorageReadiness({ companyId, userId }: { companyId: string; use
           <Badge tone={completeCount === 3 ? 'ok' : 'warn'}>{completeCount === 3 ? '보관 준비 완료' : '설정 필요'}</Badge>
         </div>
 
-        <div className="divide-y divide-line rounded-[16px] border border-line">
+        <details className="readiness-details">
+        <summary className="cursor-pointer text-[13px] font-semibold text-accent">보관·백업 점검 항목 보기</summary>
+        <div className="mt-4 divide-y divide-line rounded-[16px] border border-line">
           {[
             ['브라우저 자동 정리 방지', readiness.persistent === true, readiness.persistent === null ? '지원 여부 확인 중' : readiness.persistent ? '적용됨' : '기업 설정에서 보관 유지 요청 필요'],
             ['회사 폴더 암호화 백업', Boolean(folderReady), !readiness.folder ? '확인 중' : folderReady ? `${readiness.folder.folderName ?? '회사 폴더'}에 연결됨` : readiness.folder.supported ? '기업 설정에서 회사 폴더 선택 필요' : '이 브라우저에서는 수동 백업 파일 사용'],
@@ -106,6 +107,7 @@ export function StorageReadiness({ companyId, userId }: { companyId: string; use
                   if (!(file instanceof File) || !file.name) {
                     throw new Error('암호화 백업 파일을 선택해 주세요.');
                   }
+                  const { openVaultBackup } = await import('@/lib/local/vault');
                   await openVaultBackup(
                     JSON.parse(await file.text()),
                     companyId,
@@ -132,6 +134,7 @@ export function StorageReadiness({ companyId, userId }: { companyId: string; use
             <p className="text-[12px] leading-5 text-muted">파일과 암구문은 이 브라우저에서만 확인하며 서버로 전송하지 않습니다.</p>
             <Button disabled={pending}>{pending ? '검증 중…' : '백업 복구 테스트'}</Button>
           </form>
+        </details>
         </details>
         {notice ? <Alert tone={notice.tone}>{notice.text}</Alert> : null}
       </div>

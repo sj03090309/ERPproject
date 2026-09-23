@@ -1,9 +1,7 @@
 import { redirect } from 'next/navigation';
 import { getSessionProfile } from '@/app/actions/auth';
 import { PageHeader } from '@/components/ui';
-import { VaultPanel } from './vault-panel';
-import { LedgerPanel } from './ledger-panel';
-import { FinancePanel } from './finance-panel';
+import { WorkspacePanels } from './workspace-panels';
 import { StorageReadiness } from './storage-readiness';
 import { RoleDashboard } from '../dashboard/role-dashboard';
 const pageCopy: Record<string, { title: string; description: string }> = {
@@ -34,8 +32,6 @@ export async function WorkspacePage({view='dashboard'}:{view?:string}){
     <div className="space-y-6">
       {isDashboard?<RoleDashboard companyId={p.company.id} companyName={p.company.name} companyType={p.company.company_type} role={p.role} userName={p.name}/>:null}
       {local&&isDashboard?<StorageReadiness companyId={p.company.id} userId={p.userId}/>:null}
-      {local?<VaultPanel companyId={p.company.id} userId={p.userId} isAdmin={p.role==='admin'} view={view as 'dashboard'|'items'|'partners'|'inventory'|'tax-invoices'|'evidence'|'imports'}/>:null}
-      {['deliveries','audit'].includes(view)?<LedgerPanel companyId={p.company.id} view={view}/>:null}
-      {view==='financing'?<FinancePanel companyId={p.company.id} isAdmin={p.role==='admin'}/>:null}
+      <WorkspacePanels companyId={p.company.id} userId={p.userId} isAdmin={p.role==='admin'} view={view}/>
     </div></>;
 }

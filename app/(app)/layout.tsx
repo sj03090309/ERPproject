@@ -47,29 +47,29 @@ export default async function AppLayout({ children }: LayoutProps<'/'>) {
   const mobileNav = navGroups.flatMap((group) => group.items);
 
   return (
-    <div className="min-h-full lg:grid lg:grid-cols-[248px_minmax(0,1fr)]">
+    <div className="workspace-shell min-h-full lg:grid lg:grid-cols-[224px_minmax(0,1fr)]">
       <a
         href="#main-content"
-        className="sr-only z-50 rounded-lg bg-accent px-4 py-2 text-white focus:not-sr-only focus:fixed focus:left-4 focus:top-4"
+        className="sr-only z-50 rounded-lg bg-accent px-4 py-2 text-accent-foreground focus:not-sr-only focus:fixed focus:left-4 focus:top-4"
       >
         본문으로 바로가기
       </a>
 
-      <aside className="sticky top-0 hidden h-dvh flex-col border-r border-line bg-elevated/92 px-3 py-5 backdrop-blur-xl lg:flex">
+      <aside className="sticky top-0 hidden h-dvh flex-col border-r border-line bg-surface px-3 py-4 lg:flex">
         <Link href="/dashboard" className="flex items-center gap-3 px-3 py-2.5">
           <span
-            className="grid size-9 place-items-center rounded-[10px] border border-accent bg-accent text-[15px] font-bold text-white shadow-[0_5px_14px_rgb(36_107_221/20%)]"
+            className="grid size-9 place-items-center rounded-[10px] border border-accent bg-accent text-[15px] font-bold text-accent-foreground shadow-[0_5px_14px_rgb(36_107_221/20%)]"
             aria-hidden
           >
-            매
+            납
           </span>
           <span>
-            <span className="block text-[15px] font-bold tracking-[-0.02em]">매출채권 증빙</span>
-            <span className="block text-[11px] font-medium text-subtle">확인 가능한 거래 장부</span>
+            <span className="block text-[20px] font-bold tracking-[-0.04em]">납품<span className="ml-2 text-[11px] font-medium tracking-normal text-subtle">기업 작업실</span></span>
+            <span className="block text-[11px] font-medium text-subtle">거래를 기록하고, 신뢰를 잇다</span>
           </span>
         </Link>
 
-        <div className="mx-2 mt-4 rounded-xl border border-line bg-surface px-3.5 py-3.5 shadow-[var(--shadow-card)]">
+        <div className="mx-2 mt-4 rounded-xl bg-background px-3 py-3">
           <p className="truncate text-[14px] font-bold">{profile.company.name}</p>
           <div className="mt-2 flex flex-wrap items-center gap-1.5">
             <Badge tone="neutral">
@@ -83,9 +83,9 @@ export default async function AppLayout({ children }: LayoutProps<'/'>) {
           </p>
         </div>
 
-        <nav className="mt-5 min-h-0 flex-1 overflow-y-auto overscroll-contain" aria-label="주요 메뉴">
+        <nav className="mt-4 min-h-0 flex-1 overflow-y-auto overscroll-contain" aria-label="주요 메뉴">
           {navGroups.map((group) => (
-            <div key={group.label} className="mb-5">
+            <div key={group.label} className="mb-3">
               <p className="mb-1.5 px-3.5 text-[11px] font-semibold text-subtle">{group.label}</p>
               <ul className="space-y-0.5">
                 {group.items.map((item) => (
@@ -96,10 +96,6 @@ export default async function AppLayout({ children }: LayoutProps<'/'>) {
           ))}
         </nav>
 
-        <div className="mx-2 rounded-xl border border-line bg-surface/70 px-3.5 py-3 text-[12px] leading-5 text-muted">
-          <p className="font-semibold text-foreground">기기 보관 · 직접 제출</p>
-          <p className="mt-0.5">상세자료와 복호화 키는 플랫폼에 저장하지 않습니다.</p>
-        </div>
         <div className="mx-2 mt-3 flex items-center justify-between gap-2">
           <ThemeToggle compact />
         </div>
@@ -120,7 +116,7 @@ export default async function AppLayout({ children }: LayoutProps<'/'>) {
       </aside>
 
       <div className="flex min-h-dvh min-w-0 flex-col">
-        <header className="sticky top-0 z-30 border-b border-line bg-elevated/92 backdrop-blur-xl lg:hidden">
+        <header className="sticky top-0 z-30 border-b border-line bg-surface lg:hidden">
           <div className="flex items-center justify-between gap-3 px-4 py-3">
             <div className="min-w-0">
               <p className="truncate text-[15px] font-bold">{profile.company.name}</p>
@@ -135,13 +131,16 @@ export default async function AppLayout({ children }: LayoutProps<'/'>) {
               </form>
             </div>
           </div>
-          <nav className="overflow-x-auto px-3 pb-2" aria-label="주요 메뉴">
-            <ul className="flex gap-1">
+          <details className="mobile-navigation px-4 pb-3">
+            <summary className="cursor-pointer text-[13px] font-semibold text-accent">업무 메뉴</summary>
+          <nav className="max-h-[60dvh] overflow-y-auto pt-3" aria-label="주요 메뉴">
+            <ul className="grid grid-cols-2 gap-1">
               {mobileNav.map((item) => (
                 <li key={item.href}><NavLink href={item.href}>{item.label}</NavLink></li>
               ))}
             </ul>
           </nav>
+          </details>
         </header>
 
         <main

@@ -31,7 +31,7 @@ type request struct {
 	Operation string          `json:"operation"`
 	Payload   json.RawMessage `json:"payload"`
 }
-type identity struct{ Sub, AAL string }
+type identity struct{ Sub, AAL, SessionID string }
 type gateway struct {
 	secret  string
 	auth    func(context.Context, string) (identity, error)
@@ -116,8 +116,8 @@ func validate(r request) bool {
 	}
 	fields := map[string]string{
 		"state": "", "members": "", "legacy_export": "", "audit": "beforeId",
-		"record": "id buyerNumber amount deliveredOn dueOn previousId reasonCode documentHash evidenceHashes",
-		"decide": "eventId decision reasonCode",
+		"record":        "id buyerNumber amount deliveredOn dueOn previousId reasonCode documentHash evidenceHashes",
+		"decide":        "eventId decision reasonCode",
 		"member_access": "userId role active", "client_event": "action", "legacy_receipt": "exportId payloadHash backupHash",
 	}
 	allowed, ok := fields[r.Operation]
@@ -273,18 +273,19 @@ func authVerifier(base, key string) func(context.Context, string) (identity, err
 			return identity{}, deny
 		}
 		var c struct {
-			Sub  string `json:"sub"`
-			AAL  string `json:"aal"`
-			Aud  string `json:"aud"`
-			Iss  string `json:"iss"`
-			Role string `json:"role"`
-			Exp  int64  `json:"exp"`
-			Nbf  int64  `json:"nbf"`
+			Sub       string `json:"sub"`
+			AAL       string `json:"aal"`
+			Aud       string `json:"aud"`
+			Iss       string `json:"iss"`
+			Role      string `json:"role"`
+			Exp       int64  `json:"exp"`
+			Nbf       int64  `json:"nbf"`
+			SessionID string `json:"session_id"`
 		}
-		if json.Unmarshal(body, &c) != nil || c.Sub != user.ID || c.Aud != "authenticated" || c.Role != "authenticated" || c.Iss != base+"/auth/v1" || c.Exp <= time.Now().Unix() || c.Nbf > time.Now().Unix() {
+		if json.Unmarshal(body, &c) != nil || c.Sub != user.ID || !uuid.MatchString(c.SessionID) || c.Aud != "authenticated" || c.Role != "authenticated" || c.Iss != base+"/auth/v1" || c.Exp <= time.Now().Unix() || c.Nbf > time.Now().Unix() {
 			return identity{}, deny
 		}
-		return identity{c.Sub, c.AAL}, nil
+		return identity{c.Sub, c.AAL, c.SessionID}, nil
 	}
 }
 
@@ -298,7 +299,7 @@ func dbExecutor(pool *pgxpool.Pool) func(context.Context, identity, request) (js
 		if _, err = tx.Exec(ctx, "set local role napum_gateway"); err != nil {
 			return nil, err
 		}
-		claims, _ := json.Marshal(map[string]string{"sub": id.Sub, "aal": id.AAL, "role": "authenticated"})
+		claims, _ := json.Marshal(map[string]string{"sub": id.Sub, "aal": id.AAL, "session_id": id.SessionID, "role": "authenticated"})
 		if _, err = tx.Exec(ctx, "select set_config('request.jwt.claims',$1,true), set_config('statement_timeout','8000',true), set_config('lock_timeout','3000',true)", string(claims)); err != nil {
 			return nil, err
 		}
@@ -316,6 +317,29 @@ func dbExecutor(pool *pgxpool.Pool) func(context.Context, identity, request) (js
 			return nil, err
 		}
 		return out, nil
+	}
+}
+
+// Health must exercise the same role switch as a business request. A TCP ping
+// can succeed while every request fails because SET membership was revoked.
+func databaseReady(pool *pgxpool.Pool) func(context.Context) error {
+	return func(ctx context.Context) error {
+		tx, err := pool.Begin(ctx)
+		if err != nil {
+			return err
+		}
+		defer tx.Rollback(context.Background())
+		if _, err = tx.Exec(ctx, "set local role napum_gateway"); err != nil {
+			return err
+		}
+		var allowed bool
+		if err = tx.QueryRow(ctx, "select has_function_privilege(current_user,'public.secure_workspace(text,jsonb)','EXECUTE')").Scan(&allowed); err != nil {
+			return err
+		}
+		if !allowed {
+			return errors.New("gateway permission unavailable")
+		}
+		return nil
 	}
 }
 
@@ -383,7 +407,7 @@ func main() {
 	// A privileged URL must never silently turn the gateway into an owner client.
 	var safe bool
 	startup, finishStartup := context.WithTimeout(context.Background(), 10*time.Second)
-	err = pool.QueryRow(startup, `select not (rolsuper or rolbypassrls or rolcreaterole or rolcreatedb) and pg_has_role(current_user,'napum_gateway','MEMBER') from pg_roles where rolname=current_user`).Scan(&safe)
+	err = pool.QueryRow(startup, `select not (rolsuper or rolbypassrls or rolcreaterole or rolcreatedb) and pg_has_role(current_user,'napum_gateway','SET') from pg_roles where rolname=current_user`).Scan(&safe)
 	finishStartup()
 	if err != nil {
 		var databaseError *pgconn.PgError
@@ -406,7 +430,7 @@ func main() {
 		secret:  secret,
 		auth:    authVerifier(base, os.Getenv("SUPABASE_PUBLISHABLE_KEY")),
 		execute: dbExecutor(pool),
-		ready:   pool.Ping,
+		ready:   databaseReady(pool),
 	}, ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 10 * time.Second, WriteTimeout: 15 * time.Second, IdleTimeout: 30 * time.Second, MaxHeaderBytes: 16384}
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()

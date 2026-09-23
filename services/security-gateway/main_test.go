@@ -45,9 +45,9 @@ func TestGatewayBoundary(t *testing.T) {
 			return identity{}, errors.New("bad")
 		}
 		if token == "aal1" {
-			return identity{"user", "aal1"}, nil
+			return identity{Sub: "user", AAL: "aal1"}, nil
 		}
-		return identity{"user", "aal2"}, nil
+		return identity{Sub: "user", AAL: "aal2"}, nil
 	}, execute: func(_ context.Context, _ identity, _ request) (json.RawMessage, error) {
 		executed++
 		return json.RawMessage(`{"ok":true}`), nil
@@ -113,7 +113,7 @@ func TestAuthClaimsOnlyAfterValidation(t *testing.T) {
 		json.NewEncoder(w).Encode(map[string]string{"id": id})
 	}))
 	defer server.Close()
-	claims := map[string]any{"sub": id, "aal": "aal2", "aud": "authenticated", "role": "authenticated", "iss": server.URL + "/auth/v1", "exp": time.Now().Unix() + 60}
+	claims := map[string]any{"sub": id, "aal": "aal2", "session_id": id, "aud": "authenticated", "role": "authenticated", "iss": server.URL + "/auth/v1", "exp": time.Now().Unix() + 60}
 	token := func() string {
 		raw, _ := json.Marshal(claims)
 		return "header." + base64.RawURLEncoding.EncodeToString(raw) + ".signature"
@@ -126,7 +126,7 @@ func TestAuthClaimsOnlyAfterValidation(t *testing.T) {
 	if _, err := verify(context.Background(), accepted+"tampered"); err == nil {
 		t.Fatal("unverified token accepted")
 	}
-	for field, value := range map[string]any{"iss": "https://other-project/auth/v1", "aud": "service_role", "role": "service_role", "sub": "aaa0eb01-558b-4314-91d6-9f8b3012875a", "exp": time.Now().Unix() - 1, "nbf": time.Now().Unix() + 60} {
+	for field, value := range map[string]any{"session_id": "", "iss": "https://other-project/auth/v1", "aud": "service_role", "role": "service_role", "sub": "aaa0eb01-558b-4314-91d6-9f8b3012875a", "exp": time.Now().Unix() - 1, "nbf": time.Now().Unix() + 60} {
 		before, had := claims[field]
 		claims[field] = value
 		accepted = token()

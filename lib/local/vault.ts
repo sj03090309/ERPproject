@@ -362,16 +362,7 @@ export async function publicRecord(data: VaultData, tx: LocalTransaction): Promi
     deliveredOn:tx.date,dueOn:tx.dueDate,previousId:tx.previousId,reasonCode:tx.reasonCode,
     documentHash:await sha256Hex(new TextEncoder().encode(commitment)),evidenceHashes:tx.attachments.map(a=>a.hash) };
 }
-export function downloadFile(blob: Blob, filename: string) {
-  const url=URL.createObjectURL(blob);
-  const anchor=document.createElement('a');
-  anchor.href=url;anchor.download=filename;anchor.hidden=true;anchor.rel='noopener';
-  document.body.append(anchor);
-  anchor.click();
-  anchor.remove();
-  // Safari may start consuming the object URL after the synchronous click.
-  setTimeout(()=>URL.revokeObjectURL(url),10000);
-}
+export { downloadFile } from './download.ts';
 export async function verifyAttachments(data: VaultData): Promise<void> {
   const files=[...data.documents,...data.transactions.flatMap(t=>t.attachments),...data.legacy.flatMap(l=>l.blobs)];
   for(const file of files)await verifiedAttachmentBytes(file);

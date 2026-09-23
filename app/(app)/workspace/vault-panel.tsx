@@ -1,5 +1,6 @@
 'use client';
 import { useEffect, useRef, useState, useTransition } from 'react';
+import dynamic from 'next/dynamic';
 import { Alert, Button, Card, Field, Input, Select, Table } from '@/components/ui';
 import { createSupabaseBrowserClient } from '@/lib/supabase/client';
 import { workspaceRequest } from '@/lib/security/api';
@@ -11,10 +12,13 @@ import {
 import { bytesToBase64, sha256Hex } from '@/lib/crypto';
 import { DOCUMENT_ACCEPT, DOCUMENT_HELP } from '@/lib/local/documents';
 import { DocumentList } from './document-list';
-import { ImportPanel } from './import-panel';
 import type { ImportBatch } from '@/lib/local/import-schema';
 import { recordSchema, type WorkspaceState } from '@/lib/security/workspace';
-import { correctImportedRow } from '@/lib/local/imports';
+import type { correctImportedRow as CorrectImportedRow } from '@/lib/local/imports';
+
+const ImportPanel = dynamic(() => import('./import-panel').then(module => module.ImportPanel), {
+  loading: () => <p role="status">파일 검토 도구를 불러오는 중…</p>,
+});
 
 type View = 'items'|'partners'|'inventory'|'tax-invoices'|'evidence'|'dashboard'|'imports';
 export function VaultPanel({ companyId, userId, isAdmin, view }: { companyId:string;userId:string;isAdmin:boolean;view:View }) {
@@ -215,9 +219,10 @@ export function VaultPanel({ companyId, userId, isAdmin, view }: { companyId:str
     await persist({...latest.data,imports:latest.data.imports.map(b=>b.id===batchId?{...b,rows:b.rows.map(r=>r.id===rowId?{...r,status:failure?'pending':'registered',lastError:failure.slice(0,500)}:r)}:b)},failure?'import.retry_pending':'import.registered',rowId);
     if(failure)throw new Error(failure);
   }
-  async function correctImport(batchId:string,rowId:string,input:Parameters<typeof correctImportedRow>[3]){
+  async function correctImport(batchId:string,rowId:string,input:Parameters<typeof CorrectImportedRow>[3]){
     const current=importVault();const batch=current.data.imports.find(b=>b.id===batchId);const row=batch?.rows.find(r=>r.id===rowId);
     if(!batch||!row||current.data.imports.some(b=>b.rows.some(r=>r.record?.previousId===rowId)))throw new Error('정정 대기 또는 후속 기록이 있습니다. 최신 기록을 확인해 주세요.');
+    const { correctImportedRow } = await import('@/lib/local/imports');
     const next=await correctImportedRow(companyId,batch,row,input);importVault();
     await persist({...current.data,imports:current.data.imports.map(b=>b.id===batchId?{...b,rows:[...b.rows,next]}:b)},'import.correction_saved',next.id);
   }

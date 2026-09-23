@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState, useTransition } from 'react';
 import { Alert, Badge, Button, Card, Stat, Table } from '@/components/ui';
-import { downloadFile } from '@/lib/local/vault';
+import { downloadFile } from '@/lib/local/download';
 import { workspaceRequest } from '@/lib/security/api';
 import {
   receivableReadiness,
@@ -142,6 +142,7 @@ export function FinancePanel({ companyId, isAdmin }: { companyId: string; isAdmi
   return (
     <div className="space-y-5">
       {notice ? <Alert tone={notice.tone}>{notice.text}</Alert> : null}
+      {state.truncated ? <Alert tone="warn">최근 1,000건만 표시합니다. 합계는 전체 장부 합계가 아니며, 이전 정정 이력이 없는 거래는 제출 묶음을 만들 수 없습니다.</Alert> : null}
 
       <section className="overflow-hidden rounded-2xl border border-line bg-surface shadow-[var(--shadow-card)]" aria-labelledby="submission-title">
         <div className="grid gap-5 px-5 py-5 sm:px-7 sm:py-6 lg:grid-cols-[minmax(0,1fr)_auto] lg:items-end">

@@ -934,6 +934,14 @@ export type Database = {
         }
         Returns: Json
       }
+      platform_admin_incident_history: {
+        Args: { p_company_id: string; p_incident_reference: string }
+        Returns: Json
+      }
+      platform_admin_block_user_sessions: {
+        Args: { p_user_id: string; p_reason_code: string; p_incident_reference: string; p_confirmed: boolean }
+        Returns: Json
+      }
       platform_admin_overview: { Args: Record<PropertyKey, never>; Returns: Json }
       platform_admin_review_institution: {
         Args: {

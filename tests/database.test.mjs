@@ -18,6 +18,27 @@ test('business RPC requires the gateway role and grants no raw database access',
   }finally{await db.close();}
 });
 
+test('gateway login inherits the intended function permission without raw table access',async()=>{
+  const db=await testDatabase();
+  try{
+    await db.exec('create role napum_gateway_login login noinherit nosuperuser nocreatedb nocreaterole nobypassrls');
+    await db.exec('grant napum_gateway to napum_gateway_login');
+    const before=(await db.query("select pg_has_role('napum_gateway_login','napum_gateway','USAGE') inherited, has_function_privilege('napum_gateway_login','public.secure_workspace(text,jsonb)','EXECUTE') executable")).rows[0];
+    assert.equal(before.inherited,false);
+    assert.equal(before.executable,false);
+    await db.exec('grant napum_gateway to napum_gateway_login with inherit true, set true');
+    const after=(await db.query("select pg_has_role('napum_gateway_login','napum_gateway','USAGE') inherited, has_function_privilege('napum_gateway_login','public.secure_workspace(text,jsonb)','EXECUTE') executable, has_table_privilege('napum_gateway_login','public.users','SELECT') raw_users")).rows[0];
+    assert.deepEqual(after,{inherited:true,executable:true,raw_users:false});
+    // Session authorization (not SET ROLE from a superuser) reproduces the
+    // production login. Permission introspection alone missed this path.
+    await db.exec('set session authorization napum_gateway_login; set local role napum_gateway');
+    await assert.rejects(()=>db.query("select public.secure_workspace('state','{}')"),e=>e.code==='42501' && e.message==='not_authenticated');
+    await db.exec('reset session authorization');
+    const bootstrap=await readFile('scripts/configure-local-gateway.mjs','utf8');
+    assert.match(bootstrap,/grant napum_gateway to napum_gateway_login with inherit true, set true/);
+  }finally{await db.close();}
+});
+
 test('all existing migrations and legacy security regression suite', async()=>{
   const db=await testDatabase({beforeSecurity:true});
   try { await db.exec(await readFile('supabase/tests/security_assertions.sql','utf8')); }
@@ -65,6 +86,13 @@ test('platform administrator is MFA-bound, tenant-separated and limited to audit
   const platformAdmin=randomUUID(),pendingPlatformAdmin=randomUUID(),tenantAdmin=randomUUID(),company=randomUUID();
   async function claims(payload,role='authenticated'){
     await db.exec('reset role');
+    if (payload.sub && !payload.session_id) {
+      // PGlite's clock has millisecond resolution; model a fresh sign-in after
+      // the just-completed cutoff, not an identical-timestamp session.
+      await new Promise(resolve => setTimeout(resolve, 3));
+      payload = { ...payload, session_id: randomUUID() };
+      await db.query('insert into auth.sessions(id,user_id) values($1,$2)',[payload.session_id,payload.sub]);
+    }
     await db.query("select set_config('request.jwt.claims',$1,false)",[JSON.stringify(payload)]);
     await db.exec(`set role ${role}`);
   }
@@ -124,7 +152,7 @@ test('platform administrator is MFA-bound, tenant-separated and limited to audit
 
     const consoleView=(await db.query('select public.platform_admin_console() value')).rows[0].value;
     assert.deepEqual(Object.keys(consoleView).sort(),['administrators','hardeningVersion','overview']);
-    assert.equal(consoleView.hardeningVersion,56);
+    assert.equal(consoleView.hardeningVersion,60);
     assert.deepEqual(Object.keys(consoleView.overview).sort(),[
       'activeCompanyHoldCount','deniedSecurityEventCount24h','lastSecurityEventAt','platformAdminCount','rateLimitedSecurityEventCount24h',
       'securityChainCheckedCount','securityChainRecentHealthy','securityEventCount24h',
@@ -183,7 +211,7 @@ test('platform administrator is MFA-bound, tenant-separated and limited to audit
     assert.deepEqual((await db.query('select public.platform_admin_active_incidents() value')).rows[0].value,{incidents:[]});
     await claims({sub:tenantAdmin,aal:'aal2'});
     const activeSecuritySession=(await db.query('select public.security_session() value')).rows[0].value;
-    assert.deepEqual(activeSecuritySession,{provisioned:true,suspended:false});
+    assert.deepEqual(activeSecuritySession,{provisioned:true,suspended:false,sessionRevoked:false});
     assert.equal((await db.query('select app.current_company_id() value')).rows[0].value,company);
 
     await claims({sub:platformAdmin,aal:'aal2'});

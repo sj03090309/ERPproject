@@ -1,0 +1,18 @@
+'use client';
+
+import dynamic from 'next/dynamic';
+
+function LoadingPanel() {
+  return <div role="status" className="rounded-2xl border border-line bg-surface p-6 text-sm text-muted">업무 도구를 불러오는 중입니다…</div>;
+}
+const Vault = dynamic(() => import('./vault-panel').then(module => module.VaultPanel), { loading: LoadingPanel });
+const Ledger = dynamic(() => import('./ledger-panel').then(module => module.LedgerPanel), { loading: LoadingPanel });
+const Finance = dynamic(() => import('./finance-panel').then(module => module.FinancePanel), { loading: LoadingPanel });
+type LocalView = 'items' | 'partners' | 'inventory' | 'tax-invoices' | 'evidence' | 'imports';
+
+export function WorkspacePanels({ companyId, userId, isAdmin, view }: { companyId: string; userId: string; isAdmin: boolean; view: string }) {
+  if (view === 'dashboard') return null;
+  if (view === 'financing') return <Finance companyId={companyId} isAdmin={isAdmin} />;
+  if (view === 'deliveries' || view === 'audit') return <Ledger companyId={companyId} view={view} />;
+  return <Vault companyId={companyId} userId={userId} isAdmin={isAdmin} view={view as LocalView} />;
+}

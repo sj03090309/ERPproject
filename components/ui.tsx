@@ -130,7 +130,7 @@ type ButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & {
 
 export function Button({ variant = 'primary', size = 'md', className, ...props }: ButtonProps) {
   const variants: Record<string, string> = {
-    primary: 'border border-accent bg-accent text-white shadow-[0_4px_12px_rgb(36_107_221/18%)] hover:border-accent-hover hover:bg-accent-hover disabled:border-line disabled:bg-subtle disabled:shadow-none',
+    primary: 'border border-accent bg-accent text-accent-foreground shadow-sm hover:border-accent-hover hover:bg-accent-hover disabled:border-line disabled:bg-subtle disabled:shadow-none',
     secondary:
       'border border-line-strong bg-surface text-foreground hover:bg-background disabled:text-subtle',
     danger: 'border border-danger/20 bg-danger-soft text-danger hover:bg-danger/10',

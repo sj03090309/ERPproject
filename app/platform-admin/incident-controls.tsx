@@ -5,6 +5,7 @@ import {
   lookupPlatformIncidentTarget,
   setPlatformCompanyHold,
   setPlatformCustomerUserActive,
+  blockPlatformCustomerSessions,
   type PlatformActiveIncident,
   type PlatformIncidentTarget,
 } from '@/app/actions/platform-admin';
@@ -18,6 +19,7 @@ import {
   formatBusinessNumber,
   formatDateTime,
 } from '@/components/ui';
+import { IncidentHistory } from './incident-history';
 
 const SUSPENSION_REASONS = [
   ['suspected_account_takeover', '계정 탈취 의심'],
@@ -70,9 +72,11 @@ function IncidentReferenceField({ defaultValue }: { defaultValue: string }) {
 export function PlatformIncidentControls({
   activeIncidents,
   activeIncidentCount,
+  sessionResponseReady,
 }: {
   activeIncidents: PlatformActiveIncident[] | null;
   activeIncidentCount: number;
+  sessionResponseReady: boolean;
 }) {
   const [target, setTarget] = useState<PlatformIncidentTarget | null>(null);
   const [searched, setSearched] = useState(false);
@@ -189,7 +193,7 @@ export function PlatformIncidentControls({
         ) : null}
 
         {target ? (
-          <div className="border-t border-line">
+          <div key={target.company.id} className="border-t border-line">
             <div className="grid gap-0 lg:grid-cols-[minmax(0,1.3fr)_minmax(320px,.7fr)]">
               <div className="px-5 py-6 sm:px-7">
                 <div className="flex flex-wrap items-start justify-between gap-4">
@@ -220,6 +224,7 @@ export function PlatformIncidentControls({
               </div>
 
               <form
+                key={`${target.company.id}:${target.access.held}`}
                 className={`border-t border-line px-5 py-6 sm:px-7 lg:border-l lg:border-t-0 ${target.access.held ? 'bg-ok-soft/30' : 'bg-danger-soft/35'}`}
                 onSubmit={(event) => {
                   event.preventDefault();
@@ -267,7 +272,7 @@ export function PlatformIncidentControls({
                       tone: 'ok',
                       text: result.data.held
                         ? '회사 전체 접근을 즉시 중지했습니다. 기존 세션도 다음 요청부터 차단됩니다.'
-                        : '회사 접근을 복구했습니다. 개별 정지 계정은 그대로 유지됩니다.',
+                        : '회사 접근을 복구했습니다. 구성원은 다시 로그인해야 하며 개별 정지 계정은 그대로 유지됩니다.',
                     });
                   });
                 }}
@@ -280,7 +285,7 @@ export function PlatformIncidentControls({
                 </h3>
                 <p className="mt-2 text-[12px] leading-5 text-muted">
                   {target.access.held
-                    ? '복구해도 개별적으로 중지한 계정은 자동으로 활성화되지 않습니다.'
+                    ? '복구해도 기존 세션은 차단된 상태입니다. 구성원은 다시 로그인해야 하며 개별 정지 계정은 자동으로 활성화되지 않습니다.'
                     : '모든 구성원의 서버 업무 요청을 차단합니다. 데이터는 삭제하거나 변경하지 않습니다.'}
                 </p>
                 <div className="mt-5 space-y-4">
@@ -324,7 +329,7 @@ export function PlatformIncidentControls({
               ) : null}
               <div className="mt-4 divide-y divide-line overflow-hidden rounded-2xl border border-line">
                 {target.members.map((member) => (
-                  <details key={member.userId} className="group bg-surface open:bg-background/50">
+                  <details key={`${member.userId}:${member.active}`} className="group bg-surface open:bg-background/50">
                     <summary className="flex cursor-pointer list-none flex-wrap items-center justify-between gap-3 px-4 py-4 marker:hidden">
                       <div className="min-w-0">
                         <div className="flex flex-wrap items-center gap-2">
@@ -346,6 +351,8 @@ export function PlatformIncidentControls({
                       onSubmit={(event) => {
                         event.preventDefault();
                         const data = new FormData(event.currentTarget);
+                        const blockSessions = (event.nativeEvent as SubmitEvent).submitter?.getAttribute('value') === 'block-sessions';
+                        const submittedForm = event.currentTarget;
                         const reference = normalizeReference(data.get('incidentReference'));
                         if (data.get('confirmed') !== 'on') {
                           setNotice({ tone: 'danger', text: '계정 변경 영향을 확인해 주세요.' });
@@ -353,6 +360,14 @@ export function PlatformIncidentControls({
                         }
                         setNotice(null);
                         startTransition(async () => {
+                          if (blockSessions) {
+                            const result = await blockPlatformCustomerSessions({ userId: member.userId, reasonCode: String(data.get('reasonCode')) as 'suspected_account_takeover', incidentReference: reference, confirmed: true });
+                            if (!result.ok) { setNotice({ tone: 'danger', text: result.error.message }); return; }
+                            setIncidentReference(reference);
+                            submittedForm.reset();
+                            setNotice({ tone: 'ok', text: `${member.name}의 기존 ERP 세션을 차단했습니다. 새 로그인이 필요합니다. 비밀번호가 노출됐다면 계정을 중지하고 별도 복구 절차를 진행하세요.` });
+                            return;
+                          }
                           const result = member.active
                             ? await setPlatformCustomerUserActive({
                               userId: member.userId,
@@ -383,7 +398,7 @@ export function PlatformIncidentControls({
                             : current);
                           setNotice({
                             tone: 'ok',
-                            text: result.data.active ? `${member.name} 계정을 복구했습니다.` : `${member.name} 계정을 중지했습니다.`,
+                            text: result.data.active ? `${member.name} 계정을 복구했습니다. 이전 세션은 차단되어 다시 로그인해야 합니다.` : `${member.name} 계정을 중지했습니다.`,
                           });
                         });
                       }}
@@ -404,12 +419,15 @@ export function PlatformIncidentControls({
                         <Button variant={member.active ? 'danger' : 'secondary'} size="sm" disabled={pending} className="w-full">
                           {pending ? '처리 중…' : member.active ? '이 계정 중지' : '이 계정 복구'}
                         </Button>
+                        {sessionResponseReady && member.active ? <Button type="submit" value="block-sessions" variant="secondary" size="sm" disabled={pending} className="w-full">기존 세션만 차단</Button> : null}
+                        <p className="text-[11px] leading-5 text-muted">기기에 저장된 자료는 회수하지 않습니다. 세션만 차단하면 새 로그인은 허용됩니다.</p>
                       </div>
                     </form>
                   </details>
                 ))}
               </div>
             </div>
+            {sessionResponseReady ? <IncidentHistory key={`${target.company.id}:${incidentReference}:${notice?.text ?? ''}`} target={target} incidentReference={incidentReference} /> : null}
           </div>
         ) : searched && !notice ? (
           <div className="border-t border-line px-5 py-8 text-center text-[13px] text-muted">일치하는 회사를 찾지 못했습니다.</div>

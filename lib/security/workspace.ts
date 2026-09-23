@@ -36,7 +36,7 @@ export interface LedgerEvent {
   evidence_hashes: string[]; created_by: string; created_at: string; event_hash: string;
 }
 export interface Decision { event_id: string; decision: 'confirmed' | 'disputed'; reason_code: string; decided_at: string; actor_id: string }
-export interface WorkspaceState { events: LedgerEvent[]; decisions: Decision[] }
+export interface WorkspaceState { events: LedgerEvent[]; decisions: Decision[]; truncated?: boolean }
 export interface Member { id: string; name: string; email: string; role: 'admin' | 'staff'; is_active: boolean }
 export interface SecurityEvent { id: number; action: string; actor_id: string; resource_id: string | null; occurred_at: string; event_hash: string; previous_hash: string }
 

@@ -18,10 +18,10 @@ export async function workspaceRequest<T>(operation: Operation, input: unknown =
   const payload = operationSchemas[operation].parse(input);
   const {data:session,error}=await createSupabaseBrowserClient().auth.getSession();
   if(error || !session.session)throw new Error(messages.UNAUTHENTICATED);
-  const response=await fetch('/api/workspace',{method:'POST',cache:'no-store',
+  const response=await fetch('/api/workspace',{method:'POST',cache:'no-store',signal:AbortSignal.timeout(20_000),
     headers:{'Content-Type':'application/json',Authorization:`Bearer ${session.session.access_token}`},
-    body:JSON.stringify({operation,payload})});
-  const data=await response.json();
+    body:JSON.stringify({operation,payload})}).catch(() => { throw new Error(messages.GATEWAY_UNAVAILABLE); });
+  const data=await response.json().catch(() => { throw new Error(messages.GATEWAY_UNAVAILABLE); });
   if (data && typeof data === 'object' && !Array.isArray(data) && typeof data.error === 'string') {
     throw new Error(messages[data.error] ?? '요청을 완료하지 못했습니다.');
   }

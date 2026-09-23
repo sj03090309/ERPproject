@@ -1,21 +1,23 @@
 # Go 검증 서비스 실행과 전환
 
-기본 무설치 웹 운영에서는 플랫폼 서버에서 실행하고, 내부망 요건이 있는 고객만 선택형 온프레미스로 배치하는 서버 구성 요소다. 직원 PC에 개별 설치하는 프로그램은 아니다. 원본 파일, 열 이름, 품목, 단가, 암구문은 이 서비스에 보내지 않는다. 현재 로컬 코드와 시험 환경만 검증했으며 운영 자원이나 계정은 변경하지 않았다. 예외적으로 기존 서버 자료를 제거하기 위한 관리자 전용 `legacy_export`는 남아 있는 과거 상세자료를 DB에서 기기로 반환한다. 이 경로는 기존 이관 절차의 한시적 읽기 경로이며 새 상세자료를 저장하지 않는다.
+기본 무설치 웹 운영에서는 플랫폼 서버에서 실행하고, 내부망 요건이 있는 고객만 선택형 온프레미스로 배치하는 서버 구성 요소다. 직원 PC에 개별 설치하는 프로그램은 아니다. 원본 파일, 열 이름, 품목, 단가, 암구문은 이 서비스에 보내지 않는다. Vercel에서는 비공개 서비스로 배치하며 운영 검증 범위는 [최신 릴리스 기록](../release-2026-09-23.md)을 따른다. 예외적으로 기존 서버 자료를 제거하기 위한 관리자 전용 `legacy_export`는 남아 있는 과거 상세자료를 DB에서 기기로 반환한다. 이 경로는 기존 이관 절차의 한시적 읽기 경로이며 새 상세자료를 저장하지 않는다.
 
 ## 연결과 권한
 
 브라우저 → 같은 출처의 Next.js `/api/workspace` → Go `/v1/workspace` → PostgreSQL 순서다. 브라우저의 외부 허용 도메인은 늘리지 않는다. Next.js는 설정된 사이트 Origin, 본문 16KB, 허용 항목을 검사한다. Go는 서버 간 비밀값, 같은 본문 한도와 중복 JSON 키, 허용 업무·형식을 검사한다. 사용자 토큰은 설정된 Supabase Auth `/auth/v1/user`에 보내 검증한 다음 사용자 ID·발급자·대상·만료·MFA를 확인한다. 회사 ID와 관리자 여부를 파일 또는 토큰의 사용자 편집 메타데이터에서 받아들이지 않는다.
 
-Go는 토큰 서명 키나 service_role 키를 갖지 않는다. 검증된 사용자 ID와 AAL만 트랜잭션의 `request.jwt.claims`에 설정하고 `SET LOCAL ROLE napum_gateway`로 제한된 업무 함수 한 개를 실행한다. DB가 현재 소속·활성 여부·권한·중복·정정을 최종 검사한다. 풀의 사용자 문맥은 트랜잭션 종료 시 사라진다. `0048`이 일반 사용자와 service_role의 직접 업무 RPC 실행을 막고, `0054`가 은행 작업과 금융기관 계정을 종료한다. 프로필·가입·초대는 기존 별도 통제를 유지한다.
+Go는 토큰 서명 키나 service_role 키를 갖지 않는다. 검증된 사용자 ID·AAL·session_id만 트랜잭션의 `request.jwt.claims`에 설정하고 `SET LOCAL ROLE napum_gateway`로 제한된 업무 함수 한 개를 실행한다. DB가 현재 소속·활성 여부·세션 차단·권한·중복·정정을 최종 검사한다. 풀의 사용자 문맥은 트랜잭션 종료 시 사라진다. `0048`이 일반 사용자와 service_role의 직접 업무 RPC 실행을 막고, `0054`가 은행 작업과 금융기관 계정을 종료한다. 프로필·가입·초대는 기존 별도 통제를 유지한다.
+
+PostgreSQL 16+ 역할 멤버십은 `INHERIT`와 `SET`이 별개다. 부트스트랩은 `grant napum_gateway to napum_gateway_login with inherit true, set true`를 적용한다. 원시 테이블 권한은 주지 않는다. 시작 시 SET 권한을 검증하며 `/healthz`도 연결뿐 아니라 실제 역할 전환과 함수 실행권을 검사한다.
 
 ## 설정
 
-1. 검증 DB에 최신 `0054_remove_bank_connection.sql`까지 적용한다. 기존 앱을 함께 바꾸지 않으면 업무 요청이 실패한다.
+1. 검증 DB에 `0061_bounded_workspace_snapshot.sql`까지 순서대로 적용한다. 기존 앱을 함께 바꾸지 않으면 업무 요청이 실패한다. 이미 운영 중인 `0058` 환경에서 이번 버전으로 전환할 때는 릴리스 기록의 호환 배포 순서를 따른다.
 2. DB 운영자 권한으로 로그인 역할을 별도 생성한다. 운영 DB 소유자 URL은 Go 시작 시 거절한다. 다음 예제에는 비밀번호를 넣지 않았다.
 
 ```sql
 create role napum_gateway_login login noinherit nosuperuser nocreatedb nocreaterole nobypassrls;
-grant napum_gateway to napum_gateway_login;
+grant napum_gateway to napum_gateway_login with inherit true, set true;
 ```
 
 비밀번호는 승인된 비밀 관리 경로 또는 psql의 `\password napum_gateway_login`으로 설정한다. 다른 역할·테이블·스키마 생성 권한을 추가하지 않는다. `authenticated`나 소유자 역할을 이 계정에 부여하지 않는다. DB와 API 계정 권한 변경은 운영 배포 절차에서 검토한다.

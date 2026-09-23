@@ -82,8 +82,8 @@ await atomicSecretFile(bootstrapSqlPath, [
   'end',
   '$bootstrap$;',
   `alter role napum_gateway_login with login password '${databasePassword}' valid until 'infinity';`,
-  'grant napum_gateway to napum_gateway_login;',
-  "select rolname, rolcanlogin, not rolsuper and not rolbypassrls and not rolcreaterole and not rolcreatedb as least_privileged, pg_has_role('napum_gateway_login','napum_gateway','MEMBER') as gateway_member from pg_roles where rolname='napum_gateway_login';",
+  'grant napum_gateway to napum_gateway_login with inherit true, set true;',
+  "select rolname, rolcanlogin, not rolsuper and not rolbypassrls and not rolcreaterole and not rolcreatedb as least_privileged, pg_has_role('napum_gateway_login','napum_gateway','MEMBER') as gateway_member, pg_has_role('napum_gateway_login','napum_gateway','USAGE') as gateway_privileges_inherited, has_function_privilege('napum_gateway_login','public.secure_workspace(text,jsonb)','EXECUTE') as can_execute_gateway_function from pg_roles where rolname='napum_gateway_login';",
   '',
 ].join('\n'));
 

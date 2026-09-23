@@ -73,6 +73,7 @@ const platformAdminProfileSchema = z.object({
 const securitySessionSchema = z.object({
   provisioned: z.boolean(),
   suspended: z.boolean(),
+  sessionRevoked: z.boolean().optional(),
 }).strict();
 
 const sessionProfileSchema = z.object({
@@ -130,6 +131,9 @@ async function readSessionProfile(): Promise<SessionState> {
   }
   if (access.data.suspended) {
     return { authenticated: true, profile: null, platformAdmin: null, suspended: true };
+  }
+  if (access.data.sessionRevoked) {
+    return { authenticated: true, profile: null, platformAdmin: null, requiresReauthentication: true };
   }
   if (!access.data.provisioned) {
     return { authenticated: true, profile: null, platformAdmin: null };

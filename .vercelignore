@@ -4,6 +4,7 @@
 .next-*
 .vercel
 graphify-out
+.napum-local
 node_modules
 coverage
 playwright-report

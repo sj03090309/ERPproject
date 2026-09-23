@@ -34,7 +34,7 @@ export default async function LoginPage({
       <div className="w-full max-w-5xl">
         <nav className="mb-10 flex items-center justify-between gap-4 sm:mb-14" aria-label="로그인 화면 메뉴">
           <Link href="/trust" className="flex items-center gap-3 font-bold tracking-[-0.02em]">
-            <span className="grid size-9 place-items-center rounded-[10px] border border-accent bg-accent text-[15px] text-white shadow-[0_5px_14px_rgb(36_107_221/20%)]" aria-hidden>매</span>
+            <span className="grid size-9 place-items-center rounded-[10px] border border-accent bg-accent text-[15px] text-accent-foreground shadow-[0_5px_14px_rgb(36_107_221/20%)]" aria-hidden>매</span>
             매출채권 증빙
           </Link>
           <ThemeToggle compact />

@@ -32,7 +32,7 @@ const administratorSchema = z.object({
 }).strict();
 
 const consoleSchema = z.object({
-  hardeningVersion: z.literal(56).optional(),
+  hardeningVersion: z.union([z.literal(56), z.literal(60)]).optional(),
   // 0052~0054 may contain retired fields. They are stripped here and never
   // reach the browser; the remaining minimal DTO still lets us show a safe,
   // actionable migration warning instead of a generic failure.
@@ -208,6 +208,25 @@ export type PlatformAdministrator = z.infer<typeof administratorSchema>;
 export type PlatformIncidentTarget = z.infer<typeof incidentTargetSchema>;
 export type PlatformActiveIncident = z.infer<typeof activeIncidentSchema>;
 
+const incidentHistorySchema = z.object({
+  entries: z.array(z.object({
+    action: z.enum(['platform.company_access_suspended', 'platform.company_access_restored', 'platform.customer_user_suspended', 'platform.customer_user_restored', 'platform.customer_sessions_blocked']),
+    occurredAt: timestampSchema,
+    reasonCode: z.union([suspensionReasonSchema, restorationReasonSchema]),
+    actorName: z.string(),
+    userId: z.string().uuid().nullable(),
+  }).strict()).max(100),
+  truncated: z.boolean(),
+}).strict();
+export type PlatformIncidentHistory = z.infer<typeof incidentHistorySchema>;
+const blockSessionsSchema = z.object({
+  userId: z.string().uuid(), reasonCode: suspensionReasonSchema,
+  incidentReference: incidentReferenceSchema, confirmed: z.literal(true),
+}).strict();
+const blockSessionsResultSchema = blockSessionsSchema.omit({ confirmed: true }).extend({
+  companyId: z.string().uuid(), changedAt: timestampSchema,
+}).strict();
+
 type ServiceState = 'ok' | 'configured' | 'not_configured' | 'unavailable';
 
 export interface PlatformServiceHealth {
@@ -224,6 +243,7 @@ export interface PlatformAdminConsole {
   serviceHealth: PlatformServiceHealth;
   migrationReady: boolean;
   incidentResponseReady: boolean;
+  sessionResponseReady: boolean;
 }
 
 async function gatewayState(): Promise<ServiceState> {
@@ -290,10 +310,40 @@ export async function getPlatformAdminConsole(): Promise<ActionResult<PlatformAd
   return ok({
     ...consoleData,
     overview,
-    migrationReady: hardeningVersion === 56,
+    migrationReady: hardeningVersion === 56 || hardeningVersion === 60,
+    sessionResponseReady: hardeningVersion === 60,
     incidentResponseReady,
     serviceHealth: externalServiceHealth(gateway),
   });
+}
+
+export async function getPlatformIncidentHistory(input: { companyId: string; incidentReference: string }): Promise<ActionResult<PlatformIncidentHistory>> {
+  const parsed = z.object({ companyId: z.string().uuid(), incidentReference: incidentReferenceSchema }).strict().safeParse(input);
+  if (!parsed.success) return fail('VALIDATION_FAILED', '회사와 사건번호를 확인해 주세요.');
+  const supabase = await createSupabaseServerClient();
+  const { data, error } = await supabase.rpc('platform_admin_incident_history', {
+    p_company_id: parsed.data.companyId, p_incident_reference: parsed.data.incidentReference.toUpperCase(),
+  });
+  if (error) return { ok: false, error: toActionError(error) };
+  if (rateLimitedResultSchema.safeParse(data).success) return fail('RATE_LIMITED', '이력 조회가 너무 잦습니다. 1분 후 다시 시도해 주세요.');
+  const result = incidentHistorySchema.safeParse(data);
+  return result.success ? ok(result.data) : fail('UNEXPECTED', '조치 이력을 검증하지 못했습니다.');
+}
+
+export async function blockPlatformCustomerSessions(input: z.input<typeof blockSessionsSchema>): Promise<ActionResult<z.infer<typeof blockSessionsResultSchema>>> {
+  const parsed = blockSessionsSchema.safeParse(input);
+  if (!parsed.success) return fail('VALIDATION_FAILED', '세션 차단 대상과 사유를 확인해 주세요.');
+  const supabase = await createSupabaseServerClient();
+  const { data, error } = await supabase.rpc('platform_admin_block_user_sessions', {
+    p_user_id: parsed.data.userId, p_reason_code: parsed.data.reasonCode,
+    p_incident_reference: parsed.data.incidentReference.toUpperCase(), p_confirmed: true,
+  });
+  if (error) return { ok: false, error: toActionError(error) };
+  if (rateLimitedResultSchema.safeParse(data).success) return fail('RATE_LIMITED', '변경이 너무 잦습니다. 1분 후 다시 시도해 주세요.');
+  const result = blockSessionsResultSchema.safeParse(data);
+  if (!result.success) return fail('UNEXPECTED', '세션 차단 결과를 검증하지 못했습니다.');
+  revalidatePath('/platform-admin');
+  return ok(result.data);
 }
 
 export async function getPlatformActiveIncidents(): Promise<ActionResult<PlatformActiveIncident[]>> {

@@ -78,6 +78,7 @@ export function LedgerPanel({ companyId, view }: { companyId: string; view: stri
     <div className="space-y-5">
       {notice ? <Alert tone="danger">{notice}</Alert> : null}
       {!state ? <p role="status">거래 확인 기록을 불러오는 중…</p> : null}
+      {state?.truncated ? <Alert tone="warn">최근 1,000건 기준입니다. 이전 거래는 이 화면에 포함되지 않습니다.</Alert> : null}
       {state ? (
         <Card title="상대방 거래 확인" description="품목·수량·단가·원본 파일은 포함하지 않습니다. 금액과 날짜가 다르면 확인 대신 이의를 기록해 주세요.">
           <Table head={<><th>거래일·당사자</th><th>금액·만기</th><th>확인</th><th>작업</th></>}>
