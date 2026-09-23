@@ -125,7 +125,10 @@ export async function checkMobileUI({ browser, engine, appBase, ignoreHTTPSError
     await trend.getByRole('button', { name: '월별', exact: true }).tap();
     await expect(trend.getByRole('button', { name: '월별', exact: true })).toHaveAttribute('aria-pressed', 'true');
     await trend.getByRole('link').last().tap();
+    await page.waitForURL(url => url.pathname === '/deliveries' && url.searchParams.has('from') && url.searchParams.has('to'));
+    await expect(page.getByRole('status').filter({ hasText: '납품일' })).toBeVisible();
     await expect(page.getByRole('table').locator('tbody tr')).toHaveCount(2);
+    await page.waitForLoadState('networkidle');
     await noOverflow(page, `${engine} chart-filtered deliveries`);
     await page.goto(`${appBase}/financing`);
     const due = page.getByRole('region', { name: '지급예정일별 등록 금액', exact: true });

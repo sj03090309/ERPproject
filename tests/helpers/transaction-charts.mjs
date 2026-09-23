@@ -30,8 +30,10 @@ export async function checkTransactionCharts(page, appBase, engine) {
   await expect(page.getByRole('table').locator('tbody tr')).toHaveCount(2);
   await page.goto(`${appBase}/dashboard`);
   await trend.getByRole('link').last().click();
+  await page.waitForURL(url => url.pathname === '/deliveries' && url.searchParams.has('from') && url.searchParams.has('to'));
   await expect(page.getByRole('table').locator('tbody tr')).toHaveCount(2);
   await expect(page.getByRole('status').filter({ hasText: '납품일' })).toBeVisible();
+  await page.waitForLoadState('networkidle');
   await page.goto(`${appBase}/financing`);
   const due = page.getByRole('region', { name: '지급예정일별 등록 금액', exact: true });
   await expect(due.getByText(/미수금·연체·실제 잔액을 뜻하지 않습니다/)).toBeVisible();
