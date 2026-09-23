@@ -30,49 +30,36 @@ export default async function LoginPage({
   }
 
   return (
-    <main className="flex flex-1 items-center justify-center px-4 py-8 sm:py-12">
-      <div className="w-full max-w-5xl">
-        <nav className="mb-10 flex items-center justify-between gap-4 sm:mb-14" aria-label="로그인 화면 메뉴">
-          <Link href="/trust" className="flex items-center gap-3 font-bold tracking-[-0.02em]">
-            <span className="grid size-9 place-items-center rounded-[10px] border border-accent bg-accent text-[15px] text-accent-foreground shadow-[0_5px_14px_rgb(36_107_221/20%)]" aria-hidden>매</span>
-            매출채권 증빙
-          </Link>
+    <main className="auth-page flex flex-1 flex-col px-4 sm:px-6">
+      <div className="mx-auto flex w-full max-w-6xl flex-1 flex-col">
+        <nav className="flex items-center justify-between border-b border-line py-5 sm:py-7" aria-label="로그인 화면 메뉴">
+          <Link href="/trust" className="text-[19px] font-bold tracking-[-0.055em]">납품<span className="ml-2 border-l border-line-strong pl-2 text-[13px] font-medium tracking-normal text-muted">매출채권 증빙</span></Link>
+          <Link href="/trust" className="text-[13px] font-semibold text-muted hover:text-accent">서비스 안내</Link>
         </nav>
-        <div className="grid gap-10 md:grid-cols-[1.08fr_0.92fr] md:items-center lg:gap-16">
-        <section className="max-w-lg">
-          <p className="mb-4 text-[12px] font-bold tracking-[0.08em] text-accent">확인 가능한 거래 장부</p>
-          <h1 className="text-[32px] font-bold leading-[1.25] tracking-[-0.035em] sm:text-[40px]">
-            거래 기록을,
-            <br />확인 가능한 증빙으로.
-          </h1>
-          <p className="mt-5 max-w-md text-[16px] leading-7 text-muted">
-            납품 기록을 상대방과 함께 확인하고, 필요한 거래만 은행 제출용 파일로 자동 정리합니다.
-          </p>
-          <ul className="mt-8 overflow-hidden rounded-2xl border border-line bg-surface shadow-[var(--shadow-card)]">
-            <li className="grid grid-cols-[5rem_1fr] gap-3 border-b border-line px-4 py-3.5 text-[13px]">
-              <span className="font-bold text-accent">기기 보관</span>
-              <span className="leading-5 text-muted">품목·단가·원본과 복호화 키는 플랫폼에 저장하지 않습니다.</span>
-            </li>
-            <li className="grid grid-cols-[5rem_1fr] gap-3 border-b border-line px-4 py-3.5 text-[13px]">
-              <span className="font-bold text-accent">상대 확인</span>
-              <span className="leading-5 text-muted">거래 사실의 확인과 이의를 변경할 수 없는 이력으로 남깁니다.</span>
-            </li>
-            <li className="grid grid-cols-[5rem_1fr] gap-3 px-4 py-3.5 text-[13px]">
-              <span className="font-bold text-accent">직접 제출</span>
-              <span className="leading-5 text-muted">DOCX·CSV·검증 JSON을 묶어 기업이 원하는 금융기관에 직접 제출합니다.</span>
-            </li>
-          </ul>
-        </section>
+        <div className="grid flex-1 gap-10 py-8 md:grid-cols-[minmax(0,1fr)_minmax(360px,440px)] md:items-center md:gap-16 md:py-14">
+          <section className="order-2 max-w-xl md:order-1">
+            <p className="text-[12px] font-bold text-accent">기업 거래를 확인 가능한 기록으로</p>
+            <h1 className="mt-4 text-[30px] font-bold leading-[1.32] tracking-[-0.045em] sm:text-[39px]">납품 기록부터<br className="hidden md:block" /> 제출 자료까지, 한곳에서.</h1>
+            <p className="mt-4 max-w-md text-[15px] leading-7 text-muted">거래 상대방과 사실을 확인하고, 필요한 증빙을 직접 준비합니다.</p>
+            <div className="mt-8 border-t border-line pt-5">
+              <h2 className="text-[13px] font-bold">정보는 필요한 만큼만 다룹니다</h2>
+              <ul className="mt-3 space-y-2 text-[13px] leading-6 text-muted">
+                <li>품목·단가·원본과 복호화 키는 플랫폼에 저장하지 않습니다.</li>
+                <li>상대방 확인과 이의 기록은 이력으로 남습니다.</li>
+                <li>금융기관 제출 파일은 기업이 직접 내려받습니다.</li>
+              </ul>
+              <Link href="/trust" className="mt-4 inline-flex min-h-11 items-center text-[13px] font-semibold text-accent hover:underline">데이터 보호 방식 보기 →</Link>
+            </div>
+          </section>
 
-        <div>
-          <LoginForm linkError={params.error} />
-          <p className="mt-4 text-center text-[12px] text-muted">
-            어떤 정보를 저장하는지 궁금하신가요?{' '}
-            <Link href="/trust" className="font-semibold text-accent hover:underline">데이터 보호 방식 확인</Link>
-          </p>
+          <div className="auth-panel order-1 md:order-2">
+            <LoginForm linkError={session.expired ? 'session_expired' : params.error} />
+          </div>
         </div>
-        </div>
-        <div className="mt-8 flex justify-end"><AppearanceSetting /></div>
+        <footer className="flex items-center justify-between gap-4 border-t border-line py-4 text-[12px] text-muted">
+          <span>© 납품 · 기업 거래 증빙</span>
+          <AppearanceSetting />
+        </footer>
       </div>
     </main>
   );

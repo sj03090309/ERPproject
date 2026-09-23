@@ -978,6 +978,7 @@ export type Database = {
       }
       security_profile: { Args: Record<PropertyKey, never>; Returns: Json }
       security_session: { Args: Record<PropertyKey, never>; Returns: Json }
+      security_session_touch: { Args: Record<PropertyKey, never>; Returns: Json }
       secure_workspace: { Args: { p_operation: string; p_payload?: Json }; Returns: Json }
       accept_invitation: {
         Args: {

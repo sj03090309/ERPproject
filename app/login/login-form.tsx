@@ -11,6 +11,8 @@ type Mode = 'signin' | 'signup' | 'reset';
 const LINK_ERROR_MESSAGE: Record<string, string> = {
   link_invalid: '재설정 링크가 올바르지 않습니다. 메일을 다시 요청해 주세요.',
   link_expired: '재설정 링크가 만료되었거나 이미 사용되었습니다. 다시 요청해 주세요.',
+  session_expired: '보안을 위해 로그인 시간이 만료되었습니다. 다시 로그인해 주세요.',
+  session_start_failed: '로그인 보안 세션을 시작하지 못했습니다. 다시 로그인해 주세요.',
 };
 
 export function LoginForm({ linkError }: { linkError?: string }) {

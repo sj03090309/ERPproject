@@ -9,6 +9,8 @@ declare
   v_password text := 'REDACTED_TEST_PASSWORD';
   v_user_supplier uuid := gen_random_uuid();
   v_user_buyer uuid := gen_random_uuid();
+  v_session_supplier uuid := gen_random_uuid();
+  v_session_buyer uuid := gen_random_uuid();
   v_co_supplier uuid;
   v_co_buyer uuid;
   v_tx1 uuid := gen_random_uuid();
@@ -52,11 +54,16 @@ begin
   from auth.users u
   where u.id in (v_user_supplier, v_user_buyer);
 
+  -- Synthetic sessions exist only while constructing local demo records.
+  insert into auth.sessions(id,user_id)
+    values (v_session_supplier,v_user_supplier),(v_session_buyer,v_user_buyer);
+
   perform set_config(
     'request.jwt.claims',
-    json_build_object('sub', v_user_supplier::text, 'aal', 'aal2')::text,
+    json_build_object('sub', v_user_supplier::text, 'aal', 'aal2', 'session_id', v_session_supplier::text)::text,
     true
   );
+  perform public.security_session_touch();
   select id into v_co_supplier from public.bootstrap_company_and_owner(
     '1234567891', '(주)한빛정밀', '김성호', 'supplier', '박지훈',
     date '2014-03-05',
@@ -69,9 +76,10 @@ begin
 
   perform set_config(
     'request.jwt.claims',
-    json_build_object('sub', v_user_buyer::text, 'aal', 'aal2')::text,
+    json_build_object('sub', v_user_buyer::text, 'aal', 'aal2', 'session_id', v_session_buyer::text)::text,
     true
   );
+  perform public.security_session_touch();
   select id into v_co_buyer from public.bootstrap_company_and_owner(
     '2018123454', '대성모빌리티(주)', '이정우', 'buyer', '최유진',
     date '2005-11-21',
@@ -90,7 +98,7 @@ begin
 
   perform set_config(
     'request.jwt.claims',
-    json_build_object('sub', v_user_supplier::text, 'aal', 'aal2')::text,
+    json_build_object('sub', v_user_supplier::text, 'aal', 'aal2', 'session_id', v_session_supplier::text)::text,
     true
   );
   perform public.secure_workspace('record', jsonb_build_object(
@@ -129,7 +137,7 @@ begin
 
   perform set_config(
     'request.jwt.claims',
-    json_build_object('sub', v_user_buyer::text, 'aal', 'aal2')::text,
+    json_build_object('sub', v_user_buyer::text, 'aal', 'aal2', 'session_id', v_session_buyer::text)::text,
     true
   );
   perform public.secure_workspace('decide', jsonb_build_object(

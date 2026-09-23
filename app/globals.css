@@ -23,19 +23,19 @@
 
 :root {
   color-scheme: light;
-  --background: #f4f7fa;
+  --background: #f6f6f3;
   --surface: #ffffff;
-  --surface-raised: #fbfcfd;
-  --surface-muted: #edf2f5;
-  --foreground: #172b42;
-  --muted: #5f6c78;
-  --subtle: #69798a;
-  --border: #dde5ed;
-  --border-strong: #c6d0d8;
+  --surface-raised: #fafbf9;
+  --surface-muted: #edf1ed;
+  --foreground: #1d2929;
+  --muted: #5c6967;
+  --subtle: #687674;
+  --border: #dce3de;
+  --border-strong: #bfcac3;
 
-  --accent: #176b64;
-  --accent-hover: #10534e;
-  --accent-soft: #e6f3f0;
+  --accent: #12685a;
+  --accent-hover: #0d5349;
+  --accent-soft: #e7f1ed;
   --accent-foreground: #ffffff;
 
   --ok: #087b5c;
@@ -45,11 +45,11 @@
   --danger: #b83246;
   --danger-soft: #fff0f1;
 
-  --inverse: #17212b;
+  --inverse: #172623;
   --inverse-foreground: #f7fafc;
   --inverse-muted: #b8c1c9;
   --overlay: rgb(15 23 31 / 52%);
-  --shadow-card: 0 2px 5px rgb(18 34 49 / 3%);
+  --shadow-card: 0 1px 2px rgb(18 34 49 / 3%);
   --shadow-float: 0 18px 56px rgb(18 34 49 / 14%);
 
   /*
@@ -194,11 +194,16 @@ body {
   font-variant-numeric: tabular-nums;
 }
 
-/* 납품의 세 단계 업무선: 카드 모음보다 다음 행동의 순서를 보여준다. */
-.workflow-rail { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); border-block: 1px solid var(--border); }
-.workflow-step { display: flex; align-items: center; gap: 14px; padding: 18px 16px; transition: background-color 150ms; }
-.workflow-step + .workflow-step { border-left: 1px solid var(--border); }
-.workflow-step:hover { background: var(--accent-soft); }
+/* 로그인에서는 서비스 설명보다 입력 동선을 먼저 보여준다. */
+.auth-page { background: var(--background); }
+.auth-panel .ui-card { border-color: var(--border-strong); box-shadow: 0 12px 36px rgb(14 34 29 / 5%); }
+.auth-panel .ui-card > div:first-child { padding: 24px 26px 20px; }
+.auth-panel .ui-card > div:nth-child(2) { padding: 24px 26px 28px; }
+.auth-panel .ui-card > div:last-child:not(:nth-child(2)) { padding-inline: 26px; }
+.auth-panel .ui-card h2 { font-size: 21px; letter-spacing: -.035em; }
+.auth-panel form { row-gap: 16px; }
+.auth-panel .ui-button[type="submit"] { margin-top: 6px; }
+.auth-panel input { min-height: 48px; }
 .workspace-shell .nav-link { padding-block: 8px; }
 .workspace-shell .ui-page-header { padding-bottom: 20px; border-bottom: 1px solid var(--border); }
 .readiness-details > summary { min-height: 36px; padding-block: 7px; }
@@ -242,9 +247,9 @@ html:has(.platform-admin) { scroll-behavior: auto; }
   .admin-section-nav a { padding-inline: 22px; font-size: 14px; }
 }
 @media (max-width: 639px) {
-  .workflow-rail { grid-template-columns: 1fr; }
-  .workflow-step { padding: 13px 4px; }
-  .workflow-step + .workflow-step { border-left: 0; border-top: 1px solid var(--border); }
+  .auth-panel .ui-card > div:first-child { padding: 22px 20px 18px; }
+  .auth-panel .ui-card > div:nth-child(2) { padding: 22px 20px 24px; }
+  .auth-panel .ui-card > div:last-child:not(:nth-child(2)) { padding-inline: 20px; }
   .admin-header-actions { display: grid; width: 100%; grid-template-columns: auto 1fr 1fr; gap: 4px; }
   .admin-header-actions a, .admin-header-actions button { font-size: 13px; white-space: nowrap; }
   .admin-header-actions > a, .admin-header-actions > form > button { justify-content: center; width: 100%; padding-inline: 4px; }
@@ -303,31 +308,6 @@ button {
     background-color var(--motion-fast) var(--ease-standard),
     border-color var(--motion-fast) var(--ease-standard),
     box-shadow var(--motion-base) var(--ease-out);
-}
-
-.ui-button::after {
-  position: absolute;
-  inset: -65%;
-  z-index: -1;
-  border-radius: 999px;
-  background: radial-gradient(
-    circle,
-    color-mix(in srgb, currentColor 18%, transparent) 0,
-    transparent 66%
-  );
-  content: "";
-  opacity: 0;
-  pointer-events: none;
-  transform: scale(0.45);
-  transition:
-    opacity var(--motion-instant) var(--ease-standard),
-    transform var(--motion-base) var(--ease-out);
-}
-
-.ui-button:active::after {
-  opacity: 1;
-  transform: scale(1);
-  transition-duration: 0ms;
 }
 
 .ui-button:disabled,
@@ -576,22 +556,6 @@ button {
 }
 
 @media (hover: hover) and (pointer: fine) {
-  .ui-button:not(:disabled):hover,
-  .motion-action:hover {
-    transform: translateY(-1px);
-  }
-
-  .ui-button:not(:disabled):active,
-  .motion-action:active,
-  button:not(:disabled):active {
-    transform: translateY(0) scale(0.985);
-    transition-duration: 70ms;
-  }
-
-  .nav-link:hover {
-    transform: translateX(2px);
-  }
-
   .interactive-row:hover {
     box-shadow: inset 3px 0 0 color-mix(in srgb, var(--accent) 44%, transparent);
   }

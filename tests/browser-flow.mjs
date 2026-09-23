@@ -34,22 +34,27 @@ const signingKey='test-only-local-auth-signing-key';
 const gatewayKey='test-only-local-gateway-key-32-characters';
 for(const [label,number,type] of [['supplier','8881112222','supplier'],['buyer','9992223331','buyer']]){
   const id=randomUUID(),company=randomUUID(),email=`${label}@test.local`;
-  users[label]={id,company,email,aud:'authenticated',role:'authenticated',email_confirmed_at:new Date().toISOString(),app_metadata:{provider:'email',providers:['email']},user_metadata:{},created_at:new Date().toISOString()};
+  users[label]={id,company,email,sessionId:randomUUID(),aud:'authenticated',role:'authenticated',email_confirmed_at:new Date().toISOString(),app_metadata:{provider:'email',providers:['email']},user_metadata:{},created_at:new Date().toISOString()};
   await db.query('insert into auth.users(id,email,email_confirmed_at) values($1,$2,now())',[id,email]);
   await db.query("insert into public.companies(id,name,business_registration_number,representative_name,company_type,business_verified_at) values($1,$2,$3,'대표',$4,now())",[company,label,number,type]);
   await db.query("insert into public.users(id,company_id,name,email,role) values($1,$2,$3,$4,'admin')",[id,company,label,email]);
 }
 const staffId=randomUUID(),staffEmail='supplier-staff@test.local';
-users.supplierStaff={id:staffId,company:users.supplier.company,email:staffEmail,aud:'authenticated',role:'authenticated',email_confirmed_at:new Date().toISOString(),app_metadata:{provider:'email',providers:['email']},user_metadata:{},created_at:new Date().toISOString()};
+users.supplierStaff={id:staffId,company:users.supplier.company,email:staffEmail,sessionId:randomUUID(),aud:'authenticated',role:'authenticated',email_confirmed_at:new Date().toISOString(),app_metadata:{provider:'email',providers:['email']},user_metadata:{},created_at:new Date().toISOString()};
 await db.query('insert into auth.users(id,email,email_confirmed_at) values($1,$2,now())',[staffId,staffEmail]);
 await db.query("insert into public.users(id,company_id,name,email,role) values($1,$2,'공급기업 담당자',$3,'staff')",[staffId,users.supplier.company,staffEmail]);
 const operatorId=randomUUID(),operatorEmail='operator@test.local';
-users.operator={id:operatorId,email:operatorEmail,aud:'authenticated',role:'authenticated',email_confirmed_at:new Date().toISOString(),app_metadata:{provider:'email',providers:['email']},user_metadata:{},created_at:new Date().toISOString()};
+users.operator={id:operatorId,email:operatorEmail,sessionId:randomUUID(),aud:'authenticated',role:'authenticated',email_confirmed_at:new Date().toISOString(),app_metadata:{provider:'email',providers:['email']},user_metadata:{},created_at:new Date().toISOString()};
 await db.query('insert into auth.users(id,email,email_confirmed_at,is_anonymous) values($1,$2,now(),false)',[operatorId,operatorEmail]);
-function jwt(user){const encode=x=>Buffer.from(JSON.stringify(x)).toString('base64url');const data=`${encode({alg:'HS256',typ:'JWT'})}.${encode({sub:user.id,iss:`${authBase}/auth/v1`,aud:'authenticated',role:'authenticated',aal:'aal2',exp:Math.floor(Date.now()/1000)+3600,iat:Math.floor(Date.now()/1000),session_id:randomUUID(),amr:[{method:'password',timestamp:Math.floor(Date.now()/1000)},{method:'totp',timestamp:Math.floor(Date.now()/1000)}]})}`;return data+'.'+createHmac('sha256',signingKey).update(data).digest('base64url');}
+function jwt(user){const encode=x=>Buffer.from(JSON.stringify(x)).toString('base64url');const data=`${encode({alg:'HS256',typ:'JWT'})}.${encode({sub:user.id,iss:`${authBase}/auth/v1`,aud:'authenticated',role:'authenticated',aal:'aal2',exp:Math.floor(Date.now()/1000)+3600,iat:Math.floor(Date.now()/1000),session_id:user.sessionId,amr:[{method:'password',timestamp:Math.floor(Date.now()/1000)},{method:'totp',timestamp:Math.floor(Date.now()/1000)}]})}`;return data+'.'+createHmac('sha256',signingKey).update(data).digest('base64url');}
 for(const user of Object.values(users)){
+  await db.query('insert into auth.sessions(id,user_id) values($1,$2)',[user.sessionId,user.id]);
+  await db.query("select set_config('request.jwt.claims',$1,false)",[JSON.stringify({sub:user.id,aal:'aal2',session_id:user.sessionId})]);
+  await db.exec('set role authenticated');
+  await db.query('select public.security_session_touch()');
+  await db.exec('reset role');
   if(user.id===users.operator.id){profiles[user.id]=null;continue;}
-  await db.query("select set_config('request.jwt.claims',$1,false)",[JSON.stringify({sub:user.id,aal:'aal2'})]);
+  await db.query("select set_config('request.jwt.claims',$1,false)",[JSON.stringify({sub:user.id,aal:'aal2',session_id:user.sessionId})]);
   profiles[user.id]=(await db.query('select public.security_profile() value')).rows[0].value;
 }
 const incidentState={
@@ -105,8 +110,12 @@ const backendHandler=async(req,res)=>{
   if(path==='/rest/v1/companies'&&req.method==='GET'&&user){res.end(JSON.stringify({encryption_salt:null,public_key_jwk:null,public_key_registered_at:null}));return;}
   if(path.startsWith('/rest/v1/rpc/')&&user){
     const name=path.split('/').at(-1);
-    if(!['platform_admin_session','platform_admin_console','platform_admin_active_incidents','platform_admin_incident_target','platform_admin_incident_history','platform_admin_block_user_sessions','platform_admin_set_company_hold','platform_admin_set_customer_user_active','platform_admin_set_active','security_profile','security_session','secure_workspace'].includes(name)){res.statusCode=404;res.end('{}');return;}
+    if(!['platform_admin_session','platform_admin_console','platform_admin_active_incidents','platform_admin_incident_target','platform_admin_incident_history','platform_admin_block_user_sessions','platform_admin_set_company_hold','platform_admin_set_customer_user_active','platform_admin_set_active','security_profile','security_session','security_session_touch','secure_workspace'].includes(name)){res.statusCode=404;res.end('{}');return;}
     requests.push({name,body});
+    if(name==='security_session_touch'){
+      const now=Date.now(),admin=user.id===users.operator.id;
+      res.end(JSON.stringify({active:true,serverNow:new Date(now).toISOString(),idleExpiresAt:new Date(now+(admin?15:30)*60_000).toISOString(),absoluteExpiresAt:new Date(now+(admin?4:8)*3_600_000).toISOString()}));return;
+    }
     if(name==='platform_admin_session'){res.end(JSON.stringify(user.id===users.operator.id?{userId:user.id,displayName:'플랫폼 운영자',email:user.email}:null));return;}
     if(name==='platform_admin_console'){if(user.id!==users.operator.id){res.statusCode=403;res.end(JSON.stringify({code:'42501',message:'platform_admin_required'}));return;}res.end(JSON.stringify(platformConsole()));return;}
     if(name==='platform_admin_active_incidents'){if(user.id!==users.operator.id){res.statusCode=403;res.end(JSON.stringify({code:'42501',message:'platform_admin_required'}));return;}res.end(JSON.stringify({incidents:incidentState.held?[{companyName:'supplier',businessRegistrationNumber:'8881112222',reasonCode:incidentState.reasonCode,incidentReference:incidentState.incidentReference,changedAt:incidentState.changedAt}]:[]}));return;}
@@ -121,7 +130,14 @@ const backendHandler=async(req,res)=>{
   }
   res.statusCode=404;res.end('{}');
 };
-const backend=productionBuild?createHttpsServer(tlsOptions,backendHandler):createServer(backendHandler);
+const safeBackendHandler=(req,res)=>{
+  void backendHandler(req,res).catch(error=>{
+    if(error?.code==='ECONNRESET'||error?.message==='aborted')return;
+    console.error('Test auth adapter failed:',error?.message??'unknown');
+    if(!res.destroyed){res.statusCode=500;res.end('{}');}
+  });
+};
+const backend=productionBuild?createHttpsServer(tlsOptions,safeBackendHandler):createServer(safeBackendHandler);
 await new Promise(resolve=>backend.listen(55329,'127.0.0.1',resolve));
 let output='';
 const appEnv={...process.env,SECURITY_GATEWAY_URL:'http://127.0.0.1:55331',GATEWAY_SHARED_KEY:gatewayKey,NAPUM_TEST_DIST_DIR:'.next-security-browser',NEXT_PUBLIC_SUPABASE_URL:authBase,NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY:'test-publishable-key',NEXT_PUBLIC_SITE_URL:appBase};
@@ -132,7 +148,10 @@ if(productionBuild){
 }
 const tlsProxy=productionBuild?createHttpsServer(tlsOptions,(req,res)=>{
   const upstream=httpRequest({hostname:'127.0.0.1',port:3110,path:req.url,method:req.method,headers:{...req.headers,'x-forwarded-proto':'https'}},response=>{res.writeHead(response.statusCode,response.headers);response.pipe(res);});
-  upstream.on('error',()=>{res.writeHead(502);res.end();});req.pipe(upstream);
+  upstream.on('error',()=>{if(!res.destroyed&&!res.headersSent){res.writeHead(502);res.end();}});
+  req.on('error',()=>upstream.destroy());
+  res.on('error',()=>upstream.destroy());
+  req.pipe(upstream);
 }):null;
 if(tlsProxy)await new Promise(resolve=>tlsProxy.listen(3109,'127.0.0.1',resolve));
 const app=spawn(process.execPath,['node_modules/next/dist/bin/next',productionBuild?'start':'dev','--hostname','127.0.0.1','--port',productionBuild?'3110':'3109'],{
@@ -169,15 +188,19 @@ try{
   });
   const context=await browser.newContext({ignoreHTTPSErrors:productionBuild});const page=await context.newPage();activePage=page;const errors=[];const traffic=[];
   const expectedBrowserAbortErrors=[];
+  let successfulSessionTouches=0;
   page.on('requestfailed',request=>console.error('Browser request failed:',new URL(request.url()).pathname,request.failure()?.errorText));
   context.on('request',request=>traffic.push({url:request.url(),body:request.postData()??''}));
   page.on('pageerror',e=>{
-    if(requestedBrowser==='webkit'&&/api\/workspace due to access control checks\.$/.test(e.message)){
+    if(requestedBrowser==='webkit'&&/(?:api\/workspace|security_session_touch) due to access control checks\.$/.test(e.message)){
       expectedBrowserAbortErrors.push(e.message);return;
     }
     errors.push(e.message);
   });
-  page.on('response',async res=>{if(res.url().endsWith('/api/workspace')){try{const body=await res.json();if(!res.ok()||body.error)console.error('Workspace failure',res.status(),body);}catch{}}});
+  page.on('response',async res=>{
+    if(res.url().endsWith('/security_session_touch')&&res.ok())successfulSessionTouches++;
+    if(res.url().endsWith('/api/workspace')){try{const body=await res.json();if(!res.ok()||body.error)console.error('Workspace failure',res.status(),body);}catch{}}
+  });
   await page.goto(`${appBase}/login`);
   const buttonMotion=await page.getByRole('button',{name:'로그인',exact:true}).evaluate(element=>{
     const style=getComputedStyle(element);return {property:style.transitionProperty,duration:style.transitionDuration};
@@ -206,8 +229,8 @@ try{
   await login('supplier');
   const customerState = await context.storageState();
   assert.equal(await page.locator('.route-motion').evaluate(element=>getComputedStyle(element).animationName),'route-enter');
-  await page.getByRole('heading',{name:'supplier님, 오늘 처리할 업무입니다',exact:true}).waitFor();
-  await page.getByText('기업 관리자',{exact:true}).first().waitFor();
+  await page.getByRole('heading',{name:'업무 현황',exact:true}).waitFor();
+  await page.getByText('supplier · 기업 관리자',{exact:true}).waitFor();
   await page.screenshot({path:'/tmp/erp-dashboard-company-admin.png',fullPage:true});
   await page.setViewportSize({width:390,height:844});
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth),'Mobile dashboard overflows');
@@ -240,8 +263,8 @@ try{
   await page.screenshot({path:'/tmp/erp-company-folder-settings.png',fullPage:true});
   await page.getByRole('button',{name:'로그아웃',exact:true}).click();await page.waitForURL('**/login');
   await login('supplierStaff');
-  await page.getByRole('heading',{name:'공급기업 담당자님, 오늘 처리할 업무입니다',exact:true}).waitFor();
-  await page.getByText('업무 담당자',{exact:true}).first().waitFor();
+  await page.getByRole('heading',{name:'업무 현황',exact:true}).waitFor();
+  await page.getByText('supplier · 담당자',{exact:true}).waitFor();
   await page.screenshot({path:'/tmp/erp-dashboard-company-staff.png',fullPage:true});
   await page.goto(`${appBase}/settings`);
   await page.getByRole('heading',{name:'보관 및 설정',exact:true}).waitFor();
@@ -454,8 +477,11 @@ try{
   const unavailable=await fetch(`${appBase}/api/health`);
   assert.equal(unavailable.status,503);
   assert.deepEqual(await unavailable.json(),{status:'unavailable'});
-  if(requestedBrowser==='webkit')assert.ok(expectedBrowserAbortErrors.length<=3,
-    `WebKit reported too many aborted API errors: ${expectedBrowserAbortErrors.length}`);
+  if(requestedBrowser==='webkit')for(const endpoint of ['api/workspace','security_session_touch']){
+    const count=expectedBrowserAbortErrors.filter(message=>message.includes(endpoint)).length;
+    assert.ok(count<=3,`WebKit reported too many aborted ${endpoint} requests: ${count}`);
+  }
+  assert.ok(successfulSessionTouches>0,'Browser activity must reach the session endpoint');
   assert.deepEqual(errors,[]);
   console.log('Browser flow passed: customer workflows and company-owned submission ZIP, plus exact-target platform incident lookup, company hold/release, and account suspend/restore. No bank account/API path, document bytes/names in browser traffic, or customer business details in platform-admin responses. Health is ready only while the gateway and database are reachable.');
 }catch(e){console.error('Browser flow primary failure:',e?.stack??String(e));if(activePage&&!activePage.isClosed()){try{console.error('Failure route:',new URL(activePage.url()).pathname);await activePage.screenshot({path:'/tmp/erp-security-failure.png',fullPage:true});console.error((await activePage.locator('body').innerText()).slice(-2200));}catch{}}console.error(gatewayOutput);console.error(output.slice(-3500));throw e;}

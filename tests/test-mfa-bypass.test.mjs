@@ -10,10 +10,17 @@ test('test-only AAL1 access reaches tenant data without opening administrator or
   const operator = randomUUID();
   const company = randomUUID();
   const testIssuer = 'https://mjawogjncaxksgjrxput.supabase.co/auth/v1';
+  const sessions = new Map();
   async function claims(user, aal, issuer = testIssuer) {
     await db.exec('reset role');
-    await db.query("select set_config('request.jwt.claims',$1,false)", [JSON.stringify({ sub: user, aal, iss: issuer })]);
+    if (!sessions.has(user)) {
+      const session = randomUUID();
+      await db.query('insert into auth.sessions(id,user_id) values($1,$2)', [session, user]);
+      sessions.set(user, session);
+    }
+    await db.query("select set_config('request.jwt.claims',$1,false)", [JSON.stringify({ sub: user, aal, iss: issuer, session_id: sessions.get(user) })]);
     await db.exec('set role authenticated');
+    await db.query('select public.security_session_touch()');
   }
   try {
     await db.query("insert into auth.users(id,email,email_confirmed_at,is_anonymous) values($1,'tenant@test.local',now(),false),($2,'operator@test.local',now(),false)", [tenant, operator]);

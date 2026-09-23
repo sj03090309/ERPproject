@@ -25,6 +25,7 @@ import {
 import type { Company } from '@/types/erp';
 import { trustedSiteOrigin } from '@/lib/security/policy';
 import { localTestMfaBypassEnabled } from '@/lib/security/test-mfa';
+import { registerSecuritySession } from '@/lib/security/session';
 
 export interface SessionProfile {
   userId: string;
@@ -64,7 +65,7 @@ type AuthenticatedSession = {
   suspended?: boolean;
 };
 
-type SessionState = { authenticated: false } | AuthenticatedSession;
+type SessionState = { authenticated: false; expired?: boolean } | AuthenticatedSession;
 
 const platformAdminProfileSchema = z.object({
   userId: z.string().uuid(),
@@ -103,6 +104,15 @@ async function readSessionProfile(): Promise<SessionState> {
 
   if (error || !data.user) return { authenticated: false };
 
+  // Check server-side session lifetime before MFA or operator routing. A
+  // refreshable Supabase cookie alone must not keep an expired session alive.
+  const { data: rawAccess, error: accessError } = await supabase.rpc('security_session');
+  const access = securitySessionSchema.safeParse(rawAccess);
+  if (accessError || !access.success) {
+    return { authenticated: true, profile: null, platformAdmin: null, requiresReauthentication: true };
+  }
+  if (access.data.sessionRevoked) return { authenticated: false, expired: true };
+
   const { data: assurance, error: assuranceError } = await supabase.auth.mfa.getAuthenticatorAssuranceLevel();
   const testAal1 = assurance?.currentLevel === 'aal1' && localTestMfaBypassEnabled();
   if (assuranceError || (assurance?.currentLevel !== 'aal2' && !testAal1)) {
@@ -111,13 +121,8 @@ async function readSessionProfile(): Promise<SessionState> {
 
   // AAL1 may identify a test tenant, never a platform administrator. The
   // minimal status RPC proves tenant membership before any profile is read.
-  const earlyAccessResult = testAal1 ? await supabase.rpc('security_session') : null;
   if (testAal1) {
-    const earlyAccess = securitySessionSchema.safeParse(earlyAccessResult?.data);
-    if (earlyAccessResult?.error || !earlyAccess.success) {
-      return { authenticated: true, profile: null, platformAdmin: null, requiresReauthentication: true };
-    }
-    if (!earlyAccess.data.provisioned) {
+    if (!access.data.provisioned) {
       return { authenticated: true, profile: null, platformAdmin: null, requiresMfa: true };
     }
   } else {
@@ -135,14 +140,6 @@ async function readSessionProfile(): Promise<SessionState> {
     }
   }
 
-  const [accessResult, profileResult] = await Promise.all([
-    earlyAccessResult ?? supabase.rpc('security_session'),
-    supabase.rpc('security_profile'),
-  ]);
-  const access = securitySessionSchema.safeParse(accessResult.data);
-  if (accessResult.error || !access.success) {
-    return { authenticated: true, profile: null, platformAdmin: null, requiresReauthentication: true };
-  }
   if (access.data.suspended) {
     return { authenticated: true, profile: null, platformAdmin: null, suspended: true };
   }
@@ -152,11 +149,12 @@ async function readSessionProfile(): Promise<SessionState> {
   if (!access.data.provisioned) {
     return { authenticated: true, profile: null, platformAdmin: null };
   }
-  if (profileResult.error) {
+  const { data: rawProfile, error: profileError } = await supabase.rpc('security_profile');
+  if (profileError) {
     return { authenticated: true, profile: null, platformAdmin: null, requiresReauthentication: true };
   }
 
-  const profile = sessionProfileSchema.safeParse(profileResult.data);
+  const profile = sessionProfileSchema.safeParse(rawProfile);
   if (!profile.success) {
     return { authenticated: true, profile: null, platformAdmin: null, requiresReauthentication: true };
   }
@@ -235,6 +233,11 @@ export async function signIn(input: CredentialsInput): Promise<ActionResult<null
 
   if (error) return describeAuthError(error);
 
+  if (!await registerSecuritySession(supabase)) {
+    await supabase.auth.signOut({ scope: 'local' });
+    return fail('UNEXPECTED', '로그인 보안 세션을 시작하지 못했습니다. 다시 시도해 주세요.');
+  }
+
   return ok(null);
 }
 
@@ -254,13 +257,18 @@ export async function signUp(input: SignUpInput): Promise<ActionResult<SignUpRes
 
   if (error) return describeAuthError(error);
 
+  if (data.session && !await registerSecuritySession(supabase)) {
+    await supabase.auth.signOut({ scope: 'local' });
+    return fail('UNEXPECTED', '계정 보안 세션을 시작하지 못했습니다. 다시 시도해 주세요.');
+  }
+
   // 프로젝트 설정에 따라 이메일 확인이 필요할 수 있다(세션이 발급되지 않는다)
   return ok({ needsEmailConfirmation: data.session === null });
 }
 
 export async function signOut(): Promise<void> {
   const supabase = await createSupabaseServerClient();
-  await supabase.auth.signOut();
+  await supabase.auth.signOut({ scope: 'local' });
   redirect('/login');
 }
 

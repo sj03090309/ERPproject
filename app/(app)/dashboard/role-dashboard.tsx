@@ -40,7 +40,7 @@ type Task = {
 const actionLinkClass =
   'motion-action inline-flex min-h-10 items-center justify-center rounded-[10px] border border-line-strong bg-surface px-3.5 text-[13px] font-semibold text-foreground hover:border-accent/40 hover:bg-accent-soft hover:text-accent';
 const primaryActionLinkClass =
-  'motion-action inline-flex min-h-10 items-center justify-center rounded-[10px] border border-accent bg-accent px-3.5 text-[13px] font-semibold text-accent-foreground shadow-[0_4px_12px_rgb(36_107_221/18%)] hover:bg-accent-hover';
+  'motion-action inline-flex min-h-10 items-center justify-center rounded-lg border border-accent bg-accent px-3.5 text-[13px] font-semibold text-accent-foreground hover:bg-accent-hover';
 
 function decisionLabel(decision: WorkspaceState['decisions'][number] | undefined) {
   if (decision?.decision === 'confirmed') return <Badge tone="ok">확인 완료</Badge>;
@@ -58,14 +58,15 @@ function Metric({ label, value, hint }: { label: string; value: string; hint: st
   );
 }
 
-function TaskList({ tasks }: { tasks: Task[] }) {
+function TaskList({ tasks, emptyHref, emptyLabel }: { tasks: Task[]; emptyHref: string; emptyLabel: string }) {
+  const activeTasks = tasks.filter((task) => task.count > 0);
   return (
-    <section className="overflow-hidden rounded-2xl border border-line bg-surface shadow-[var(--shadow-card)]" aria-labelledby="tasks-title">
+    <section className="overflow-hidden rounded-xl border border-line bg-surface" aria-labelledby="tasks-title">
       <div className="border-b border-line px-5 py-4">
-        <h2 id="tasks-title" className="font-bold">지금 확인할 일</h2>
+        <h2 id="tasks-title" className="font-bold">확인할 업무</h2>
       </div>
       <ul className="divide-y divide-line">
-        {tasks.map((task) => (
+        {activeTasks.map((task) => (
           <li key={task.title}>
             <Link href={task.href} prefetch={false} className="interactive-row flex items-center gap-4 px-5 py-4 hover:bg-background/70">
               <span className={`grid size-9 shrink-0 place-items-center rounded-xl text-[13px] font-bold ${
@@ -82,6 +83,11 @@ function TaskList({ tasks }: { tasks: Task[] }) {
             </Link>
           </li>
         ))}
+        {!activeTasks.length ? <li className="px-5 py-8">
+          <p className="font-semibold">현재 확인 대기 중인 업무가 없습니다</p>
+          <p className="mt-1 text-[13px] text-muted">새 거래가 등록되면 이곳에 필요한 확인 작업이 표시됩니다.</p>
+          <Link href={emptyHref} prefetch={false} className="mt-4 inline-flex min-h-11 items-center text-[13px] font-semibold text-accent hover:underline">{emptyLabel} →</Link>
+        </li> : null}
       </ul>
     </section>
   );
@@ -126,7 +132,6 @@ export function RoleDashboard({ companyId, companyName, companyType, role, userN
   const today = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Seoul' }).format(readAt);
   const readyForSubmission = related.filter((event) => receivableReadiness(event, decisions.get(event.id), today).ready);
   const recentEvents = related.slice(0, 6);
-  const roleName = isAdmin ? '기업 관리자' : '업무 담당자';
   const metrics = companyType === 'buyer'
     ? [
         { label: '확인할 매입 거래', value: `${related.length.toLocaleString('ko-KR')}건`, hint: '우리 회사가 구매자로 지정된 거래' },
@@ -152,11 +157,11 @@ export function RoleDashboard({ companyId, companyName, companyType, role, userN
 
   return (
     <div className="space-y-7">
-      <header className="flex flex-wrap items-end justify-between gap-5" aria-labelledby="role-dashboard-title">
+      <header className="flex flex-wrap items-end justify-between gap-5 border-b border-line pb-6" aria-labelledby="role-dashboard-title">
         <div>
-          <p className="mb-3 text-[12px] font-semibold tracking-wide text-accent">오늘의 작업실 · <span>{roleName}</span></p>
-          <h1 id="role-dashboard-title" className="text-[26px] font-bold leading-tight tracking-[-0.04em] sm:text-[32px]">{userName}님, 오늘 처리할 업무입니다</h1>
-          <p className="mt-2 text-[14px] text-muted">{companyName}의 거래부터 증빙 제출까지, 필요한 순서대로.</p>
+          <p className="mb-2 text-[12px] font-semibold text-muted">{companyName} · {isAdmin ? '기업 관리자' : '담당자'}</p>
+          <h1 id="role-dashboard-title" className="text-[26px] font-bold leading-tight tracking-[-0.04em] sm:text-[32px]">업무 현황</h1>
+          <p className="mt-2 text-[14px] text-muted">{userName}님, 거래와 확인이 필요한 일을 한곳에서 확인하세요.</p>
         </div>
         <div className="flex flex-wrap gap-2">
           <Link href="/imports" prefetch={false} className={actionLinkClass}>파일 가져오기</Link>
@@ -164,17 +169,14 @@ export function RoleDashboard({ companyId, companyName, companyType, role, userN
         </div>
       </header>
 
-      <nav aria-label="증빙 업무 흐름" className="workflow-rail">
-        {[['01', '거래 기록', '/inventory', '기기에 상세 보관'], ['02', '상대방 확인', '/deliveries', '최소정보로 사실 확인'], ['03', '증빙 제출', '/financing', '기업이 직접 내려받기']].map(([number, title, href, detail]) => (
-          <Link key={number} href={href} prefetch={false} className="workflow-step">
-            <span className="mono text-[12px] font-semibold text-accent">{number}</span>
-            <span><span className="block text-[14px] font-semibold">{title}</span><span className="mt-0.5 block text-[12px] text-muted">{detail}</span></span>
-            <span aria-hidden className="ml-auto text-subtle">↗</span>
-          </Link>
-        ))}
+      <nav aria-label="업무 바로가기" className="flex flex-wrap items-center gap-x-5 gap-y-1 border-b border-line pb-4 text-[13px]">
+        <span className="font-semibold text-muted">바로가기</span>
+        <Link href="/inventory" prefetch={false} className="inline-flex min-h-10 items-center font-semibold hover:text-accent">입출고</Link>
+        <Link href="/deliveries" prefetch={false} className="inline-flex min-h-10 items-center font-semibold hover:text-accent">납품 확인</Link>
+        <Link href="/financing" prefetch={false} className="inline-flex min-h-10 items-center font-semibold hover:text-accent">제출 자료</Link>
       </nav>
 
-      <section aria-label="거래 요약" className="overflow-hidden rounded-2xl border border-line bg-surface">
+      <section aria-label="거래 요약" className="overflow-hidden rounded-xl border border-line bg-surface">
         <div className="grid sm:grid-cols-3">{metrics.map((metric) => <Metric key={metric.label} {...metric} />)}</div>
         <div className="flex flex-wrap items-center justify-between gap-2 border-t border-line px-5 py-2.5 text-[12px] text-muted">
           <span className="tnum">마지막 확인 {formatDateTime(new Date(readAt).toISOString())}</span>
@@ -185,7 +187,7 @@ export function RoleDashboard({ companyId, companyName, companyType, role, userN
       {state.truncated ? <Alert tone="warn">최근 1,000건 기준 요약입니다. 이전 거래는 이 화면의 합계에 포함되지 않으며, 과거 정정 이력이 필요한 제출은 제한될 수 있습니다.</Alert> : null}
 
       <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_260px]">
-        <TaskList tasks={tasks} />
+        <TaskList tasks={tasks} emptyHref={companyType === 'buyer' ? '/deliveries' : '/inventory'} emptyLabel={companyType === 'buyer' ? '거래 확인 화면 열기' : '첫 거래 기록하기'} />
         <aside className="border-l-2 border-accent/35 py-2 pl-5" aria-label="역할과 데이터 보호 상태">
           <p className="text-[12px] font-semibold text-accent">우리 회사 자료의 경계</p>
           <h2 className="mt-2 text-[18px] font-bold">원본은 우리 기기에,<br />확인은 필요한 만큼만.</h2>
@@ -196,10 +198,10 @@ export function RoleDashboard({ companyId, companyName, companyType, role, userN
           </div>
         </aside>
       </div>
-      <div className="grid min-w-0 items-start gap-5 xl:grid-cols-[minmax(0,1.7fr)_minmax(0,1fr)]">
+      {related.length ? <div className="grid min-w-0 items-start gap-5 xl:grid-cols-[minmax(0,1.7fr)_minmax(0,1fr)]">
         <DeliveryTrend events={related} today={today} truncated={state.truncated} />
         <ConfirmationChart events={related} decisions={decisions} truncated={state.truncated} />
-      </div>
+      </div> : null}
       <section aria-labelledby="recent-work-title">
         <div className="mb-3 flex items-end justify-between gap-3">
           <div><h2 id="recent-work-title" className="text-[19px] font-bold tracking-[-0.02em]">최근 거래</h2><p className="mt-1 text-[12px] text-muted">정정 이력을 반영하고 취소된 거래는 제외합니다.</p></div>

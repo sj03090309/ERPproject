@@ -4,6 +4,62 @@ import { readFile } from 'node:fs/promises';
 import { randomUUID, createHash } from 'node:crypto';
 import { testDatabase } from './helpers/database.mjs';
 
+test('ERP sessions expire at server-side idle and absolute limits and cannot be revived',async()=>{
+  const db=await testDatabase();
+  const customer=randomUUID(),operator=randomUUID(),customerSession=randomUUID(),operatorSession=randomUUID(),company=randomUUID();
+  async function useSession(user,session){
+    await db.exec('reset role');
+    await db.query("select set_config('request.jwt.claims',$1,false)",[JSON.stringify({sub:user,aal:'aal2',session_id:session})]);
+    await db.exec('set role authenticated');
+  }
+  async function active(){return !(await db.query('select public.security_session() value')).rows[0].value.sessionRevoked;}
+  async function touch(){return (await db.query('select public.security_session_touch() value')).rows[0].value;}
+  try{
+    await db.query("insert into auth.users(id,email,email_confirmed_at,is_anonymous) values($1,'customer@test.local',now(),false),($2,'operator@test.local',now(),false)",[customer,operator]);
+    await db.query("insert into public.companies(id,name,business_registration_number,representative_name,company_type) values($1,'고객사','8881112222','대표','supplier')",[company]);
+    await db.query("insert into public.users(id,company_id,name,email,role) values($1,$2,'담당자','customer@test.local','admin')",[customer,company]);
+    await db.query("insert into app.platform_admins(user_id,display_name) values($1,'Operator')",[operator]);
+    await db.query('insert into auth.sessions(id,user_id) values($1,$2),($3,$4)',[customerSession,customer,operatorSession,operator]);
+    await useSession(customer,customerSession);
+    assert.equal(await active(),false,'unregistered pre-release sessions fail closed');
+    const registered=await touch();
+    assert.equal(registered.active,true);
+    assert.equal(Date.parse(registered.idleExpiresAt)-Date.parse(registered.serverNow),30*60_000);
+    assert.equal(await active(),true);
+    assert.equal((await db.query('select public.security_profile() value')).rows[0].value.id,customer);
+    await db.exec('reset role');
+    await db.query("update app.session_activity set last_active_at=now()-interval '31 minutes' where session_id=$1",[customerSession]);
+    await useSession(customer,customerSession);
+    assert.equal(await active(),false);
+    await assert.rejects(()=>db.query('select public.security_profile()'),error=>error.code==='42501');
+    assert.deepEqual(await touch(),{active:false},'expired idle session cannot be touched back to life');
+    await db.exec('reset role');
+    await db.query("update app.session_activity set last_active_at=now() where session_id=$1",[customerSession]);
+    await db.query("update auth.sessions set created_at=now()-interval '8 hours 1 second' where id=$1",[customerSession]);
+    await useSession(customer,customerSession);
+    assert.equal(await active(),false,'customer absolute limit uses original Auth session time');
+    assert.deepEqual(await touch(),{active:false});
+
+    await useSession(operator,operatorSession);
+    const operatorRegistered=await touch();
+    assert.equal(operatorRegistered.active,true);
+    assert.equal(Date.parse(operatorRegistered.idleExpiresAt)-Date.parse(operatorRegistered.serverNow),15*60_000);
+    assert.equal(await active(),true);
+    assert.equal((await db.query('select public.platform_admin_session() value')).rows[0].value.userId,operator);
+    await db.exec('reset role');
+    await db.query("update app.session_activity set last_active_at=now()-interval '16 minutes' where session_id=$1",[operatorSession]);
+    await useSession(operator,operatorSession);
+    assert.equal(await active(),false,'operator idle limit is shorter');
+    await assert.rejects(()=>db.query('select public.platform_admin_session()'),error=>error.code==='42501');
+    await db.exec('reset role');
+    await db.query("update app.session_activity set last_active_at=now() where session_id=$1",[operatorSession]);
+    await db.query("update auth.sessions set created_at=now()-interval '4 hours 1 second' where id=$1",[operatorSession]);
+    await useSession(operator,operatorSession);
+    assert.equal(await active(),false,'operator absolute limit is shorter');
+    assert.deepEqual(await touch(),{active:false});
+  }finally{await db.close();}
+});
+
 test('business RPC requires the gateway role and grants no raw database access',async()=>{
   const db=await testDatabase();
   try{
@@ -95,6 +151,7 @@ test('platform administrator is MFA-bound, tenant-separated and limited to audit
     }
     await db.query("select set_config('request.jwt.claims',$1,false)",[JSON.stringify(payload)]);
     await db.exec(`set role ${role}`);
+    if (payload.sub) await db.query('select public.security_session_touch()');
   }
   try{
     await db.query("insert into auth.users(id,email,email_confirmed_at,is_anonymous) values($1,'operator@test.local',now(),false),($2,'invited-operator@test.local',null,false),($3,'tenant@test.local',now(),false)",[platformAdmin,pendingPlatformAdmin,tenantAdmin]);
@@ -282,8 +339,11 @@ test('local-only security boundary keeps company workflows and retires bank conn
   const cs=randomUUID(),cb=randomUUID(),cf=randomUUID(),co=randomUUID();
   async function login(id,aal='aal2'){
     await db.exec('reset role');
-    await db.query("select set_config('request.jwt.claims',$1,false)",[JSON.stringify({sub:id,aal})]);
+    const session_id=randomUUID();
+    await db.query('insert into auth.sessions(id,user_id) values($1,$2)',[session_id,id]);
+    await db.query("select set_config('request.jwt.claims',$1,false)",[JSON.stringify({sub:id,aal,session_id})]);
     await db.exec('set role authenticated');
+    await db.query('select public.security_session_touch()');
   }
   async function rpc(op,payload={}){await db.exec('reset role; set role napum_gateway');try{return (await db.query('select public.secure_workspace($1,$2) value',[op,JSON.stringify(payload)])).rows[0].value;}finally{await db.exec('reset role; set role authenticated');}}
   async function blocked(op,payload){try {const value=await rpc(op,payload);assert.ok(value.error,`Expected ${op} to be denied`);}catch(e){if(e.code)return;throw e;}}
@@ -375,7 +435,14 @@ test('legacy cleanup requires a current backup and preserves minimum historical 
     await db.query("insert into public.inventory_transactions(id,company_id,item_id,partner_id,transaction_type,quantity,unit_price,transaction_date,created_by) values($1,$2,$3,$4,'outbound',2,17.3519,'2026-09-20',$5)",[transaction,company,item,partner,user]);
     const {readdir}=await import('node:fs/promises');
     for(const file of (await readdir('supabase/migrations')).filter(f=>f.endsWith('.sql')&&f>='0044').sort())await db.exec(await readFile('supabase/migrations/'+file,'utf8'));
-    async function login(){await db.exec('reset role');await db.query("select set_config('request.jwt.claims',$1,false)",[JSON.stringify({sub:user,aal:'aal2'})]);await db.exec('set role authenticated');}
+    async function login(){
+      await db.exec('reset role');
+      const session_id=randomUUID();
+      await db.query('insert into auth.sessions(id,user_id) values($1,$2)',[session_id,user]);
+      await db.query("select set_config('request.jwt.claims',$1,false)",[JSON.stringify({sub:user,aal:'aal2',session_id})]);
+      await db.exec('set role authenticated');
+      await db.query('select public.security_session_touch()');
+    }
     async function rpc(op,payload={}){await db.exec('reset role; set role napum_gateway');try{return(await db.query('select public.secure_workspace($1,$2) value',[op,JSON.stringify(payload)])).rows[0].value;}finally{await db.exec('reset role; set role authenticated');}}
     async function receipt(){await login();const out=await rpc('legacy_export');assert.equal(out.payload.transactions[0].unit_price,'17.3519');await rpc('legacy_receipt',{exportId:out.exportId,payloadHash:out.payloadHash,backupHash:'e'.repeat(64)});await db.exec('reset role');}
     await receipt();
@@ -403,8 +470,11 @@ test('legacy cleanup requires a current backup and preserves minimum historical 
     await db.query("insert into auth.users(id,email,email_confirmed_at) values($1,'newcomer@test.local',now())",[newcomer]);
     const expires=(await db.query("select now()+interval '10 minutes' value")).rows[0].value;
     const token=(await db.query("select app.business_verification_token('7778899990','2020-01-01','대표',$1,$2) value",[newcomer,expires])).rows[0].value;
-    await db.query("select set_config('request.jwt.claims',$1,false)",[JSON.stringify({sub:newcomer,aal:'aal2'})]);
+    const newcomerSession=randomUUID();
+    await db.query('insert into auth.sessions(id,user_id) values($1,$2)',[newcomerSession,newcomer]);
+    await db.query("select set_config('request.jwt.claims',$1,false)",[JSON.stringify({sub:newcomer,aal:'aal2',session_id:newcomerSession})]);
     await db.exec('set role authenticated');
+    await db.query('select public.security_session_touch()');
     const created=(await db.query(`select (public.bootstrap_company_and_owner('7778899990','신규기업','대표','supplier','새 관리자',
       '2020-01-01',$1,$2)).id id`,[token,expires])).rows[0];
     assert.ok(created.id);
@@ -418,8 +488,11 @@ test('invitations preserve tenant/admin isolation and require MFA plus verified 
   const company=randomUUID(),otherCompany=randomUUID();
   async function login(id,aal='aal2'){
     await db.exec('reset role');
-    await db.query("select set_config('request.jwt.claims',$1,false)",[JSON.stringify({sub:id,aal})]);
+    const session_id=randomUUID();
+    await db.query('insert into auth.sessions(id,user_id) values($1,$2)',[session_id,id]);
+    await db.query("select set_config('request.jwt.claims',$1,false)",[JSON.stringify({sub:id,aal,session_id})]);
     await db.exec('set role authenticated');
+    await db.query('select public.security_session_touch()');
   }
   try{
     for(const id of [admin,staff,outsider,invitee,unverified])await db.query(

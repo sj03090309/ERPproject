@@ -1,6 +1,7 @@
 import { type EmailOtpType } from '@supabase/supabase-js';
 import { NextResponse, type NextRequest } from 'next/server';
 import { createSupabaseServerClient } from '@/lib/supabase/server';
+import { registerSecuritySession } from '@/lib/security/session';
 
 /** 메일 링크에서 열 수 있는 목적지. 열린 리다이렉트를 막기 위해 화이트리스트로 둔다. */
 const ALLOWED_NEXT = new Set(['/reset-password', '/onboarding', '/dashboard']);
@@ -44,6 +45,13 @@ export async function GET(request: NextRequest) {
     redirectTo.pathname = '/login';
     // 만료·사용 완료·다른 기기를 구분하지 않는다. 사용자가 할 일은 어느 쪽이든 같다.
     redirectTo.searchParams.set('error', tokenHash || code ? 'link_expired' : 'link_invalid');
+    return NextResponse.redirect(redirectTo);
+  }
+
+  if (!await registerSecuritySession(supabase)) {
+    await supabase.auth.signOut({ scope: 'local' });
+    redirectTo.pathname = '/login';
+    redirectTo.searchParams.set('error', 'session_start_failed');
     return NextResponse.redirect(redirectTo);
   }
 

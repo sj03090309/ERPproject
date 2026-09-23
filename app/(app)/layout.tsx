@@ -5,6 +5,7 @@ import { RouteMotion } from '@/components/route-motion';
 import { Badge, COMPANY_TYPE_LABEL, formatBusinessNumber } from '@/components/ui';
 import { NavLink } from './nav-link';
 import { MobileNavigation } from './mobile-navigation';
+import { SessionGuard } from '@/components/session-guard';
 
 interface NavItem { href: string; label: string }
 interface NavGroup { label: string; items: NavItem[] }
@@ -48,6 +49,7 @@ export default async function AppLayout({ children }: LayoutProps<'/'>) {
 
   return (
     <div className="workspace-shell min-h-full lg:grid lg:grid-cols-[224px_minmax(0,1fr)]">
+      <SessionGuard />
       <a
         href="#main-content"
         className="sr-only z-50 rounded-lg bg-accent px-4 py-2 text-accent-foreground focus:not-sr-only focus:fixed focus:left-4 focus:top-4"

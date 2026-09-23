@@ -67,7 +67,7 @@ export async function checkMobileUI({ browser, engine, appBase, ignoreHTTPSError
     const page = await customer.newPage();
     page.on('pageerror', error => errors.push(error.message));
     await page.goto(`${appBase}/dashboard`);
-    await page.getByRole('heading', { name: 'supplier님, 오늘 처리할 업무입니다', exact: true }).waitFor();
+    await page.getByRole('heading', { name: '업무 현황', exact: true }).waitFor();
     // macOS WebKit emulates touch/pointer media and tap events while reporting
     // maxTouchPoints=0, so verify the actual input mode and event instead.
     assert.ok(await page.evaluate(() => matchMedia('(pointer: coarse)').matches && matchMedia('(hover: none)').matches));
@@ -186,7 +186,7 @@ export async function checkMobileUI({ browser, engine, appBase, ignoreHTTPSError
     await operator.getByRole('button', { name: '라이트 모드', exact: true }).tap();
     await expect(operator.locator('html')).toHaveAttribute('data-theme', 'light');
     await expect(operator.locator('html')).not.toHaveAttribute('data-theme-transition');
-    await expect(operator.locator('body')).toHaveCSS('background-color', 'rgb(244, 247, 250)');
+    await expect(operator.locator('body')).toHaveCSS('background-color', 'rgb(246, 246, 243)');
     await operator.screenshot({ path: `/tmp/erp-mobile-${engine}-admin-light.png` });
     await operator.emulateMedia({ reducedMotion: 'reduce' });
     await nav.getByRole('link', { name: '서비스 상태', exact: true }).tap();

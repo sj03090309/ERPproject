@@ -43,15 +43,15 @@ export function Card({
   footer?: ReactNode;
 }) {
   return (
-    <section className="ui-card overflow-hidden rounded-2xl border border-line bg-surface shadow-[var(--shadow-card)]">
+    <section className="ui-card overflow-hidden rounded-xl border border-line bg-surface shadow-[var(--shadow-card)]">
       {title ? (
-        <div className="border-b border-line bg-elevated/55 px-5 py-4">
+        <div className="border-b border-line px-5 py-4">
           <h2 className="text-[16px] font-bold tracking-[-0.015em]">{title}</h2>
           {description ? <p className="mt-1 max-w-3xl text-[13px] leading-5 text-muted">{description}</p> : null}
         </div>
       ) : null}
       <div className="px-5 py-5">{children}</div>
-      {footer ? <div className="border-t border-line bg-elevated/65 px-5 py-4">{footer}</div> : null}
+      {footer ? <div className="border-t border-line px-5 py-4">{footer}</div> : null}
     </section>
   );
 }
@@ -70,7 +70,7 @@ export function Stat({
   const valueTone =
     tone === 'warn' ? 'text-warn' : tone === 'ok' ? 'text-ok' : 'text-foreground';
   return (
-    <div className="ui-stat rounded-2xl border border-line bg-surface px-5 py-4 shadow-[var(--shadow-card)]">
+    <div className="ui-stat rounded-xl border border-line bg-surface px-5 py-4 shadow-[var(--shadow-card)]">
       <p className="text-[13px] font-semibold text-muted">{label}</p>
       <p className={cx('tnum mt-1.5 text-[26px] font-bold tracking-[-0.025em]', valueTone)}>{value}</p>
       {hint ? <p className="mt-1 text-[12px] leading-5 text-muted">{hint}</p> : null}
@@ -109,7 +109,7 @@ export function Field({
 }
 
 const controlClass =
-  'ui-control min-h-11 min-w-0 w-full max-w-full rounded-[10px] border border-line-strong bg-surface px-3.5 py-2 text-[14px] text-foreground placeholder:text-subtle hover:border-subtle focus:border-accent focus:outline-none focus:ring-3 focus:ring-accent/15 disabled:cursor-not-allowed disabled:bg-surface-muted disabled:text-muted';
+  'ui-control min-h-11 min-w-0 w-full max-w-full rounded-lg border border-line-strong bg-surface px-3.5 py-2 text-[14px] text-foreground placeholder:text-subtle hover:border-subtle focus:border-accent focus:outline-none focus:ring-3 focus:ring-accent/15 disabled:cursor-not-allowed disabled:bg-surface-muted disabled:text-muted';
 
 export function Input({ className, ...props }: InputHTMLAttributes<HTMLInputElement>) {
   return <input className={cx(controlClass, className)} {...props} />;
@@ -144,7 +144,7 @@ export function Button({ variant = 'primary', size = 'md', className, ...props }
   return (
     <button
       className={cx(
-        'ui-button inline-flex items-center justify-center gap-1.5 rounded-[10px] font-semibold disabled:cursor-not-allowed disabled:transform-none',
+        'ui-button inline-flex items-center justify-center gap-1.5 rounded-lg font-semibold disabled:cursor-not-allowed disabled:transform-none',
         variants[variant],
         sizes[size],
         className,

@@ -7,11 +7,12 @@ test('incident response blocks stolen and refreshed sessions after restoration w
   const db = await testDatabase();
   const operator = randomUUID(), customer = randomUUID(), other = randomUUID();
   const company = randomUUID(), otherCompany = randomUUID();
-  const oldSession = randomUUID(), otherSession = randomUUID();
-  async function login(user, session = oldSession, aal = 'aal2', role = 'authenticated') {
+  const oldSession = randomUUID(), otherSession = randomUUID(), operatorSession = randomUUID();
+  async function login(user, session = user === operator ? operatorSession : oldSession, aal = 'aal2', role = 'authenticated') {
     await db.exec('reset role');
     await db.query("select set_config('request.jwt.claims',$1,false)", [JSON.stringify({ sub: user, session_id: session, aal, iat: 9999999999 })]);
     await db.exec(`set role ${role}`);
+    if (session && role === 'authenticated') await db.query('select public.security_session_touch()');
   }
   const rpc = async (sql, args = []) => (await db.query(sql, args)).rows[0]?.value;
   try {
@@ -21,7 +22,7 @@ test('incident response blocks stolen and refreshed sessions after restoration w
       await db.query("insert into public.companies(id,name,business_registration_number,representative_name,company_type) values($1,'비공개 고객사',$2,'대표','supplier')", [id, number]);
       await db.query("insert into public.users(id,company_id,name,email,role) values($1,$2,'고객 담당자',$3,'admin')", [user, id, `${user}@test.local`]);
     }
-    await db.query('insert into auth.sessions(id,user_id) values($1,$2),($3,$4)', [oldSession, customer, otherSession, other]);
+    await db.query('insert into auth.sessions(id,user_id) values($1,$2),($3,$4),($5,$6)', [oldSession, customer, otherSession, other, operatorSession, operator]);
     await login(customer);
     for (const sql of [
       'select public.platform_admin_incident_history($1,\'SEC-001\')',
@@ -95,7 +96,12 @@ test('workspace response bounds decisions to visible records and explicitly repo
     await db.query(`insert into app.ledger_events(id,supplier_id,buyer_id,supplier_number,buyer_number,amount,delivered_on,due_on,reason_code,document_hash,created_by,event_hash)
       select gen_random_uuid(),$1,$2,'8881112222','9992223331',1,'2026-09-01','2026-12-01','initial',repeat('a',64),$3,repeat('b',64) from generate_series(1,1002)`, [cs, cb, supplier]);
     await db.query("insert into app.ledger_decisions(event_id,company_id,actor_id,decision,reason_code,event_hash) select id,$1,$2,'confirmed','accepted',repeat('c',64) from app.ledger_events", [cb, buyer]);
-    await db.query("select set_config('request.jwt.claims',$1,false)", [JSON.stringify({ sub: supplier, aal: 'aal2' })]);
+    const session = randomUUID();
+    await db.query('insert into auth.sessions(id,user_id) values($1,$2)', [session, supplier]);
+    await db.query("select set_config('request.jwt.claims',$1,false)", [JSON.stringify({ sub: supplier, aal: 'aal2', session_id: session })]);
+    await db.exec('set role authenticated');
+    await db.query('select public.security_session_touch()');
+    await db.exec('reset role');
     await db.exec('set role napum_gateway');
     const state = (await db.query("select public.secure_workspace('state','{}') value")).rows[0].value;
     assert.equal(state.truncated, true);

@@ -16,6 +16,7 @@ import { AppearanceSetting } from '@/components/appearance-setting';
 import { AdministratorAccessControl } from './admin-controls';
 import { PlatformIncidentControls } from './incident-controls';
 import { AdminSectionNav } from './section-nav';
+import { SessionGuard } from '@/components/session-guard';
 
 type ServiceState = PlatformServiceHealth['database'];
 
@@ -131,6 +132,7 @@ export default async function PlatformAdminPage() {
 
   return (
     <main id="admin-content" className="platform-admin mx-auto min-h-dvh w-full max-w-7xl px-4 py-6 sm:px-6 sm:py-8">
+      <SessionGuard />
       <div className="mb-7 flex flex-wrap items-center justify-between gap-x-6 gap-y-3 border-b border-line pb-5">
         <div className="flex min-h-11 items-center gap-4" aria-label="납품 플랫폼 관리">
           <span className="text-[24px] font-bold tracking-[-0.06em]">납품</span>

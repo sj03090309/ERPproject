@@ -1,4 +1,3 @@
-import assert from 'node:assert/strict';
 import { expect } from '@playwright/test';
 
 // Uses the real gateway records created by browser-flow: one confirmed delivery,
@@ -18,7 +17,7 @@ export async function checkTransactionCharts(page, appBase, engine) {
   await expect(trend.getByRole('link').last()).toContainText('2건');
   // Let the native button press finish before judging the visual selection.
   await trend.getByRole('heading').hover();
-  await expect(trend.getByRole('button', { name: '건수', exact: true })).toHaveCSS('background-color', 'rgb(230, 243, 240)');
+  await expect(trend.getByRole('button', { name: '건수', exact: true })).toHaveCSS('background-color', 'rgb(231, 241, 237)');
   await page.screenshot({ path: `/tmp/erp-charts-${engine}-desktop.png`, fullPage: true });
   await status.getByRole('link', { name: /확인 대기/ }).focus();
   await page.keyboard.press('Enter');
@@ -64,9 +63,9 @@ export async function checkTransactionCharts(page, appBase, engine) {
     await expect(status.getByText(/전체 실적 아님/)).toBeVisible();
     empty = true;
     await page.reload();
-    await expect(trend.getByText('이 기간에 등록된 납품 거래가 없습니다.', { exact: true })).toBeVisible();
-    await expect(status.getByText('집계할 거래가 없습니다.', { exact: true })).toBeVisible();
-    assert.ok(await trend.locator('.chart-plot > span').evaluateAll(bars => bars.every(bar => bar.getBoundingClientRect().height === 0)));
+    await expect(page.getByText('현재 확인 대기 중인 업무가 없습니다')).toBeVisible();
+    await expect(trend).toHaveCount(0);
+    await expect(status).toHaveCount(0);
   } finally { await page.unroute('**/api/workspace', fixture); }
   console.log(`Transaction charts passed (${engine}): exact correction totals, company permissions, keyboard drilldown, date/status filters, cleared hidden selections, empty/truncated states.`);
 }
