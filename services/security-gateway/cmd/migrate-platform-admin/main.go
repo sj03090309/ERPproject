@@ -54,8 +54,8 @@ func main() {
 		}
 		return
 	}
-	if *phase != "inspect" && *phase != "inspect-prod" && *phase != "schema-dry-run" && *phase != "schema-apply" && *phase != "copy-admin" && *phase != "repair-test-gateway" && *phase != "prepare-prod" && *phase != "verify-admin-rpc" {
-		fmt.Fprintln(os.Stderr, "Specify -phase inspect, -phase inspect-prod, -phase schema-dry-run, -phase schema-apply, -phase copy-admin, -phase repair-test-gateway, -phase prepare-prod, or -phase verify-admin-rpc.")
+	if *phase != "inspect" && *phase != "inspect-prod" && *phase != "schema-dry-run" && *phase != "schema-apply" && *phase != "copy-admin" && *phase != "repair-test-gateway" && *phase != "prepare-prod" && *phase != "verify-admin-rpc" && *phase != "test-mfa-check" && *phase != "test-mfa-apply" {
+		fmt.Fprintln(os.Stderr, "Specify a supported migration phase (including test-mfa-check or test-mfa-apply).")
 		os.Exit(2)
 	}
 	if err := run(*phase, *config); err != nil {
@@ -89,6 +89,19 @@ func run(phase, configPath string) error {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), timeout)
 	defer cancel()
+	if phase == "test-mfa-check" || phase == "test-mfa-apply" {
+		test, err := pgx.Connect(ctx, testURL)
+		if err != nil {
+			return fmt.Errorf("test DB: %s", connectCause(err))
+		}
+		defer test.Close(context.Background())
+		prod, err := pgx.Connect(ctx, prodURL)
+		if err != nil {
+			return fmt.Errorf("ERPmain DB: %s", connectCause(err))
+		}
+		defer prod.Close(context.Background())
+		return testMfaPhase(ctx, test, prod, filepath.Dir(configPath), phase)
+	}
 	if phase == "inspect-prod" || phase == "schema-dry-run" || phase == "schema-apply" || phase == "prepare-prod" || phase == "verify-admin-rpc" {
 		prod, err := pgx.Connect(ctx, prodURL)
 		if err != nil {

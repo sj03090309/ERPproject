@@ -1,5 +1,7 @@
 'use client';
 
+import { sha256Hex } from '../crypto.ts';
+
 /**
  * Optional customer-controlled backup for the encrypted browser vault.
  * Only already encrypted manifests and objects are written. This module never receives
@@ -25,6 +27,7 @@ interface StoredConnection {
   filename: string;
   lastBackupAt?: string;
   lastRevision?: number;
+  lastEnvelopeHash?: string;
   lastError?: string;
 }
 
@@ -36,6 +39,7 @@ export interface CompanyFolderStatus {
   permission: StoredPermission;
   lastBackupAt?: string;
   lastRevision?: number;
+  lastEnvelopeHash?: string;
   lastError?: string;
 }
 
@@ -44,6 +48,11 @@ export type MirrorResult =
   | { state: 'saved'; status: CompanyFolderStatus }
   | { state: 'permission_required'; status: CompanyFolderStatus }
   | { state: 'failed'; status: CompanyFolderStatus };
+
+export interface CompanyFolderBackupReader {
+  readEnvelope(): Promise<unknown>;
+  readObject(keyId: string, hash: string): Promise<unknown>;
+}
 
 const DATABASE = 'napum-company-folder';
 const STORE = 'connections';
@@ -63,6 +72,72 @@ export function companyBackupFilename(namespace: string): string {
   requireNamespace(namespace);
   const [companyId, userId] = namespace.split(':');
   return `napum-company-vault-${companyId}-${userId}.json`;
+}
+
+export function companyObjectFilename(namespace: string, keyId: string, hash: string): string {
+  requireNamespace(namespace);
+  if (!/^[0-9a-f]{64}$/.test(keyId) || !/^[0-9a-f]{64}$/.test(hash)) throw new Error('암호화 원본 식별자가 올바르지 않습니다.');
+  const [companyId, userId] = namespace.split(':');
+  return `napum-vault-object-${companyId}-${userId}-${keyId}-${hash}.json`;
+}
+
+async function parseBackupFile(file: Pick<File, 'size' | 'text'>, maxBytes: number): Promise<unknown> {
+  if (file.size > maxBytes) throw new Error('암호화 백업 파일이 허용 크기를 넘습니다.');
+  try { return JSON.parse(await file.text()); }
+  catch { throw new Error('암호화 백업 파일을 읽을 수 없습니다. 파일을 다시 확인해 주세요.'); }
+}
+
+export function backupReaderFromFiles(files: readonly File[], namespace: string): CompanyFolderBackupReader {
+  requireNamespace(namespace);
+  const byName = new Map<string, File>();
+  for (const file of files) {
+    if (byName.has(file.name)) throw new Error('같은 이름의 백업 파일이 중복 선택되었습니다.');
+    byName.set(file.name, file);
+  }
+  const envelopeName = companyBackupFilename(namespace);
+  return {
+    readEnvelope: async () => {
+      const file = byName.get(envelopeName);
+      if (!file) throw new Error('이 계정의 회사 폴더 보관함 파일이 없습니다. 목록 파일과 원본 파일을 함께 선택해 주세요.');
+      return parseBackupFile(file, MAX_ENVELOPE_BYTES);
+    },
+    readObject: async (keyId, hash) => {
+      const file = byName.get(companyObjectFilename(namespace, keyId, hash));
+      if (!file) throw new Error('회사 폴더 백업에 필요한 암호화 원본 파일이 빠졌습니다.');
+      return parseBackupFile(file, MAX_OBJECT_BYTES);
+    },
+  };
+}
+
+export function backupReaderFromDirectory(handle: Pick<FileSystemDirectoryHandle, 'getFileHandle'>, namespace: string): CompanyFolderBackupReader {
+  requireNamespace(namespace);
+  async function read(filename: string, limit: number): Promise<unknown> {
+    let file: File;
+    try { file = await (await handle.getFileHandle(filename, { create: false })).getFile(); }
+    catch (error) {
+      if (error instanceof DOMException && error.name === 'NotFoundError') throw new Error(`회사 폴더에 필요한 암호화 백업 파일이 없습니다: ${filename}`);
+      throw new Error('회사 폴더 파일을 읽을 수 없습니다. 폴더 접근 권한을 확인해 주세요.');
+    }
+    return parseBackupFile(file, limit);
+  }
+  return {
+    readEnvelope: () => read(companyBackupFilename(namespace), MAX_ENVELOPE_BYTES),
+    readObject: (keyId, hash) => read(companyObjectFilename(namespace, keyId, hash), MAX_OBJECT_BYTES),
+  };
+}
+
+export async function pickCompanyFolderBackup(namespace: string): Promise<CompanyFolderBackupReader> {
+  requireNamespace(namespace);
+  const picker = (window as DirectoryPickerWindow).showDirectoryPicker;
+  if (!picker) throw new Error('이 브라우저는 폴더 선택을 지원하지 않습니다. 백업 파일을 선택해 복구해 주세요.');
+  // Call the picker directly from the user's click or form submission.
+  let handle: FileSystemDirectoryHandle;
+  try { handle = await picker({ id: 'napum-company-vault-restore', mode: 'read' }); }
+  catch (error) {
+    if (error instanceof DOMException && error.name === 'AbortError') throw new Error('회사 폴더 선택을 취소했습니다.');
+    throw error;
+  }
+  return backupReaderFromDirectory(handle, namespace);
 }
 
 function openDatabase(): Promise<IDBDatabase> {
@@ -137,6 +212,7 @@ function statusOf(connection: StoredConnection, currentPermission: StoredPermiss
     supported: companyFolderSupported(), connected: true, folderName: connection.folderName,
     filename: connection.filename, permission: currentPermission,
     lastBackupAt: connection.lastBackupAt, lastRevision: connection.lastRevision,
+    lastEnvelopeHash: connection.lastEnvelopeHash,
     lastError: connection.lastError,
   };
 }
@@ -153,11 +229,11 @@ function envelopeDetails(envelope: unknown): { serialized: string; revision: num
 
 function objectDetails(object:unknown,namespace:string):{serialized:string;filename:string}{
   if(!object||typeof object!=='object'||Array.isArray(object))throw new Error('암호화 원본 형식이 올바르지 않습니다.');
-  const [companyId,userId]=namespace.split(':');const format=Reflect.get(object,'format');const objectCompanyId=Reflect.get(object,'companyId');
+  const [companyId]=namespace.split(':');const format=Reflect.get(object,'format');const objectCompanyId=Reflect.get(object,'companyId');
   const keyId=Reflect.get(object,'keyId');const hash=Reflect.get(object,'hash');
   if(format!=='napum-vault-object-v1'||objectCompanyId!==companyId||typeof keyId!=='string'||!/^[0-9a-f]{64}$/.test(keyId)||typeof hash!=='string'||!/^[0-9a-f]{64}$/.test(hash))throw new Error('암호화 원본 형식이 올바르지 않습니다.');
   const serialized=JSON.stringify(object);if(new TextEncoder().encode(serialized).length>MAX_OBJECT_BYTES)throw new Error('암호화 원본 파일이 허용 크기를 넘습니다.');
-  return {serialized,filename:`napum-vault-object-${companyId}-${userId}-${keyId}-${hash}.json`};
+  return {serialized,filename:companyObjectFilename(namespace,keyId,hash)};
 }
 
 async function writeExact(handle:Pick<FileSystemDirectoryHandle,'getFileHandle'>,filename:string,serialized:string):Promise<void>{
@@ -168,13 +244,49 @@ async function writeExact(handle:Pick<FileSystemDirectoryHandle,'getFileHandle'>
   const saved=await (await fileHandle.getFile()).text();if(saved!==serialized)throw new Error('회사 폴더에 기록한 암호화 자료를 다시 확인하지 못했습니다.');
 }
 
+async function guardFolderRevision(
+  handle: Pick<FileSystemDirectoryHandle, 'getFileHandle'>,
+  filename: string,
+  envelope: unknown,
+  serialized: string,
+  revision: number,
+  expectedHash?: string,
+): Promise<void> {
+  let current: string;
+  try {
+    const file = await (await handle.getFileHandle(filename, { create: false })).getFile();
+    if (file.size > MAX_ENVELOPE_BYTES) throw new Error('회사 폴더의 기존 백업이 너무 커서 덮어쓰지 않았습니다.');
+    current = await file.text();
+  }
+  catch (error) {
+    if (error instanceof DOMException && error.name === 'NotFoundError') return;
+    throw error;
+  }
+  if (!current || current === serialized) return;
+  let previous: unknown;
+  try { previous = JSON.parse(current); }
+  catch { throw new Error('회사 폴더의 기존 백업을 읽을 수 없어 덮어쓰지 않았습니다.'); }
+  const details = envelopeDetails(previous);
+  if (Reflect.get(previous as object, 'companyId') !== Reflect.get(envelope as object, 'companyId')) {
+    throw new Error('회사 폴더에 다른 기업의 백업이 있어 저장하지 않았습니다.');
+  }
+  if (details.revision >= revision) {
+    throw new Error('회사 폴더에 같거나 더 최신 백업이 있어 덮어쓰지 않았습니다. 기존 백업을 먼저 복구·확인해 주세요.');
+  }
+  if (!expectedHash || await sha256Hex(new TextEncoder().encode(current)) !== expectedHash) {
+    throw new Error('회사 폴더 백업이 다른 기기에서 변경됐거나 이어지는 사본인지 확인할 수 없습니다. 덮어쓰지 않았습니다. 별도의 빈 폴더에 백업해 주세요.');
+  }
+}
+
 /** Exported separately so the exact-write check can be exercised with an in-memory directory in tests. */
 export async function writeEncryptedEnvelope(
   handle: Pick<FileSystemDirectoryHandle, 'getFileHandle'>,
   filename: string,
   envelope: unknown,
+  expectedHash?: string,
 ): Promise<number> {
   const { serialized, revision } = envelopeDetails(envelope);
+  await guardFolderRevision(handle,filename,envelope,serialized,revision,expectedHash);
   await writeExact(handle,filename,serialized);
   return revision;
 }
@@ -187,19 +299,26 @@ export async function writeEncryptedVaultSet(
   filename:string,
   envelope:unknown,
   objects:unknown[],
+  expectedHash?:string,
 ):Promise<number>{
   requireNamespace(namespace);const details=envelopeDetails(envelope);
   if(Reflect.get(envelope as object,'format')!=='napum-vault-v2')throw new Error('분리 저장 보관함 형식이 올바르지 않습니다.');
+  if(Reflect.get(envelope as object,'companyId')!==namespace.split(':')[0])throw new Error('다른 기업의 보관함은 회사 폴더에 저장하지 않습니다.');
+  if(Reflect.get(envelope as object,'objectCount')!==objects.length)throw new Error('암호화 원본 개수가 목록과 다릅니다.');
+  await guardFolderRevision(handle,filename,envelope,details.serialized,details.revision,expectedHash);
   for(const object of objects){const item=objectDetails(object,namespace);await writeExact(handle,item.filename,item.serialized);}
+  await guardFolderRevision(handle,filename,envelope,details.serialized,details.revision,expectedHash);
   await writeExact(handle,filename,details.serialized);return details.revision;
 }
 
-async function writeConnectionEnvelope(connection: StoredConnection, envelope: unknown, objects?:unknown[]): Promise<CompanyFolderStatus> {
+async function writeConnectionEnvelope(connection: StoredConnection, envelope: unknown, objects?:unknown[], previousEnvelope?:unknown): Promise<CompanyFolderStatus> {
+  const expectedHash=connection.lastEnvelopeHash??(previousEnvelope?await sha256Hex(new TextEncoder().encode(JSON.stringify(previousEnvelope))):undefined);
   const revision = objects
-    ? await writeEncryptedVaultSet(connection.handle,connection.namespace,connection.filename,envelope,objects)
-    : await writeEncryptedEnvelope(connection.handle, connection.filename, envelope);
+    ? await writeEncryptedVaultSet(connection.handle,connection.namespace,connection.filename,envelope,objects,expectedHash)
+    : await writeEncryptedEnvelope(connection.handle, connection.filename, envelope,expectedHash);
   const updated: StoredConnection = {
-    ...connection, lastBackupAt: new Date().toISOString(), lastRevision: revision, lastError: undefined,
+    ...connection, lastBackupAt: new Date().toISOString(), lastRevision: revision,
+    lastEnvelopeHash: await sha256Hex(new TextEncoder().encode(JSON.stringify(envelope))), lastError: undefined,
   };
   await writeConnection(updated);
   return statusOf(updated, 'granted');
@@ -258,13 +377,13 @@ export async function mirrorEnvelopeToCompanyFolder(namespace: string, envelope:
 
 /** Best-effort incremental mirror for v2. Existing identical object files are
  * not rewritten; the encrypted manifest is always written last. */
-export async function mirrorEncryptedVaultToCompanyFolder(namespace:string,envelope:unknown,objects:unknown[]):Promise<MirrorResult>{
+export async function mirrorEncryptedVaultToCompanyFolder(namespace:string,envelope:unknown,objects:unknown[],previousEnvelope?:unknown):Promise<MirrorResult>{
   if(!companyFolderSupported())return {state:'not_configured'};
   const connection=await readConnection(namespace);if(!connection)return {state:'not_configured'};
   try{
     const currentPermission=await permission(connection.handle,false);
     if(currentPermission!=='granted')return {state:'permission_required',status:statusOf(connection,currentPermission)};
-    return {state:'saved',status:await writeConnectionEnvelope(connection,envelope,objects)};
+    return {state:'saved',status:await writeConnectionEnvelope(connection,envelope,objects,previousEnvelope)};
   }catch(error){
     const failed={...connection,lastError:error instanceof Error?error.message.slice(0,300):'회사 폴더에 저장하지 못했습니다.'};
     try{await writeConnection(failed);}catch{/* Preserve the original local save even if status recording fails. */}

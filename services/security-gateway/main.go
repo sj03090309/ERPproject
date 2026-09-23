@@ -31,12 +31,13 @@ type request struct {
 	Operation string          `json:"operation"`
 	Payload   json.RawMessage `json:"payload"`
 }
-type identity struct{ Sub, AAL, SessionID string }
+type identity struct{ Sub, AAL, SessionID, Iss string }
 type gateway struct {
-	secret  string
-	auth    func(context.Context, string) (identity, error)
-	execute func(context.Context, identity, request) (json.RawMessage, error)
-	ready   func(context.Context) error
+	secret        string
+	allowTestAAL1 bool
+	auth          func(context.Context, string) (identity, error)
+	execute       func(context.Context, identity, request) (json.RawMessage, error)
+	ready         func(context.Context) error
 }
 
 func strictJSON(raw []byte, target any) error {
@@ -226,7 +227,7 @@ func (g gateway) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		failure(w, 401, "UNAUTHENTICATED")
 		return
 	}
-	if id.AAL != "aal2" {
+	if id.AAL != "aal2" && !(g.allowTestAAL1 && id.AAL == "aal1") {
 		failure(w, 403, "mfa_required")
 		return
 	}
@@ -285,7 +286,7 @@ func authVerifier(base, key string) func(context.Context, string) (identity, err
 		if json.Unmarshal(body, &c) != nil || c.Sub != user.ID || !uuid.MatchString(c.SessionID) || c.Aud != "authenticated" || c.Role != "authenticated" || c.Iss != base+"/auth/v1" || c.Exp <= time.Now().Unix() || c.Nbf > time.Now().Unix() {
 			return identity{}, deny
 		}
-		return identity{c.Sub, c.AAL, c.SessionID}, nil
+		return identity{c.Sub, c.AAL, c.SessionID, c.Iss}, nil
 	}
 }
 
@@ -299,7 +300,7 @@ func dbExecutor(pool *pgxpool.Pool) func(context.Context, identity, request) (js
 		if _, err = tx.Exec(ctx, "set local role napum_gateway"); err != nil {
 			return nil, err
 		}
-		claims, _ := json.Marshal(map[string]string{"sub": id.Sub, "aal": id.AAL, "session_id": id.SessionID, "role": "authenticated"})
+		claims, _ := json.Marshal(map[string]string{"sub": id.Sub, "aal": id.AAL, "session_id": id.SessionID, "role": "authenticated", "iss": id.Iss})
 		if _, err = tx.Exec(ctx, "select set_config('request.jwt.claims',$1,true), set_config('statement_timeout','8000',true), set_config('lock_timeout','3000',true)", string(claims)); err != nil {
 			return nil, err
 		}
@@ -365,6 +366,14 @@ func listenAddress(getenv func(string) string) (string, error) {
 	return "127.0.0.1:8081", nil
 }
 
+func localTestAAL1Enabled(base, address, flag string) bool {
+	if flag != "1" || base != "https://mjawogjncaxksgjrxput.supabase.co" {
+		return false
+	}
+	host, _, err := net.SplitHostPort(address)
+	return err == nil && net.ParseIP(host).IsLoopback()
+}
+
 func main() {
 	if len(os.Args) == 2 && os.Args[1] == "healthcheck" {
 		client := &http.Client{Timeout: 3 * time.Second}
@@ -427,10 +436,11 @@ func main() {
 		log.Fatal("Invalid gateway listener configuration")
 	}
 	server := &http.Server{Addr: address, Handler: gateway{
-		secret:  secret,
-		auth:    authVerifier(base, os.Getenv("SUPABASE_PUBLISHABLE_KEY")),
-		execute: dbExecutor(pool),
-		ready:   databaseReady(pool),
+		secret:        secret,
+		allowTestAAL1: localTestAAL1Enabled(base, address, os.Getenv("NAPUM_LOCAL_TEST_MFA_BYPASS")),
+		auth:          authVerifier(base, os.Getenv("SUPABASE_PUBLISHABLE_KEY")),
+		execute:       dbExecutor(pool),
+		ready:         databaseReady(pool),
 	}, ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 10 * time.Second, WriteTimeout: 15 * time.Second, IdleTimeout: 30 * time.Second, MaxHeaderBytes: 16384}
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()

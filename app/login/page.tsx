@@ -1,7 +1,7 @@
 import { redirect } from 'next/navigation';
 import Link from 'next/link';
 import { getSessionProfile } from '@/app/actions/auth';
-import { ThemeToggle } from '@/components/theme-toggle';
+import { AppearanceSetting } from '@/components/appearance-setting';
 import { LoginForm } from './login-form';
 
 export default async function LoginPage({
@@ -37,7 +37,6 @@ export default async function LoginPage({
             <span className="grid size-9 place-items-center rounded-[10px] border border-accent bg-accent text-[15px] text-accent-foreground shadow-[0_5px_14px_rgb(36_107_221/20%)]" aria-hidden>매</span>
             매출채권 증빙
           </Link>
-          <ThemeToggle compact />
         </nav>
         <div className="grid gap-10 md:grid-cols-[1.08fr_0.92fr] md:items-center lg:gap-16">
         <section className="max-w-lg">
@@ -73,6 +72,7 @@ export default async function LoginPage({
           </p>
         </div>
         </div>
+        <div className="mt-8 flex justify-end"><AppearanceSetting /></div>
       </div>
     </main>
   );

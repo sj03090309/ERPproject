@@ -22,6 +22,8 @@
     "test:server:stop": "node scripts/local-test-server.mjs stop",
     "test:server:status": "node scripts/local-test-server.mjs status",
     "test:server:logs": "node scripts/local-test-server.mjs logs",
+    "test:server:mfa:check": "node scripts/test-mfa-bypass.mjs check",
+    "test:server:mfa:apply": "node scripts/test-mfa-bypass.mjs apply",
     "supabase:heartbeat": "node --env-file-if-exists=.env.local scripts/supabase-heartbeat.mjs",
     "admin:bootstrap": "node scripts/bootstrap-platform-admin.mjs",
     "onprem:check": "node scripts/check-on-prem-config.mjs",

@@ -20,6 +20,7 @@ import { pdfBytes,officeBytes,hwpxBytes } from './helpers/documents.mjs';
 import { resolveGoBinary } from '../scripts/lib/go-binary.mjs';
 import { checkAdminNavigation, checkMobileUI } from './helpers/mobile-ui.mjs';
 import { checkTransactionCharts } from './helpers/transaction-charts.mjs';
+import { companyBackupFilename,companyObjectFilename } from '../lib/local/company-folder.ts';
 
 const db=await testDatabase();
 const requestedBrowser=process.env.NAPUM_BROWSER_ENGINE??'chromium';
@@ -189,16 +190,18 @@ try{
   assert.ok(Math.max(...reducedMotionDuration.split(',').map(value=>Number.parseFloat(value)))<=0.001,
     `Reduced motion did not shorten transitions: ${reducedMotionDuration}`);
   await page.emulateMedia({reducedMotion:'no-preference'});
+  await page.getByText('화면 표시',{exact:true}).click();
   await page.getByRole('button',{name:'다크 모드'}).click();
   await page.locator('html[data-theme="dark"]').waitFor();
   assert.equal(await page.locator('html').getAttribute('data-theme-preference'),'dark');
   assert.equal((await context.cookies()).find(cookie=>cookie.name==='erp-theme')?.value,'dark');
   await page.reload();
   assert.equal(await page.locator('html').getAttribute('data-theme'),'dark');
+  await page.getByText('화면 표시',{exact:true}).click();
   await page.getByRole('button',{name:'기기 설정'}).click();
   await page.waitForFunction(()=>!document.documentElement.dataset.theme);
   async function login(label,destination='dashboard'){await page.goto(`${appBase}/login`);await page.getByRole('heading',{name:'로그인',exact:true}).waitFor();await page.getByLabel('이메일').fill(users[label].email);await page.getByLabel('비밀번호').fill('TestPassword2026!');await page.getByRole('button',{name:'로그인',exact:true}).click();await page.waitForURL(`**/${destination}`);}
-  async function unlock(){await page.getByLabel('보관함 암구문').fill('local-only-private-passphrase-2026!');await page.getByRole('button',{name:'보관함 열기',exact:true}).click();await page.getByRole('button',{name:'암호화 백업',exact:true}).waitFor();}
+  async function unlock(){await page.getByLabel('보관함 암구문').fill('local-only-private-passphrase-2026!');await page.getByRole('button',{name:/^(보관함 열기|새 빈 보관함 만들기)$/}).click();await page.getByRole('button',{name:'암호화 백업',exact:true}).waitFor();}
   async function open(path){await page.goto(appBase+path);await unlock();}
   await login('supplier');
   const customerState = await context.storageState();
@@ -212,12 +215,16 @@ try{
   await page.getByRole('navigation',{name:'주요 메뉴'}).filter({visible:true}).getByRole('link',{name:'품목',exact:true}).waitFor();
   await page.screenshot({path:'/tmp/erp-dashboard-mobile.png',fullPage:true});
   await page.setViewportSize({width:1280,height:900});
+  await page.goto(`${appBase}/settings`);
   await page.getByRole('button',{name:'다크 모드'}).first().click();
   await page.locator('html[data-theme="dark"]').waitFor();
+  await page.goto(`${appBase}/dashboard`);
   await page.waitForTimeout(200);
   await page.screenshot({path:'/tmp/erp-dashboard-company-admin-dark.png',fullPage:true});
+  await page.goto(`${appBase}/settings`);
   await page.getByRole('button',{name:'기기 설정'}).first().click();
   await page.waitForFunction(()=>!document.documentElement.dataset.theme);
+  await page.goto(`${appBase}/dashboard`);
   const sessionReadsBeforeSettings={
     admin:requests.filter(request=>request.name==='platform_admin_session').length,
     access:requests.filter(request=>request.name==='security_session').length,
@@ -293,7 +300,30 @@ try{
   for(const value of [...documents.map(file=>file.name),'PRIVATE-PDF-CONTENT','PRIVATE-OFFICE-CONTENT','PRIVATE-HWPX-CONTENT',
     ...documents.map(file=>file.buffer.toString('base64')),'local-only-private-passphrase','no-javascript-private-passphrase'])assert.ok(!network.includes(value),`Private document crossed network boundary: ${value.slice(0,60)}`);
   assert.ok(traffic.every(request=>[appBase,authBase].includes(new URL(request.url).origin)),'Unexpected third-party browser request');
-  const download=page.waitForEvent('download');await page.getByRole('button',{name:'암호화 백업',exact:true}).click();await download;
+  const download=page.waitForEvent('download');await page.getByRole('button',{name:'암호화 백업',exact:true}).click();const downloadedBackup=await download;
+  const backupBytes=await readFile(await downloadedBackup.path());
+  const backupData=JSON.parse(backupBytes.toString('utf8'));
+  const backupNamespace=`${users.supplier.company}:${users.supplier.id}`;
+  const folderFiles={
+    [companyBackupFilename(backupNamespace)]:JSON.stringify(backupData.envelope),
+    ...Object.fromEntries(backupData.objects.map(object=>[companyObjectFilename(backupNamespace,object.keyId,object.hash),JSON.stringify(object)])),
+  };
+  const replacement=await browser.newContext({ignoreHTTPSErrors:productionBuild,storageState:await context.storageState()});
+  await replacement.addInitScript(({files})=>{
+    Object.defineProperty(window,'showDirectoryPicker',{configurable:true,value:async()=>({getFileHandle:async(name)=>{
+      if(!(name in files))throw new DOMException('missing','NotFoundError');
+      return {getFile:async()=>new File([files[name]],name,{type:'application/json'})};
+    }})});
+  },{files:folderFiles});
+  const replacementPage=await replacement.newPage();
+  await replacementPage.goto(`${appBase}/evidence`);
+  await replacementPage.getByRole('button',{name:'새 빈 보관함 만들기',exact:true}).waitFor();
+  await replacementPage.getByLabel('회사 폴더에서 복구').check();
+  await replacementPage.getByLabel('보관함 암구문').fill('local-only-private-passphrase-2026!');
+  await replacementPage.getByRole('button',{name:'백업 검증 후 복구',exact:true}).click();
+  await replacementPage.getByRole('button',{name:'원본 내려받기',exact:true}).first().waitFor();
+  assert.equal(await replacementPage.getByRole('button',{name:'원본 내려받기',exact:true}).count(),4);
+  await replacement.close();
   await page.screenshot({path:'/tmp/erp-security-vault.png',fullPage:true});
   await page.getByRole('button',{name:'로그아웃',exact:true}).click();await page.waitForURL('**/login');
   await login('buyer');await page.goto(`${appBase}/deliveries`);await page.getByRole('button',{name:'기록',exact:true}).click();await page.getByRole('cell',{name:'확인 완료',exact:true}).waitFor();

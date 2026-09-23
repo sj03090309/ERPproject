@@ -4,7 +4,7 @@ import { bytesToBase64, base64ToBytes, sha256Hex } from '../crypto.ts';
 import { multiplyMoney, type PublicRecord } from '../security/workspace.ts';
 import { checkDocumentName, inspectDocument, MAX_FILE_BYTES, MAX_BATCH_FILES } from './documents.ts';
 import { importBatchSchema } from './import-schema.ts';
-import { mirrorEncryptedVaultToCompanyFolder, mirrorEnvelopeToCompanyFolder, type MirrorResult } from './company-folder.ts';
+import { backupReaderFromFiles, disconnectCompanyFolder, mirrorEncryptedVaultToCompanyFolder, mirrorEnvelopeToCompanyFolder, type CompanyFolderBackupReader, type MirrorResult } from './company-folder.ts';
 
 const text = z.string().max(1000);
 export const localItemSchema = z.strictObject({ id: z.uuid(), name: text.min(1), code: text, unit: text, spec: text });
@@ -156,8 +156,8 @@ async function sealManifest(data:VaultData,key:CryptoKey,salt:string,revision:nu
   const encrypted=await crypto.subtle.encrypt({name:'AES-GCM',iv,additionalData:manifestAad(data.companyId,revision,keyId)},key,plain);
   return envelopeV2Schema.parse({format:'napum-vault-v2',companyId:data.companyId,revision,salt,keyId,iv:bytesToBase64(iv),ciphertext:bytesToBase64(new Uint8Array(encrypted)),iterations:600000,objectCount:uniqueAttachments(data).length});
 }
-async function openV2(envelopeInput:unknown,objectsInput:unknown,companyId:string,passphrase:string):Promise<OpenVault>{
-  const envelope=envelopeV2Schema.parse(envelopeInput);const objects=z.array(encryptedObjectSchema).max(100000).parse(objectsInput);
+async function decryptV2Manifest(envelopeInput:unknown,companyId:string,passphrase:string):Promise<{envelope:EnvelopeV2;key:CryptoKey;manifest:VaultManifestData}>{
+  const envelope=envelopeV2Schema.parse(envelopeInput);
   if(envelope.companyId!==companyId)throw new Error('다른 기업의 보관함입니다.');
   const key=await derive(passphrase,envelope.salt);
   try{
@@ -166,6 +166,12 @@ async function openV2(envelopeInput:unknown,objectsInput:unknown,companyId:strin
     const plain=await crypto.subtle.decrypt({name:'AES-GCM',iv:buffer(iv),additionalData:manifestAad(companyId,envelope.revision,envelope.keyId)},key,buffer(base64ToBytes(envelope.ciphertext)));
     const manifest=vaultManifestDataSchema.parse(JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(plain)));
     if(manifest.companyId!==companyId)throw new Error('tenant');
+    return {envelope,key,manifest};
+  }catch{throw new Error('암구문이 다르거나 백업이 손상되었습니다. 기존 자료는 변경되지 않았습니다.');}
+}
+async function hydrateV2(envelope:EnvelopeV2,key:CryptoKey,manifest:VaultManifestData,objectsInput:unknown,companyId:string):Promise<OpenVault>{
+  try{
+    const objects=z.array(encryptedObjectSchema).max(100000).parse(objectsInput);
     const byHash=new Map(objects.map(object=>[object.hash,object]));const bytesByHash=new Map<string,string>();
     if(objects.length!==envelope.objectCount||byHash.size!==objects.length)throw new Error('count');
     const hydrate=async(reference:AttachmentReference):Promise<Attachment>=>{
@@ -181,6 +187,34 @@ async function openV2(envelopeInput:unknown,objectsInput:unknown,companyId:strin
     if(bytesByHash.size!==envelope.objectCount)throw new Error('count');
     return {data,key,envelope};
   }catch{throw new Error('암구문이 다르거나 백업이 손상되었습니다. 기존 자료는 변경되지 않았습니다.');}
+}
+async function openV2(envelopeInput:unknown,objectsInput:unknown,companyId:string,passphrase:string):Promise<OpenVault>{
+  const {envelope,key,manifest}=await decryptV2Manifest(envelopeInput,companyId,passphrase);
+  return hydrateV2(envelope,key,manifest,objectsInput,companyId);
+}
+export async function openVaultFolderBackup(reader:CompanyFolderBackupReader,companyId:string,passphrase:string):Promise<OpenVault>{
+  const input=await reader.readEnvelope();
+  if(input&&typeof input==='object'&&Reflect.get(input,'format')==='napum-vault-v1')return openVault(input,companyId,passphrase);
+  const {envelope,key,manifest}=await decryptV2Manifest(input,companyId,passphrase);
+  const hashes=new Set([
+    ...manifest.documents.map(file=>file.hash),
+    ...manifest.transactions.flatMap(tx=>tx.attachments.map(file=>file.hash)),
+    ...manifest.legacy.flatMap(entry=>entry.blobs.map(file=>file.hash)),
+  ]);
+  if(hashes.size!==envelope.objectCount)throw new Error('회사 폴더 백업의 원본 목록이 일치하지 않습니다. 기존 자료는 변경되지 않았습니다.');
+  const objects:unknown[]=[];
+  for(const hash of hashes)objects.push(await reader.readObject(envelope.keyId,hash));
+  return hydrateV2(envelope,key,manifest,objects,companyId);
+}
+export async function openVaultBackupSelection(files:readonly File[],namespace:string,companyId:string,passphrase:string):Promise<OpenVault>{
+  if(!files.length)throw new Error('암호화 백업 파일을 선택해 주세요.');
+  if(files.length===1){
+    if(files[0].size>512*1024*1024)throw new Error('백업 파일이 너무 큽니다. 회사 폴더를 선택해 복구해 주세요.');
+    let parsed:unknown;
+    try{parsed=JSON.parse(await files[0].text());}catch{throw new Error('암호화 백업 파일 형식이 올바르지 않습니다.');}
+    if(!parsed||typeof parsed!=='object'||Reflect.get(parsed,'format')!=='napum-vault-v2')return openVaultBackup(parsed,companyId,passphrase);
+  }
+  return openVaultFolderBackup(backupReaderFromFiles(files,namespace),companyId,passphrase);
 }
 async function database(): Promise<IDBDatabase> {
   return new Promise((resolve,reject) => {
@@ -263,12 +297,16 @@ export async function openStoredVault(namespace:string,companyId:string,passphra
   if(stored.format==='napum-vault-v1')return openVault(stored,companyId,passphrase);
   return openV2(stored,await readStoredObjects(namespace,stored),companyId,passphrase);
 }
-export async function saveStoredVault(namespace:string,data:VaultData,current:Pick<OpenVault,'key'|'envelope'>,expectedRevision:number|null,options:{rewriteObjects?:boolean}={}):Promise<{vault:OpenVault;mirror:MirrorResult}>{
+export async function saveStoredVault(namespace:string,data:VaultData,current:Pick<OpenVault,'key'|'envelope'>,expectedRevision:number|null,options:{rewriteObjects?:boolean;skipMirror?:boolean;minimumRevision?:number}={}):Promise<{vault:OpenVault;mirror:MirrorResult}>{
   vaultDataSchema.parse(data);await verifyAttachments(data);
-  const revision=expectedRevision===null?0:expectedRevision+1;const keyId=await keyIdForSalt(current.envelope.salt);
+  if(options.minimumRevision!==undefined&&(!Number.isSafeInteger(options.minimumRevision)||options.minimumRevision<0))throw new Error('보관함 변경번호가 올바르지 않습니다.');
+  const revision=Math.max(expectedRevision===null?0:expectedRevision+1,options.minimumRevision??0);const keyId=await keyIdForSalt(current.envelope.salt);
   const files=uniqueAttachments(data);const hashes=files.map(file=>file.hash);const existing=options.rewriteObjects?new Map<string,EncryptedVaultObject>():await readStoredObjectMap(namespace,keyId,hashes);
   const created=await Promise.all(files.filter(file=>!existing.has(file.hash)).map(file=>sealObject(file,current.key,data.companyId,keyId)));
   const envelope=await sealManifest(data,current.key,current.envelope.salt,revision);
+  // A restored branch must never silently inherit a folder connection from the
+  // old local branch, even when that folder's last known hash still matches.
+  if(options.skipMirror)await disconnectCompanyFolder(namespace);
   const db=await database();
   try{await new Promise<void>((resolve,reject)=>{
     const tx=db.transaction(['vaults','objects'],'readwrite');const vaults=tx.objectStore('vaults');const objectStore=tx.objectStore('objects');const request=vaults.get(namespace);let conflict=false;
@@ -282,8 +320,9 @@ export async function saveStoredVault(namespace:string,data:VaultData,current:Pi
     tx.oncomplete=()=>resolve();tx.onabort=tx.onerror=()=>reject(new Error(conflict?'다른 탭에서 자료가 변경되었습니다. 보관함을 다시 열어 주세요.':'기기에 저장하지 못했습니다. 저장 공간을 확인해 주세요.'));
   });}finally{db.close();}
   const objects=[...existing.values(),...created];
-  const mirror=await mirrorEncryptedVaultToCompanyFolder(namespace,envelope,objects);
-  await recordMirrorQueueBestEffort(namespace,envelope,objects,mirror);
+  const mirror=options.skipMirror?{state:'not_configured' as const}:await mirrorEncryptedVaultToCompanyFolder(namespace,envelope,objects,current.envelope);
+  if(!options.skipMirror)await recordMirrorQueueBestEffort(namespace,envelope,objects,mirror);
+  if(typeof window!=='undefined')window.dispatchEvent(new CustomEvent('napum-vault-updated',{detail:namespace}));
   return {vault:{data,key:current.key,envelope},mirror};
 }
 export async function openVaultBackup(input:unknown,companyId:string,passphrase:string):Promise<OpenVault>{

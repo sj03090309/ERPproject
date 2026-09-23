@@ -2,7 +2,7 @@ import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { getSessionProfile, signOut } from '@/app/actions/auth';
 import { Badge, Button, Card, PageHeader, formatBusinessNumber } from '@/components/ui';
-import { ThemeToggle } from '@/components/theme-toggle';
+import { AppearanceSetting } from '@/components/appearance-setting';
 
 export default async function InstitutionReviewPage() {
   const session = await getSessionProfile();
@@ -21,7 +21,6 @@ export default async function InstitutionReviewPage() {
           <span className="grid size-10 place-items-center rounded-[10px] bg-accent text-[16px] font-bold text-accent-foreground" aria-hidden>매</span>
           <div><p className="font-bold">매출채권 증빙</p><p className="text-[12px] text-muted">기업용 제출 자료 서비스</p></div>
         </div>
-        <ThemeToggle compact />
       </div>
 
       <PageHeader
@@ -46,6 +45,7 @@ export default async function InstitutionReviewPage() {
           </div>
         </div>
       </Card>
+      <div className="mt-6 flex justify-end"><AppearanceSetting /></div>
     </main>
   );
 }

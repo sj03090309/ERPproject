@@ -24,6 +24,7 @@ import {
 } from '@/lib/validation';
 import type { Company } from '@/types/erp';
 import { trustedSiteOrigin } from '@/lib/security/policy';
+import { localTestMfaBypassEnabled } from '@/lib/security/test-mfa';
 
 export interface SessionProfile {
   userId: string;
@@ -53,6 +54,7 @@ type AuthenticatedSession = {
   profile: SessionProfile | null;
   platformAdmin: PlatformAdminProfile | null;
   requiresMfa?: boolean;
+  mfaBypassedForTest?: boolean;
   /**
    * The Auth session was valid enough to identify the user, but it could not
    * be attached to the platform-admin authorization RPC. Callers must stop
@@ -102,27 +104,39 @@ async function readSessionProfile(): Promise<SessionState> {
   if (error || !data.user) return { authenticated: false };
 
   const { data: assurance, error: assuranceError } = await supabase.auth.mfa.getAuthenticatorAssuranceLevel();
-  if (assuranceError || assurance?.currentLevel !== 'aal2') {
+  const testAal1 = assurance?.currentLevel === 'aal1' && localTestMfaBypassEnabled();
+  if (assuranceError || (assurance?.currentLevel !== 'aal2' && !testAal1)) {
     return { authenticated: true, profile: null, platformAdmin: null, requiresMfa: true };
   }
 
-  const { data: rawPlatformAdmin, error: platformAdminError } = await supabase.rpc('platform_admin_session');
-  if (platformAdminError) {
-    // Fail closed. Treating this as a normal non-admin response could send a
-    // platform operator into customer onboarding while their session is not
-    // reaching PostgREST. The recovery route only offers a fresh login.
-    return { authenticated: true, profile: null, platformAdmin: null, requiresReauthentication: true };
-  }
-  if (rawPlatformAdmin !== null) {
-    const platformAdmin = platformAdminProfileSchema.safeParse(rawPlatformAdmin);
-    if (!platformAdmin.success) {
+  // AAL1 may identify a test tenant, never a platform administrator. The
+  // minimal status RPC proves tenant membership before any profile is read.
+  const earlyAccessResult = testAal1 ? await supabase.rpc('security_session') : null;
+  if (testAal1) {
+    const earlyAccess = securitySessionSchema.safeParse(earlyAccessResult?.data);
+    if (earlyAccessResult?.error || !earlyAccess.success) {
       return { authenticated: true, profile: null, platformAdmin: null, requiresReauthentication: true };
     }
-    return { authenticated: true, profile: null, platformAdmin: platformAdmin.data };
+    if (!earlyAccess.data.provisioned) {
+      return { authenticated: true, profile: null, platformAdmin: null, requiresMfa: true };
+    }
+  } else {
+    const { data: rawPlatformAdmin, error: platformAdminError } = await supabase.rpc('platform_admin_session');
+    if (platformAdminError) {
+      // Fail closed. A failed operator check must not fall through to tenant onboarding.
+      return { authenticated: true, profile: null, platformAdmin: null, requiresReauthentication: true };
+    }
+    if (rawPlatformAdmin !== null) {
+      const platformAdmin = platformAdminProfileSchema.safeParse(rawPlatformAdmin);
+      if (!platformAdmin.success) {
+        return { authenticated: true, profile: null, platformAdmin: null, requiresReauthentication: true };
+      }
+      return { authenticated: true, profile: null, platformAdmin: platformAdmin.data };
+    }
   }
 
   const [accessResult, profileResult] = await Promise.all([
-    supabase.rpc('security_session'),
+    earlyAccessResult ?? supabase.rpc('security_session'),
     supabase.rpc('security_profile'),
   ]);
   const access = securitySessionSchema.safeParse(accessResult.data);
@@ -150,6 +164,7 @@ async function readSessionProfile(): Promise<SessionState> {
   return {
     authenticated: true,
     platformAdmin: null,
+    mfaBypassedForTest: testAal1,
     profile: {
       userId: profile.data.id,
       email: profile.data.email,

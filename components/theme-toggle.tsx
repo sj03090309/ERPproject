@@ -44,7 +44,7 @@ export function ThemeToggle({ compact = false }: { compact?: boolean }) {
             aria-label={option.label}
             title={option.label}
             onClick={() => setPreference(option.value)}
-            className={`theme-option inline-flex min-h-8 items-center justify-center gap-1.5 rounded-lg px-2 text-[12px] font-semibold ${
+            className={`theme-option inline-flex min-h-11 min-w-11 items-center justify-center gap-1.5 rounded-lg px-2 text-[12px] font-semibold ${
               active
                 ? 'bg-surface text-foreground shadow-[0_1px_3px_rgb(15_23_31/12%)]'
                 : 'text-muted hover:bg-surface/70 hover:text-foreground'

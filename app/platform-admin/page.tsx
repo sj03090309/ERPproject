@@ -12,7 +12,7 @@ import {
   PageHeader,
   formatDateTime,
 } from '@/components/ui';
-import { ThemeToggle } from '@/components/theme-toggle';
+import { AppearanceSetting } from '@/components/appearance-setting';
 import { AdministratorAccessControl } from './admin-controls';
 import { PlatformIncidentControls } from './incident-controls';
 import { AdminSectionNav } from './section-nav';
@@ -138,7 +138,6 @@ export default async function PlatformAdminPage() {
           <span className="text-[14px] font-semibold text-muted">플랫폼 관리</span>
         </div>
         <div className="admin-header-actions flex items-center gap-2">
-          <ThemeToggle compact />
           <Link href="/trust" className="inline-flex min-h-11 items-center whitespace-nowrap rounded-lg px-3 text-[13px] font-semibold text-muted hover:bg-surface">
             신뢰센터
           </Link>
@@ -319,6 +318,7 @@ export default async function PlatformAdminPage() {
           </section>
         </>
       ) : null}
+      <footer className="mt-10 border-t border-line pt-4"><AppearanceSetting /></footer>
     </main>
   );
 }

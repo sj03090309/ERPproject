@@ -71,16 +71,18 @@ export async function checkMobileUI({ browser, engine, appBase, ignoreHTTPSError
     // macOS WebKit emulates touch/pointer media and tap events while reporting
     // maxTouchPoints=0, so verify the actual input mode and event instead.
     assert.ok(await page.evaluate(() => matchMedia('(pointer: coarse)').matches && matchMedia('(hover: none)').matches));
-    await page.evaluate(() => document.addEventListener('touchstart', () => {
-      document.documentElement.dataset.testTouchReceived = 'true';
-    }, { once: true, passive: true }));
     const viewport = await page.locator('meta[name="viewport"]').getAttribute('content');
     assert.match(viewport, /width=device-width/);
     assert.doesNotMatch(viewport, /user-scalable=no|maximum-scale=1(?:,|$)/);
     const menu = page.locator('.mobile-navigation');
     await touchTarget(menu.locator('summary'));
+    await page.goto(`${appBase}/settings`);
     await page.getByRole('button', { name: '다크 모드', exact: true }).filter({ visible: true }).evaluate(element => element.scrollIntoView());
     await touchTarget(page.getByRole('button', { name: '다크 모드', exact: true }).filter({ visible: true }));
+    await page.goto(`${appBase}/dashboard`);
+    await page.evaluate(() => document.addEventListener('touchstart', () => {
+      document.documentElement.dataset.testTouchReceived = 'true';
+    }, { once: true, passive: true }));
     await menu.locator('summary').tap();
     await expect(page.locator('html')).toHaveAttribute('data-test-touch-received', 'true');
     await menu.getByRole('link', { name: '품목', exact: true }).tap();
@@ -89,7 +91,7 @@ export async function checkMobileUI({ browser, engine, appBase, ignoreHTTPSError
     const passphrase = page.getByLabel('보관함 암구문');
     await readableInput(passphrase);
     await passphrase.fill('mobile-fixture-private-passphrase-2026!');
-    await page.getByRole('button', { name: '보관함 열기', exact: true }).tap();
+    await page.getByRole('button', { name: /^(보관함 열기|새 빈 보관함 만들기)$/ }).tap();
     await page.getByLabel('품목명').waitFor();
     await readableInput(page.getByLabel('품목명'));
     await page.getByLabel('품목명').tap();
@@ -101,7 +103,7 @@ export async function checkMobileUI({ browser, engine, appBase, ignoreHTTPSError
     for (const path of ['/items', '/partners', '/inventory', '/evidence']) {
       await page.goto(appBase + path);
       await page.getByLabel('보관함 암구문').fill('mobile-fixture-private-passphrase-2026!');
-      await page.getByRole('button', { name: '보관함 열기', exact: true }).tap();
+      await page.getByRole('button', { name: /^(보관함 열기|새 빈 보관함 만들기)$/ }).tap();
       await page.getByRole('button', { name: '암호화해 저장', exact: true }).waitFor();
       await noOverflow(page, `${engine} ${path} 320px`);
       if (path === '/inventory') await readableInput(page.getByLabel('거래일', { exact: true }));
@@ -174,6 +176,7 @@ export async function checkMobileUI({ browser, engine, appBase, ignoreHTTPSError
     await noOverflow(operator, `${engine} incident controls`);
     await nav.getByRole('link', { name: '서비스 상태', exact: true }).tap();
     await expect(nav.locator('[aria-current="location"]')).toHaveText('서비스 상태');
+    await operator.getByText('화면 표시', { exact: true }).click();
     await operator.getByRole('button', { name: '다크 모드', exact: true }).tap();
     await expect(operator.locator('html')).toHaveAttribute('data-theme', 'dark');
     await operator.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }));

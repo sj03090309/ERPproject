@@ -2,7 +2,6 @@ import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { getSessionProfile, signOut } from '@/app/actions/auth';
 import { RouteMotion } from '@/components/route-motion';
-import { ThemeToggle } from '@/components/theme-toggle';
 import { Badge, COMPANY_TYPE_LABEL, formatBusinessNumber } from '@/components/ui';
 import { NavLink } from './nav-link';
 import { MobileNavigation } from './mobile-navigation';
@@ -97,9 +96,6 @@ export default async function AppLayout({ children }: LayoutProps<'/'>) {
           ))}
         </nav>
 
-        <div className="mx-2 mt-3 flex items-center justify-between gap-2">
-          <ThemeToggle compact />
-        </div>
         <div className="mt-3 flex items-center justify-between gap-2 border-t border-line px-3 pt-3">
           <div className="min-w-0">
             <p className="truncate text-[13px] font-semibold">{profile.name}</p>
@@ -124,7 +120,6 @@ export default async function AppLayout({ children }: LayoutProps<'/'>) {
               <p className="text-[11px] text-subtle">기기 암호화 보관 · {isAdmin ? '관리자' : '담당자'}</p>
             </div>
             <div className="flex items-center gap-2">
-              <ThemeToggle compact />
               <form action={signOut}>
                 <button type="submit" className="min-h-11 rounded-[10px] border border-line bg-surface px-3 text-[12px] font-semibold">
                   로그아웃

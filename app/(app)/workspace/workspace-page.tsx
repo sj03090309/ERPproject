@@ -28,8 +28,9 @@ export async function WorkspacePage({view='dashboard'}:{view?:string}){
   const isDashboard=view==='dashboard';
   const local=['dashboard','items','partners','inventory','tax-invoices','evidence','imports'].includes(view);
   const copy=pageCopy[view]??{title:'장부',description:'거래와 증빙 상태를 확인합니다.'};
-  return <>{!isDashboard?<PageHeader title={copy.title} description={copy.description} actions={<div className="flex flex-wrap gap-2 text-[12px] font-semibold text-muted" aria-label="현재 보안 방식"><span className="rounded-full border border-line bg-surface px-3 py-1.5">기기 암호화 보관</span><span className="rounded-full border border-line bg-surface px-3 py-1.5">추가 인증 적용</span></div>}/>:null}
+  return <>{!isDashboard?<PageHeader title={copy.title} description={copy.description} actions={<div className="flex flex-wrap gap-2 text-[12px] font-semibold text-muted" aria-label="현재 보안 방식"><span className="rounded-full border border-line bg-surface px-3 py-1.5">기기 암호화 보관</span><span className="rounded-full border border-line bg-surface px-3 py-1.5">{session.mfaBypassedForTest ? '테스트 서버 · 추가 인증 생략' : '추가 인증 적용'}</span></div>}/>:null}
     <div className="space-y-6">
+      {session.mfaBypassedForTest ? <p role="status" className="rounded-xl border border-warn/30 bg-warn-soft px-4 py-2 text-[12px] font-semibold text-warn">테스트 서버 · 추가 인증 생략</p> : null}
       {isDashboard?<RoleDashboard companyId={p.company.id} companyName={p.company.name} companyType={p.company.company_type} role={p.role} userName={p.name}/>:null}
       {local&&isDashboard?<StorageReadiness companyId={p.company.id} userId={p.userId}/>:null}
       <WorkspacePanels companyId={p.company.id} userId={p.userId} isAdmin={p.role==='admin'} view={view} companySide={p.company.company_type === 'buyer' ? 'buyer' : 'supplier'}/>

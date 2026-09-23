@@ -3,6 +3,7 @@ import { Alert, Badge, Card, PageHeader, formatBusinessNumber } from '@/componen
 import { CompanyFolderSettings } from './company-folder-settings';
 import { SecureMembers } from './secure-members';
 import { StorageHealth } from './storage-health';
+import { ThemeToggle } from '@/components/theme-toggle';
 
 export default async function SettingsPage() {
   const session = await getSessionProfile();
@@ -50,6 +51,9 @@ export default async function SettingsPage() {
             내 기기 보관과 보안 상태는 직접 확인할 수 있습니다. 구성원 초대와 권한 변경은 관리자에게 요청해 주세요.
           </Alert>
         )}
+        <Card title="화면 표시" description="업무 자료에는 영향을 주지 않습니다. 이 기기의 표시 방식만 바꿉니다.">
+          <ThemeToggle />
+        </Card>
       </div>
     </>
   );

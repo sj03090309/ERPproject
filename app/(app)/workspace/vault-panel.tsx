@@ -6,11 +6,12 @@ import { createSupabaseBrowserClient } from '@/lib/supabase/client';
 import { workspaceRequest } from '@/lib/security/api';
 import { multiplyMoney } from '@/lib/security/workspace';
 import {
-  createVault, openStoredVault, openVaultBackup, loadEnvelope, saveStoredVault, exportVaultBackup, retryPendingCompanyFolderMirror, readAttachments, mergeAttachments, publicRecord,
+  createVault, openStoredVault, openVaultBackup, openVaultBackupSelection, openVaultFolderBackup, loadEnvelope, saveStoredVault, exportVaultBackup, retryPendingCompanyFolderMirror, readAttachments, mergeAttachments, publicRecord,
   downloadFile, verifiedAttachmentBytes, projectLegacy, scaledQuantity, type OpenVault, type VaultData, type LocalTransaction, type Attachment,
 } from '@/lib/local/vault';
 import { bytesToBase64, sha256Hex } from '@/lib/crypto';
 import { DOCUMENT_ACCEPT, DOCUMENT_HELP } from '@/lib/local/documents';
+import { pickCompanyFolderBackup } from '@/lib/local/company-folder';
 import { DocumentList } from './document-list';
 import type { ImportBatch } from '@/lib/local/import-schema';
 import { recordSchema, type WorkspaceState } from '@/lib/security/workspace';
@@ -28,10 +29,13 @@ export function VaultPanel({ companyId, userId, isAdmin, view }: { companyId:str
   const [notice,setNotice]=useState('');
   const [folderWarning,setFolderWarning]=useState('');
   const [pending,start]=useTransition();
-  const [restoreFile,setRestoreFile]=useState<File|null>(null);
+  const [restoreFiles,setRestoreFiles]=useState<File[]>([]);
+  const [restoreMode,setRestoreMode]=useState<'open'|'file'|'folder'>('open');
+  const [localPresence,setLocalPresence]=useState<'checking'|'present'|'missing'|'error'>('checking');
   const [previous,setPrevious]=useState('');
   const [acknowledge,setAcknowledge]=useState(false);
   const generation=useRef(0);
+  useEffect(()=>{let active=true;loadEnvelope(namespace).then(value=>{if(active)setLocalPresence(value?'present':'missing');}).catch(()=>{if(active)setLocalPresence('error');});return()=>{active=false;};},[namespace]);
   function lock() { generation.current++;vaultRef.current=null;setVault(null);setPrevious(''); }
   function activate(v:OpenVault) { vaultRef.current=v;setVault(v); }
   useEffect(()=>{
@@ -58,22 +62,30 @@ export function VaultPanel({ companyId, userId, isAdmin, view }: { companyId:str
     data={...data,activity:[...data.activity,{at:new Date().toISOString(),action,...(id?{id}:{})}]};
     if(gen!==generation.current)throw new Error('보관함이 잠겼습니다. 다시 열어 주세요.');
     const saved=await saveStoredVault(namespace,data,current,current.envelope.revision);const {mirror}=saved;
-    setFolderWarning(mirror.state==='permission_required'?'회사 폴더 자동 백업 권한이 만료되었습니다. 설정에서 권한을 다시 허용해 주세요.':mirror.state==='failed'?'기기에는 저장했지만 회사 폴더 자동 백업에 실패했습니다. 설정에서 상태를 확인해 주세요.':'');
+    setFolderWarning(mirror.state==='permission_required'?'회사 폴더 자동 백업 권한이 만료되었습니다. 설정에서 권한을 다시 허용해 주세요.':mirror.state==='failed'?'기기에는 저장했지만 회사 폴더 자동 백업에 실패했습니다. 설정에서 상태를 확인해 주세요.':mirror.state==='not_configured'?'이 변경 내용은 이 기기에만 저장됐습니다. 암호화 백업 파일을 별도 위치에 보관해 주세요.':'');
     if(gen===generation.current)activate(saved.vault);
   }
   function unlock(event:React.FormEvent<HTMLFormElement>) {
     event.preventDefault();const form=event.currentTarget;
-    const passphrase=String(new FormData(form).get('passphrase')??'');form.reset();
+    if(localPresence==='checking'||localPresence==='error')return;
+    if(restoreMode!=='open'&&localPresence==='present'&&!acknowledge){setNotice('기존 기기 자료를 별도 백업한 뒤 교체 확인을 선택해 주세요.');return;}
+    const passphrase=String(new FormData(form).get('passphrase')??'');
+    // The browser requires the directory picker to start in the submit gesture.
+    const folderReader=restoreMode==='folder'?pickCompanyFolderBackup(namespace):null;
+    form.reset();
     run(async()=>{
       const gen=generation.current;
+      const selectedFolder=folderReader?await folderReader:null;
       await workspaceRequest('client_event',{action:'vault.unlocked'});
       const stored=await loadEnvelope(namespace);
       let next:OpenVault;
-      if(restoreFile){
+      if(restoreMode!=='open'){
         if(stored&&!acknowledge)throw new Error('기존 기기 자료를 별도 백업한 뒤 교체 확인을 선택해 주세요.');
-        next=await openVaultBackup(JSON.parse(await restoreFile.text()),companyId,passphrase);
-        const saved=await saveStoredVault(namespace,next.data,next,stored?.revision??null,{rewriteObjects:true});next=saved.vault;const {mirror}=saved;
-        setFolderWarning(mirror.state==='permission_required'?'회사 폴더 자동 백업 권한을 설정에서 다시 허용해 주세요.':mirror.state==='failed'?'복구 자료는 기기에 저장했지만 회사 폴더 자동 백업에 실패했습니다.':'');
+        next=restoreMode==='folder'
+          ?await openVaultFolderBackup(selectedFolder!,companyId,passphrase)
+          :await openVaultBackupSelection(restoreFiles,namespace,companyId,passphrase);
+        const saved=await saveStoredVault(namespace,next.data,next,stored?.revision??null,{rewriteObjects:true,skipMirror:true,minimumRevision:next.envelope.revision+1});next=saved.vault;
+        setFolderWarning('복구한 자료를 이 기기에 저장하고 기존 회사 폴더 연결을 해제했습니다. 새 빈 폴더를 선택해 백업하세요. 기존 폴더 사본은 변경하지 않았습니다.');
         await workspaceRequest('client_event',{action:'vault.restored'});
       }else if(stored){
         next=await openStoredVault(namespace,companyId,passphrase);
@@ -83,8 +95,8 @@ export function VaultPanel({ companyId, userId, isAdmin, view }: { companyId:str
           if(retry?.state==='permission_required')setFolderWarning('회사 폴더 자동 백업 권한이 만료되었습니다. 설정에서 권한을 다시 허용해 주세요.');
           else if(retry?.state==='failed')setFolderWarning('기기 자료는 안전하지만 회사 폴더 자동 백업 재시도에 실패했습니다. 설정에서 상태를 확인해 주세요.');
         }
-      }else{next=await createVault(companyId,passphrase);const saved=await saveStoredVault(namespace,next.data,next,null);next=saved.vault;const {mirror}=saved;setFolderWarning(mirror.state==='permission_required'?'회사 폴더 자동 백업 권한을 설정에서 다시 허용해 주세요.':mirror.state==='failed'?'새 보관함은 기기에 저장했지만 회사 폴더 자동 백업에 실패했습니다.':'');}
-      if(gen===generation.current){activate(next);setRestoreFile(null);setAcknowledge(false);}
+      }else{next=await createVault(companyId,passphrase);const saved=await saveStoredVault(namespace,next.data,next,null);next=saved.vault;const {mirror}=saved;setFolderWarning(mirror.state==='permission_required'?'회사 폴더 자동 백업 권한을 설정에서 다시 허용해 주세요.':mirror.state==='failed'?'새 보관함은 기기에 저장했지만 회사 폴더 자동 백업에 실패했습니다.':mirror.state==='not_configured'?'새 보관함은 이 기기에만 저장됐습니다. 암호화 백업 파일을 별도 위치에 보관해 주세요.':'');}
+      if(gen===generation.current){activate(next);setLocalPresence('present');setRestoreFiles([]);setRestoreMode('open');setAcknowledge(false);}
     });
   }
   async function publish(tx:LocalTransaction) {
@@ -192,11 +204,18 @@ export function VaultPanel({ companyId, userId, isAdmin, view }: { companyId:str
   if(!vault)return <Card title="이 기기의 암호화 보관함" description="품목·단가·수량·연락처·계약 조건·원본 파일은 암호화해 이 브라우저에 저장합니다.">
     {/* No native network submission, including before hydration or without JS. */}
     <form method="dialog" onSubmit={unlock} className="max-w-xl space-y-4">
-      <Alert tone="warn">브라우저 데이터를 지우거나 기기를 잃으면 자료도 사라질 수 있습니다. 설정에서 회사 폴더 자동 백업을 연결하거나 암호화 백업 파일을 별도로 보관해 주세요. 다른 기기와 실시간 동기화되지 않습니다.</Alert>
+      <Alert tone="warn">기기를 바꿔도 서버의 거래 요약은 남지만, 품목·단가·원본은 자동으로 옮겨지지 않습니다. 새 기기라면 먼저 백업을 복구해 주세요.</Alert>
+      {localPresence==='checking'?<p className="text-sm text-muted">이 기기의 보관함을 확인하는 중…</p>:localPresence==='error'?<Alert tone="danger">기기 저장소를 읽을 수 없습니다. 새 보관함을 만들거나 복구하기 전에 브라우저 저장소를 확인해 주세요.</Alert>:<fieldset className="space-y-2">
+        <legend className="mb-2 text-sm font-semibold">자료 열기 방법</legend>
+        <label className="flex min-h-11 items-center gap-3 rounded-xl border border-line px-3 text-sm"><input name="vault-open-mode" type="radio" checked={restoreMode==='open'} onChange={()=>setRestoreMode('open')}/>{localPresence==='present'?'이 기기의 보관함 열기':'새 빈 보관함 만들기'}</label>
+        <label className="flex min-h-11 items-center gap-3 rounded-xl border border-line px-3 text-sm"><input name="vault-open-mode" type="radio" checked={restoreMode==='file'} onChange={()=>setRestoreMode('file')}/>암호화 백업 파일로 복구</label>
+        <label className="flex min-h-11 items-center gap-3 rounded-xl border border-line px-3 text-sm"><input name="vault-open-mode" type="radio" checked={restoreMode==='folder'} onChange={()=>setRestoreMode('folder')}/>회사 폴더에서 복구</label>
+      </fieldset>}
       <Field label="보관함 암구문" hint="처음 열 때 새 보관함을 만듭니다. 16자 이상을 사용하세요."><Input name="passphrase" type="password" minLength={16} maxLength={256} autoComplete="off" required /></Field>
-      <Field label="백업에서 복구할 때만 파일 선택"><Input type="file" accept=".json" onChange={e=>setRestoreFile(e.target.files?.[0]??null)} /></Field>
-      {restoreFile?<label className="flex gap-2 text-sm"><input type="checkbox" checked={acknowledge} onChange={e=>setAcknowledge(e.target.checked)}/>기존 기기 자료를 별도 백업했으며, 선택한 백업으로 교체합니다.</label>:null}
-      <Button disabled={pending}>{pending?'확인 중…':restoreFile?'백업 복구':'보관함 열기'}</Button>
+      {restoreMode==='file'?<Field label="암호화 백업 파일" hint="단일 백업 파일 하나 또는 회사 폴더의 목록·원본 JSON 파일을 함께 선택하세요."><Input type="file" accept=".json,application/json" multiple onChange={e=>setRestoreFiles(Array.from(e.target.files??[]))} required /></Field>:null}
+      {restoreMode==='folder'?<p className="text-[13px] leading-5 text-muted">브라우저가 폴더 선택을 지원해야 합니다. 지원하지 않으면 회사 폴더의 JSON 파일을 위 파일 복구에서 모두 선택하세요.</p>:null}
+      {restoreMode!=='open'&&localPresence==='present'?<label className="flex gap-2 text-sm"><input type="checkbox" checked={acknowledge} onChange={e=>setAcknowledge(e.target.checked)}/>현재 기기 자료를 별도 백업했으며, 복구한 자료로 교체합니다.</label>:null}
+      <Button disabled={pending||localPresence==='checking'||localPresence==='error'}>{pending?'확인 중…':restoreMode==='open'?(localPresence==='present'?'보관함 열기':'새 빈 보관함 만들기'):'백업 검증 후 복구'}</Button>
       {notice?<Alert tone="danger">{notice}</Alert>:null}
     </form>
   </Card>;

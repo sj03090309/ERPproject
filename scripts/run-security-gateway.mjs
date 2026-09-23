@@ -76,6 +76,10 @@ const child = spawn(binaryPath, [], {
     PATH: process.env.PATH,
     ...inheritedTlsEnvironment,
     ...gatewayEnv,
+    ...(process.env.NAPUM_LOCAL_TEST_MFA_BYPASS === '1'
+      && gatewayEnv.SUPABASE_URL === 'https://mjawogjncaxksgjrxput.supabase.co'
+      ? { NAPUM_LOCAL_TEST_MFA_BYPASS: '1' }
+      : {}),
   },
   stdio: 'inherit',
 });

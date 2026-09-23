@@ -1,11 +1,11 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { randomUUID } from 'node:crypto';
+import { createHash,randomUUID } from 'node:crypto';
 import 'fake-indexeddb/auto';
-import { createVault,openVault,openStoredVault,openVaultBackup,sealVault,saveEnvelope,saveStoredVault,loadEnvelope,exportVaultBackup,readAttachment,publicRecord,verifyAttachments } from '../lib/local/vault.ts';
+import { createVault,openVault,openStoredVault,openVaultBackup,openVaultBackupSelection,openVaultFolderBackup,sealVault,saveEnvelope,saveStoredVault,loadEnvelope,exportVaultBackup,readAttachment,publicRecord,verifyAttachments } from '../lib/local/vault.ts';
 import { recordSchema,multiplyMoney,formatRecordAmount } from '../lib/security/workspace.ts';
 import { GATEWAY_HEALTH_TIMEOUT_MS,trustedGatewayUrl,trustedSiteOrigin,contentSecurityPolicy } from '../lib/security/policy.ts';
-import { companyBackupFilename,writeEncryptedEnvelope,writeEncryptedVaultSet } from '../lib/local/company-folder.ts';
+import { backupReaderFromDirectory,companyBackupFilename,companyObjectFilename,writeEncryptedEnvelope,writeEncryptedVaultSet } from '../lib/local/company-folder.ts';
 import { pdfBytes } from './helpers/documents.mjs';
 
 test('encrypted local storage, restore, authentication, tenant binding and tamper resistance',async()=>{
@@ -38,8 +38,8 @@ test('company folder receives only the exact encrypted envelope and verifies the
   const envelope=await sealVault(vault.data,vault.key,vault.envelope.salt,1);
   let saved='';let savedName='';
   const directory={getFileHandle:async(name,options)=>{
-    savedName=name;assert.equal(options.create,true);
-    return {createWritable:async()=>({write:async value=>{saved=String(value);},close:async()=>{}}),getFile:async()=>({text:async()=>saved})};
+    savedName=name;assert.ok(options.create===true||options.create===false);
+    return {createWritable:async()=>({write:async value=>{saved=String(value);},close:async()=>{}}),getFile:async()=>({size:saved.length,text:async()=>saved})};
   }};
   const filename=companyBackupFilename(`${company}:${user}`);
   assert.equal(await writeEncryptedEnvelope(directory,filename,envelope),1);
@@ -102,6 +102,47 @@ test('company folder v2 writes immutable key-generation objects before the manif
   assert.equal(writes.length,2);assert.match(writes[0],new RegExp(`${keyId}-${hash}\\.json$`));assert.equal(writes[1],filename);
   await writeEncryptedVaultSet(directory,namespace,filename,envelope,[object]);assert.equal(writes.length,2);
   await assert.rejects(()=>writeEncryptedVaultSet(directory,namespace,filename,envelope,[{...object,companyId:randomUUID()}]));
+  await assert.rejects(()=>writeEncryptedVaultSet(directory,namespace,filename,{...envelope,ciphertext:'different'},[object]),/같거나 더 최신/);
+  await assert.rejects(()=>writeEncryptedVaultSet(directory,namespace,filename,{...envelope,revision:6},[object]),/같거나 더 최신/);
+  assert.equal(JSON.parse(files.get(filename)).revision,7);
+  const priorHash=createHash('sha256').update(JSON.stringify(envelope)).digest('hex');
+  const next={...envelope,revision:8,ciphertext:'next-branch'};
+  await writeEncryptedVaultSet(directory,namespace,filename,next,[object],priorHash);
+  files.set(filename,JSON.stringify({...next,revision:9,ciphertext:'other-device'}));
+  const nextHash=createHash('sha256').update(JSON.stringify(next)).digest('hex');
+  await assert.rejects(()=>writeEncryptedVaultSet(directory,namespace,filename,{...next,revision:10},[object],nextHash),/다른 기기에서 변경/);
+  assert.equal(JSON.parse(files.get(filename)).ciphertext,'other-device');
+});
+
+test('company folder and selected split files restore the exact encrypted originals without modifying local data on failure',async()=>{
+  const company=randomUUID(),user=randomUUID(),namespace=`${company}:${user}`,password='a-folder-recovery-passphrase-2026!';
+  const initial=await createVault(company,password);
+  const original=await readAttachment(new File([pdfBytes],'delivery-original.pdf'));
+  const saved=await saveStoredVault(namespace,{...initial.data,documents:[original]},initial,null);
+  const bundle=JSON.parse(await (await exportVaultBackup(namespace)).text());
+  const filename=companyBackupFilename(namespace),files=new Map();
+  const directory={getFileHandle:async(name,options)=>{
+    if(options?.create===false&&!files.has(name))throw new DOMException('missing','NotFoundError');
+    return {createWritable:async()=>({write:async value=>{files.set(name,String(value));},close:async()=>{}}),getFile:async()=>({size:(files.get(name)??'').length,text:async()=>files.get(name)??''})};
+  }};
+  await writeEncryptedVaultSet(directory,namespace,filename,bundle.envelope,bundle.objects);
+  const reader=backupReaderFromDirectory(directory,namespace);
+  assert.deepEqual((await openVaultFolderBackup(reader,company,password)).data.documents,[original]);
+  const selected=[...files].map(([name,contents])=>new File([contents],name,{type:'application/json'}));
+  assert.deepEqual((await openVaultBackupSelection(selected,namespace,company,password)).data.documents,[original]);
+  assert.deepEqual((await openVaultBackupSelection([new File([JSON.stringify(bundle)],'portable.json')],namespace,company,password)).data.documents,[original]);
+  const missing=selected.filter(file=>file.name===filename);
+  await assert.rejects(()=>openVaultBackupSelection(missing,namespace,company,password),/원본 파일이 빠졌습니다/);
+  await assert.rejects(()=>openVaultFolderBackup(reader,randomUUID(),password),/다른 기업/);
+  await assert.rejects(()=>openVaultFolderBackup(reader,company,'wrong-long-passphrase-2026!'),/암구문/);
+  const objectName=companyObjectFilename(namespace,bundle.envelope.keyId,original.hash);
+  files.set(objectName,JSON.stringify({...bundle.objects[0],ciphertext:'AAAA'+bundle.objects[0].ciphertext.slice(4)}));
+  await assert.rejects(()=>openVaultFolderBackup(reader,company,password),/백업이 손상/);
+  assert.deepEqual((await openStoredVault(namespace,company,password)).data.documents,[original]);
+  const target=`${company}:${randomUUID()}`;
+  const restored=await saveStoredVault(target,saved.vault.data,saved.vault,null,{rewriteObjects:true,skipMirror:true,minimumRevision:saved.vault.envelope.revision+1});
+  assert.equal(restored.vault.envelope.revision,saved.vault.envelope.revision+1);
+  assert.deepEqual((await openStoredVault(target,company,password)).data.documents,[original]);
 });
 
 test('public commitment sends only allowlisted data and detects local changes',async()=>{

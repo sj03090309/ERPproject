@@ -83,6 +83,32 @@ func TestGatewayBoundary(t *testing.T) {
 	if executed != 1 {
 		t.Fatalf("unauthorized request reached DB: %d", executed)
 	}
+	g.allowTestAAL1 = true
+	r := httptest.NewRequest("POST", "/v1/workspace", strings.NewReader(`{"operation":"state","payload":{}}`))
+	r.Header.Set("Content-Type", "application/json")
+	r.Header.Set("Authorization", "Bearer aal1")
+	r.Header.Set("X-Gateway-Key", key)
+	w := httptest.NewRecorder()
+	g.ServeHTTP(w, r)
+	if w.Code != 200 || executed != 2 {
+		t.Fatalf("test-only AAL1 request was not accepted: status=%d executed=%d", w.Code, executed)
+	}
+}
+
+func TestLocalTestAAL1Scope(t *testing.T) {
+	testURL := "https://mjawogjncaxksgjrxput.supabase.co"
+	if !localTestAAL1Enabled(testURL, "127.0.0.1:8081", "1") {
+		t.Fatal("isolated loopback test gateway should allow AAL1")
+	}
+	for _, tc := range []struct{ base, address, flag string }{
+		{testURL, "0.0.0.0:8081", "1"},
+		{testURL, "127.0.0.1:8081", "0"},
+		{"https://PROD_PROJECT_REF_REDACTED.supabase.co", "127.0.0.1:8081", "1"},
+	} {
+		if localTestAAL1Enabled(tc.base, tc.address, tc.flag) {
+			t.Fatalf("AAL1 enabled outside isolated test gateway: %+v", tc)
+		}
+	}
 }
 
 func TestHealthDoesNotExposeConfiguration(t *testing.T) {
@@ -120,7 +146,7 @@ func TestAuthClaimsOnlyAfterValidation(t *testing.T) {
 	}
 	verify := authVerifier(server.URL, "public-key")
 	accepted = token()
-	if result, err := verify(context.Background(), accepted); err != nil || result.Sub != id {
+	if result, err := verify(context.Background(), accepted); err != nil || result.Sub != id || result.Iss != server.URL+"/auth/v1" {
 		t.Fatal("valid token rejected")
 	}
 	if _, err := verify(context.Background(), accepted+"tampered"); err == nil {

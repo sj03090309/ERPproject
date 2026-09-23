@@ -1,6 +1,6 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
-import { ThemeToggle } from '@/components/theme-toggle';
+import { AppearanceSetting } from '@/components/appearance-setting';
 import { Badge } from '@/components/ui';
 
 export const metadata: Metadata = {
@@ -24,7 +24,6 @@ export default function TrustPage() {
           매출채권 증빙
         </Link>
         <div className="flex items-center gap-2">
-          <ThemeToggle compact />
           <Link href="/login" className="rounded-[10px] border border-line bg-surface px-4 py-2 text-[13px] font-semibold hover:bg-background">로그인</Link>
         </div>
       </nav>
@@ -83,7 +82,7 @@ export default function TrustPage() {
 
       <footer className="mt-12 flex flex-wrap items-center justify-between gap-3 border-t border-line pt-6 text-[12px] text-muted">
         <p>보안 상태 API는 내부 게이트웨이 준비 여부만 반환하며 고객 정보는 포함하지 않습니다.</p>
-        <Link href="/api/health" className="font-semibold text-accent hover:underline">서비스 준비 상태 보기</Link>
+        <div className="flex items-center gap-3"><Link href="/api/health" className="font-semibold text-accent hover:underline">서비스 준비 상태 보기</Link><AppearanceSetting /></div>
       </footer>
     </main>
   );

@@ -134,6 +134,8 @@ async function start() {
       ...process.env,
       NAPUM_LOCAL_WEB_HOST: '127.0.0.1',
       NAPUM_LOCAL_WEB_PORT: String(port),
+      NAPUM_LOCAL_TEST_MFA_BYPASS: '1',
+      NEXT_PUBLIC_SITE_URL: `http://127.0.0.1:${port}`,
     },
     windowsHide: true,
   });
