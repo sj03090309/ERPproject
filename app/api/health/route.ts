@@ -1,4 +1,4 @@
-import { trustedGatewayUrl } from '@/lib/security/policy';
+import { GATEWAY_HEALTH_TIMEOUT_MS, trustedGatewayUrl } from '@/lib/security/policy';
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
@@ -15,7 +15,7 @@ export async function GET() {
     const response = await fetch(new URL('/healthz', base), {
       cache: 'no-store',
       redirect: 'error',
-      signal: AbortSignal.timeout(2_500),
+      signal: AbortSignal.timeout(GATEWAY_HEALTH_TIMEOUT_MS),
     });
     if (!response.ok) throw new Error('not ready');
     return Response.json({ status: 'ok' }, { headers });

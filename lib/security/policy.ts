@@ -1,4 +1,8 @@
 /** Pure policy helpers shared by the proxy and security tests. No secrets. */
+// Includes the private container's cold start, not just its 2s DB readiness
+// probe. Keep the caller deadline below the 14s business-request deadline.
+export const GATEWAY_HEALTH_TIMEOUT_MS = 8_000;
+
 export function trustedSiteOrigin(configured: string | undefined, development = false): string {
   if (!configured && development) return 'http://localhost:3000';
   if (!configured) throw new Error('NEXT_PUBLIC_SITE_URL is required');

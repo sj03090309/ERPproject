@@ -4,7 +4,7 @@ import { randomUUID } from 'node:crypto';
 import 'fake-indexeddb/auto';
 import { createVault,openVault,openStoredVault,openVaultBackup,sealVault,saveEnvelope,saveStoredVault,loadEnvelope,exportVaultBackup,readAttachment,publicRecord,verifyAttachments } from '../lib/local/vault.ts';
 import { recordSchema,multiplyMoney,formatRecordAmount } from '../lib/security/workspace.ts';
-import { trustedGatewayUrl,trustedSiteOrigin,contentSecurityPolicy } from '../lib/security/policy.ts';
+import { GATEWAY_HEALTH_TIMEOUT_MS,trustedGatewayUrl,trustedSiteOrigin,contentSecurityPolicy } from '../lib/security/policy.ts';
 import { companyBackupFilename,writeEncryptedEnvelope,writeEncryptedVaultSet } from '../lib/local/company-folder.ts';
 import { pdfBytes } from './helpers/documents.mjs';
 
@@ -132,6 +132,7 @@ test('exact fixed point money and browser trust boundaries',()=>{
   assert.throws(()=>trustedSiteOrigin(undefined));assert.throws(()=>trustedSiteOrigin('https://evil.test/path'));
   assert.throws(()=>trustedSiteOrigin('https://user:pass@host.test'));assert.throws(()=>trustedSiteOrigin('http://host.test'));
   assert.equal(trustedGatewayUrl('https://gateway.internal/').origin,'https://gateway.internal');
+  assert.ok(GATEWAY_HEALTH_TIMEOUT_MS>=5_000 && GATEWAY_HEALTH_TIMEOUT_MS<14_000,'Readiness must allow a container cold start but remain bounded below business requests');
   assert.equal(trustedGatewayUrl('http://security-gateway:8081/',false,'security-gateway').origin,'http://security-gateway:8081');
   assert.throws(()=>trustedGatewayUrl('http://security-gateway:8081/'));
   assert.throws(()=>trustedGatewayUrl('http://other:8081/',false,'security-gateway'));

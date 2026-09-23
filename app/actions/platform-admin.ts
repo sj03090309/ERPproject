@@ -3,7 +3,7 @@
 import { revalidatePath } from 'next/cache';
 import { z } from 'zod';
 import { createSupabaseServerClient } from '@/lib/supabase/server';
-import { trustedGatewayUrl, trustedSiteOrigin } from '@/lib/security/policy';
+import { GATEWAY_HEALTH_TIMEOUT_MS, trustedGatewayUrl, trustedSiteOrigin } from '@/lib/security/policy';
 import { fail, ok, toActionError, type ActionResult } from '@/lib/errors';
 
 const timestampSchema = z.string().datetime({ offset: true });
@@ -256,7 +256,7 @@ async function gatewayState(): Promise<ServiceState> {
     const response = await fetch(new URL('/healthz', base), {
       cache: 'no-store',
       redirect: 'error',
-      signal: AbortSignal.timeout(2_500),
+      signal: AbortSignal.timeout(GATEWAY_HEALTH_TIMEOUT_MS),
     });
     return response.ok ? 'ok' : 'unavailable';
   } catch {
