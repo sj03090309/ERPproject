@@ -119,25 +119,26 @@ async function readSessionProfile(): Promise<SessionState> {
     return { authenticated: true, profile: null, platformAdmin: null, requiresMfa: true };
   }
 
-  // AAL1 may identify a test tenant, never a platform administrator. The
-  // minimal status RPC proves tenant membership before any profile is read.
-  if (testAal1) {
-    if (!access.data.provisioned) {
-      return { authenticated: true, profile: null, platformAdmin: null, requiresMfa: true };
-    }
-  } else {
-    const { data: rawPlatformAdmin, error: platformAdminError } = await supabase.rpc('platform_admin_session');
-    if (platformAdminError) {
-      // Fail closed. A failed operator check must not fall through to tenant onboarding.
+  // The database checks the operator boundary even in local test mode. A
+  // failed check must never fall through to customer-company onboarding.
+  const { data: rawPlatformAdmin, error: platformAdminError } = await supabase.rpc('platform_admin_session');
+  if (platformAdminError) {
+    return { authenticated: true, profile: null, platformAdmin: null, requiresReauthentication: true };
+  }
+  if (rawPlatformAdmin !== null) {
+    const platformAdmin = platformAdminProfileSchema.safeParse(rawPlatformAdmin);
+    if (!platformAdmin.success) {
       return { authenticated: true, profile: null, platformAdmin: null, requiresReauthentication: true };
     }
-    if (rawPlatformAdmin !== null) {
-      const platformAdmin = platformAdminProfileSchema.safeParse(rawPlatformAdmin);
-      if (!platformAdmin.success) {
-        return { authenticated: true, profile: null, platformAdmin: null, requiresReauthentication: true };
-      }
-      return { authenticated: true, profile: null, platformAdmin: platformAdmin.data };
-    }
+    return {
+      authenticated: true,
+      profile: null,
+      platformAdmin: platformAdmin.data,
+      mfaBypassedForTest: testAal1,
+    };
+  }
+  if (testAal1 && !access.data.provisioned) {
+    return { authenticated: true, profile: null, platformAdmin: null, requiresMfa: true };
   }
 
   if (access.data.suspended) {

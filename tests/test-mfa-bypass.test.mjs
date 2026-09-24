@@ -4,7 +4,7 @@ import { randomUUID } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { testDatabase } from './helpers/database.mjs';
 
-test('test-only AAL1 access reaches tenant data without opening administrator or other-project access', async () => {
+test('test-only AAL1 reaches tenant and administrator data only with the test issuer', async () => {
   const db = await testDatabase();
   const tenant = randomUUID();
   const operator = randomUUID();
@@ -43,7 +43,19 @@ test('test-only AAL1 access reaches tenant data without opening administrator or
 
     await claims(operator, 'aal1');
     assert.equal((await db.query('select app.current_company_id() value')).rows[0].value, null);
+    assert.equal((await db.query('select public.platform_admin_session() value')).rows[0].value.userId, operator);
+    assert.equal((await db.query('select public.platform_admin_console() value')).rows[0].value.hardeningVersion, 60);
+    const hold = (await db.query("select public.platform_admin_set_company_hold($1,true,'malicious_activity','SEC-LOCAL-001',true) value", [company])).rows[0].value;
+    assert.equal(hold.held, true);
+    assert.equal((await db.query('select public.platform_admin_active_incidents() value')).rows[0].value.incidents.length, 1);
+    await db.query("select public.platform_admin_set_company_hold($1,false,'threat_contained','SEC-LOCAL-001',true)", [company]);
+
+    await claims(operator, 'aal1', 'https://PROD_PROJECT_REF_REDACTED.supabase.co/auth/v1');
     await assert.rejects(() => db.query('select public.platform_admin_session()'), e => e.code === '42501');
+    await assert.rejects(() => db.query('select public.platform_admin_console()'), e => e.code === '42501');
+
+    await claims(operator, 'aal2');
+    assert.equal((await db.query('select public.platform_admin_session() value')).rows[0].value.userId, operator);
   } finally {
     await db.close();
   }

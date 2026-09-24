@@ -154,7 +154,7 @@ export default async function PlatformAdminPage() {
       <PageHeader
         title={`${platformAdmin.displayName} 보안 관리자님`}
         description="평상시에는 보안 상태만 관리하고, 사고가 발생하면 정확히 지정한 회사의 접근만 중지·복구합니다. 고객 업무자료는 열람할 수 없습니다."
-        actions={<Badge tone="ok">MFA 확인됨</Badge>}
+        actions={<Badge tone={session.mfaBypassedForTest ? 'warn' : 'ok'}>{session.mfaBypassedForTest ? '테스트 서버 · 추가 인증 생략' : 'MFA 확인됨'}</Badge>}
       />
 
       {consoleData && overview ? <AdminSectionNav /> : null}

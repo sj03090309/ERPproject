@@ -2,7 +2,7 @@ import 'server-only';
 
 const testSupabaseOrigin = 'https://mjawogjncaxksgjrxput.supabase.co';
 
-/** Only the loopback test-server command enables password-only tenant sessions. */
+/** Only the loopback test-server command enables password-only test sessions. */
 export function localTestMfaBypassEnabled(): boolean {
   return process.env.NODE_ENV === 'development'
     && process.env.NAPUM_LOCAL_TEST_MFA_BYPASS === '1'

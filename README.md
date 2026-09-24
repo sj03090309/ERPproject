@@ -70,7 +70,7 @@ npm run test:server:stop
 
 기본 주소는 `http://127.0.0.1:3000`이며, 로그 위치는 `npm run test:server:logs`로 확인합니다. 다른 포트가 필요하면 `NAPUM_TEST_SERVER_PORT=3100 npm run test:server:start`를 사용합니다. 터미널에서 로그를 직접 보며 작업할 때는 기존 `npm run dev:full`을 사용하고 `Ctrl+C`로 종료합니다.
 
-이 로컬 테스트 서버에서만 기존 기업 테스트 계정은 비밀번호 로그인 후 추가 인증을 생략합니다. 테스트 Supabase 프로젝트의 업무 함수에도 전용 예외가 필요하므로, 새로 만든 테스트 DB라면 `.env.migration.local`에 저장된 연결 정보로 `npm run test:server:mfa:apply`를 한 번 실행하세요. `npm run test:server:mfa:check`로 적용 여부를 확인할 수 있습니다. 두 명령은 테스트·운영 프로젝트를 모두 식별한 뒤 테스트 DB에만 예외를 적용하며, 플랫폼 관리자와 운영 프로젝트는 계속 추가 인증을 요구합니다. 실제 MFA 동작은 별도의 인증 시험에서 확인해야 합니다.
+이 로컬 테스트 서버에서만 기존 기업 테스트 계정과 플랫폼 관리자 계정은 비밀번호 로그인 후 추가 인증을 생략합니다. 테스트 Supabase 프로젝트의 업무·관리자 함수에도 전용 예외가 필요하므로, 새로 만든 테스트 DB라면 `.env.migration.local`에 저장된 연결 정보로 `npm run test:server:mfa:apply`를 한 번 실행하세요. `npm run test:server:mfa:check`로 적용 여부를 확인할 수 있습니다. 두 명령은 테스트·운영 프로젝트를 모두 식별한 뒤 테스트 DB에만 예외를 적용하며, 운영 프로젝트는 계속 추가 인증을 요구합니다. 실제 MFA 동작은 별도의 인증 시험에서 확인해야 합니다.
 
 필수 환경변수는 `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`, 운영 환경의 HTTPS `NEXT_PUBLIC_SITE_URL`입니다. 앱에 DB 소유자 키나 `service_role` 키를 두지 않습니다.
 
