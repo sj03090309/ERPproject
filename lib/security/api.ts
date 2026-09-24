@@ -1,6 +1,7 @@
 'use client';
 import { createSupabaseBrowserClient } from '@/lib/supabase/client';
 import { operationSchemas, type Operation } from './workspace';
+export const WORKSPACE_CHANGED = 'napum-workspace-changed';
 const messages: Record<string, string> = {
   GATEWAY_UNAVAILABLE: '보안 검증 서비스에 연결하지 못했습니다. 기기에 저장한 자료를 유지하고 잠시 후 재시도해 주세요.',
   UNAUTHENTICATED: '로그인이 만료되었습니다. 다시 로그인해 주세요.',
@@ -26,5 +27,13 @@ export async function workspaceRequest<T>(operation: Operation, input: unknown =
     throw new Error(messages[data.error] ?? '요청을 완료하지 못했습니다.');
   }
   if(!response.ok)throw new Error(messages.GATEWAY_UNAVAILABLE);
+  if (operation === 'record' || operation === 'decide') {
+    window.dispatchEvent(new Event(WORKSPACE_CHANGED));
+    try {
+      const channel = new BroadcastChannel(WORKSPACE_CHANGED);
+      channel.postMessage('changed');
+      channel.close();
+    } catch { /* Automatic refresh remains available in restricted browsers. */ }
+  }
   return data as T;
 }

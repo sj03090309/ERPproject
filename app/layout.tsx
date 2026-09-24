@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 import { cookies } from 'next/headers';
 import { connection } from 'next/server';
 import { ThemeProvider } from '@/components/theme-provider';
+import { BRAND } from '@/lib/brand';
 import { parseThemePreference, THEME_COOKIE } from '@/lib/theme';
 import "./globals.css";
 
@@ -13,12 +14,17 @@ export const viewport: Viewport = {
 };
 
 export const metadata: Metadata = {
+  applicationName: BRAND.name,
   title: {
-    default: "매출채권 증빙",
-    template: "%s | 매출채권 증빙",
+    default: `${BRAND.name} | ${BRAND.description}`,
+    template: `%s | ${BRAND.name}`,
   },
   description:
-    "기업이 거래와 원본을 안전하게 관리하고, 확인된 매출채권을 직접 제출할 파일로 정리하는 무설치 증빙 서비스.",
+    "모아크에서 입출고와 거래 확인, 원본 관리부터 제출 증빙까지 우리 회사의 업무를 한 흐름으로 이어갑니다.",
+  icons: {
+    icon: { url: '/icon.svg', type: 'image/svg+xml', sizes: 'any' },
+    apple: '/brand/moarc-profile.png',
+  },
 };
 
 export default async function RootLayout({ children }: LayoutProps<"/">) {

@@ -1,14 +1,20 @@
 'use client';
 import { useState, useTransition } from 'react';
+import Image from 'next/image';
+import { CopyButton } from '@/components/copy-button';
+import { normalizeOtp } from '@/lib/form-feedback';
 import { useRouter } from 'next/navigation';
 import { createSupabaseBrowserClient } from '@/lib/supabase/client';
 import { Alert, Button, Card, Field, Input } from '@/components/ui';
 import { signOut } from '@/app/actions/auth';
+import { BRAND } from '@/lib/brand';
 
-export function MfaForm() {
+export function MfaForm({ returnTo }: { returnTo?: string | null }) {
   const router = useRouter();
   const [factor, setFactor] = useState('');
   const [secret, setSecret] = useState('');
+  const [qrCode, setQrCode] = useState('');
+  const [code, setCode] = useState('');
   const [notice, setNotice] = useState('');
   const [pending, start] = useTransition();
   function prepare() {
@@ -24,27 +30,29 @@ export function MfaForm() {
         const removed = await client.auth.mfa.unenroll({ factorId: f.id });
         if (removed.error) { setNotice('미완료 인증 등록을 정리하지 못했습니다.'); return; }
       }
-      const enrolled = await client.auth.mfa.enroll({ factorType: 'totp', friendlyName: '납품장부 인증 앱' });
+      const enrolled = await client.auth.mfa.enroll({ factorType: 'totp', friendlyName: `${BRAND.name} 인증 앱` });
       if (enrolled.error) { setNotice('인증 앱을 등록하지 못했습니다. 다시 시도해 주세요.'); return; }
       setFactor(enrolled.data.id);
       setSecret(enrolled.data.totp.secret);
+      const qr = enrolled.data.totp.qr_code;
+      setQrCode(/^data:image\/svg\+xml[;,]/.test(qr) ? qr : '');
     });
   }
   function verify(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const code = String(new FormData(event.currentTarget).get('code') ?? '');
-    if (!/^\d{6}$/.test(code)) { setNotice('6자리 인증번호를 입력해 주세요.'); return; }
+    const value = normalizeOtp(code);
+    if (!/^\d{6}$/.test(value)) { setNotice('6자리 인증번호를 입력해 주세요.'); return; }
     start(async () => {
-      const { error } = await createSupabaseBrowserClient().auth.mfa.challengeAndVerify({ factorId: factor, code });
+      const { error } = await createSupabaseBrowserClient().auth.mfa.challengeAndVerify({ factorId: factor, code: value });
       if (error) { setNotice('인증번호가 올바르지 않거나 만료되었습니다.'); return; }
-      setSecret(''); router.replace('/'); router.refresh();
+      setSecret(''); setQrCode(''); setCode(''); router.replace(returnTo ?? '/'); router.refresh();
     });
   }
   return <Card title="추가 인증" description="모든 계정은 인증 앱의 일회용 번호로 본인 확인을 완료해야 합니다.">
     <div className="space-y-4">
-      {!factor ? <Button onClick={prepare} disabled={pending}>인증 시작</Button> : <form onSubmit={verify} className="space-y-4">
-        {secret ? <div><p>인증 앱에서 계정을 추가하고 아래 설정 키를 입력해 주세요. 이 키를 안전하게 보관하세요.</p><code className="mt-2 block break-all rounded border border-line p-3 select-all">{secret}</code></div> : null}
-        <Field label="6자리 인증번호"><Input name="code" inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" maxLength={6} required /></Field>
+      {!factor ? <Button onClick={prepare} disabled={pending}>인증 시작</Button> : <form method="dialog" onSubmit={verify} className="space-y-4">
+        {secret ? <div className="space-y-3"><p>인증 앱에서 QR 코드를 스캔하거나 설정 키를 복사해 계정을 추가하세요.</p>{qrCode ? <Image src={qrCode} unoptimized width={184} height={184} alt="인증 앱 등록용 QR 코드" className="rounded-xl bg-white p-2" /> : null}<div className="rounded-xl border border-line p-3"><p className="text-xs text-muted">인증 설정 키</p><code className="mt-2 block break-all select-all">{secret}</code><CopyButton value={secret} label="인증 설정 키" /></div></div> : null}
+        <Field label="6자리 인증번호"><Input name="code" value={code} onChange={event => setCode(normalizeOtp(event.target.value))} onPaste={event => { event.preventDefault(); setCode(normalizeOtp(event.clipboardData.getData('text'))); }} inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" required placeholder="6자리 숫자" /></Field>
         <Button type="submit" disabled={pending}>{pending ? '확인 중…' : '확인'}</Button>
       </form>}
       {notice ? <Alert tone="danger">{notice}</Alert> : null}

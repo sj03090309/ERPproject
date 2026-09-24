@@ -20,6 +20,8 @@ import { pdfBytes,officeBytes,hwpxBytes } from './helpers/documents.mjs';
 import { resolveGoBinary } from '../scripts/lib/go-binary.mjs';
 import { checkAdminNavigation, checkMobileUI } from './helpers/mobile-ui.mjs';
 import { checkTransactionCharts } from './helpers/transaction-charts.mjs';
+import { checkMfaConvenience, checkLoginConvenience, checkDraftAndTable, dropDocuments, checkTransactionConvenience } from './helpers/convenience.mjs';
+import { checkWorkspaceLive } from './helpers/workspace-live.mjs';
 import { companyBackupFilename,companyObjectFilename } from '../lib/local/company-folder.ts';
 
 const db=await testDatabase();
@@ -46,7 +48,9 @@ await db.query("insert into public.users(id,company_id,name,email,role) values($
 const operatorId=randomUUID(),operatorEmail='operator@test.local';
 users.operator={id:operatorId,email:operatorEmail,sessionId:randomUUID(),aud:'authenticated',role:'authenticated',email_confirmed_at:new Date().toISOString(),app_metadata:{provider:'email',providers:['email']},user_metadata:{},created_at:new Date().toISOString()};
 await db.query('insert into auth.users(id,email,email_confirmed_at,is_anonymous) values($1,$2,now(),false)',[operatorId,operatorEmail]);
-function jwt(user){const encode=x=>Buffer.from(JSON.stringify(x)).toString('base64url');const data=`${encode({alg:'HS256',typ:'JWT'})}.${encode({sub:user.id,iss:`${authBase}/auth/v1`,aud:'authenticated',role:'authenticated',aal:'aal2',exp:Math.floor(Date.now()/1000)+3600,iat:Math.floor(Date.now()/1000),session_id:user.sessionId,amr:[{method:'password',timestamp:Math.floor(Date.now()/1000)},{method:'totp',timestamp:Math.floor(Date.now()/1000)}]})}`;return data+'.'+createHmac('sha256',signingKey).update(data).digest('base64url');}
+const mfaPending=new Set();
+const mfaFactorId=randomUUID();
+function jwt(user){const encode=x=>Buffer.from(JSON.stringify(x)).toString('base64url');const data=`${encode({alg:'HS256',typ:'JWT'})}.${encode({sub:user.id,iss:`${authBase}/auth/v1`,aud:'authenticated',role:'authenticated',aal:mfaPending.has(user.id)?'aal1':'aal2',exp:Math.floor(Date.now()/1000)+3600,iat:Math.floor(Date.now()/1000),session_id:user.sessionId,amr:[{method:'password',timestamp:Math.floor(Date.now()/1000)},{method:'totp',timestamp:Math.floor(Date.now()/1000)}]})}`;return data+'.'+createHmac('sha256',signingKey).update(data).digest('base64url');}
 for(const user of Object.values(users)){
   await db.query('insert into auth.sessions(id,user_id) values($1,$2)',[user.sessionId,user.id]);
   await db.query("select set_config('request.jwt.claims',$1,false)",[JSON.stringify({sub:user.id,aal:'aal2',session_id:user.sessionId})]);
@@ -92,7 +96,7 @@ async function stopGateway(){if(gateway.exitCode!==null||gateway.signalCode!==nu
 const backendHandler=async(req,res)=>{
   res.setHeader('Access-Control-Allow-Origin',appBase);
   res.setHeader('Access-Control-Allow-Headers','authorization,apikey,content-type,x-client-info,x-supabase-api-version,content-profile,accept-profile,prefer,range,x-upsert');
-  res.setHeader('Access-Control-Allow-Methods','GET,POST,OPTIONS');res.setHeader('Content-Type','application/json');
+  res.setHeader('Access-Control-Allow-Methods','GET,POST,DELETE,OPTIONS');res.setHeader('Content-Type','application/json');
   if(req.method==='OPTIONS'){res.end();return;}
   let raw='';for await(const chunk of req)raw+=chunk;
   const body=raw?JSON.parse(raw):{};
@@ -104,6 +108,16 @@ const backendHandler=async(req,res)=>{
     const found=Object.values(users).find(u=>u.email===body.email);
     if(!found){res.statusCode=400;res.end(JSON.stringify({code:'invalid_credentials',msg:'invalid'}));return;}
     res.end(JSON.stringify({access_token:jwt(found),refresh_token:'test-refresh-'+found.id,token_type:'bearer',expires_in:3600,user:found}));return;
+  }
+  if(path==='/auth/v1/factors'&&req.method==='POST'&&user){
+    user.factors=[{id:mfaFactorId,factor_type:'totp',status:'unverified',friendly_name:'Test authenticator'}];
+    res.end(JSON.stringify({id:mfaFactorId,type:'totp',totp:{secret:'JBSWY3DPEHPK3PXP',qr_code:'<svg xmlns="http://www.w3.org/2000/svg" width="184" height="184"><rect width="184" height="184" fill="white"/><path d="M10 10h40v40H10z" fill="black"/></svg>'}}));return;
+  }
+  if(path===`/auth/v1/factors/${mfaFactorId}/challenge`&&user){res.end(JSON.stringify({id:'test-challenge',expires_at:Math.floor(Date.now()/1000)+60}));return;}
+  if(path===`/auth/v1/factors/${mfaFactorId}/verify`&&user){
+    if(body.code!=='123456'){res.statusCode=400;res.end(JSON.stringify({message:'Invalid test code'}));return;}
+    mfaPending.delete(user.id);user.factors=[{id:mfaFactorId,factor_type:'totp',status:'verified',friendly_name:'Test authenticator'}];
+    res.end(JSON.stringify({access_token:jwt(user),refresh_token:'test-refresh-'+user.id,token_type:'bearer',expires_in:3600,user}));return;
   }
   if(path==='/auth/v1/user'){res.statusCode=user?200:401;res.end(JSON.stringify(user??{message:'not authenticated'}));return;}
   if(path==='/auth/v1/logout'){res.end('{}');return;}
@@ -223,14 +237,19 @@ try{
   await page.getByText('화면 표시',{exact:true}).click();
   await page.getByRole('button',{name:'기기 설정'}).click();
   await page.waitForFunction(()=>!document.documentElement.dataset.theme);
-  async function login(label,destination='dashboard'){await page.goto(`${appBase}/login`);await page.getByRole('heading',{name:'로그인',exact:true}).waitFor();await page.getByLabel('이메일').fill(users[label].email);await page.getByLabel('비밀번호').fill('TestPassword2026!');await page.getByRole('button',{name:'로그인',exact:true}).click();await page.waitForURL(`**/${destination}`);}
+  await page.getByText('화면 표시',{exact:true}).click();
+  await page.screenshot({path:`/tmp/erp-login-${requestedBrowser}.png`,fullPage:true});
+  async function login(label,destination='dashboard'){await page.goto(`${appBase}/login`);await page.getByRole('heading',{name:'로그인',exact:true}).waitFor();await page.getByLabel('이메일',{exact:true}).fill(users[label].email);await page.getByLabel('비밀번호',{exact:true}).fill('TestPassword2026!');await page.getByRole('button',{name:'로그인',exact:true}).click();await page.waitForURL(`**/${destination}`);}
   async function unlock(){await page.getByLabel('보관함 암구문').fill('local-only-private-passphrase-2026!');await page.getByRole('button',{name:/^(보관함 열기|새 빈 보관함 만들기)$/}).click();await page.getByRole('button',{name:'암호화 백업',exact:true}).waitFor();}
   async function open(path){await page.goto(appBase+path);await unlock();}
+  mfaPending.add(users.supplierStaff.id);
+  try{await checkMfaConvenience({browser,appBase,email:users.supplierStaff.email,productionBuild});}finally{mfaPending.delete(users.supplierStaff.id);}
+  await checkLoginConvenience({page,context,appBase,email:users.supplier.email});
   await login('supplier');
   const customerState = await context.storageState();
   assert.equal(await page.locator('.route-motion').evaluate(element=>getComputedStyle(element).animationName),'route-enter');
   await page.getByRole('heading',{name:'업무 현황',exact:true}).waitFor();
-  await page.getByText('supplier · 기업 관리자',{exact:true}).waitFor();
+  await page.locator('.workspace-company').getByText('협력사 · 관리자',{exact:true}).waitFor();
   await page.screenshot({path:'/tmp/erp-dashboard-company-admin.png',fullPage:true});
   await page.setViewportSize({width:390,height:844});
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth),'Mobile dashboard overflows');
@@ -264,7 +283,7 @@ try{
   await page.getByRole('button',{name:'로그아웃',exact:true}).click();await page.waitForURL('**/login');
   await login('supplierStaff');
   await page.getByRole('heading',{name:'업무 현황',exact:true}).waitFor();
-  await page.getByText('supplier · 담당자',{exact:true}).waitFor();
+  await page.locator('.workspace-company').getByText('협력사 · 담당자',{exact:true}).waitFor();
   await page.screenshot({path:'/tmp/erp-dashboard-company-staff.png',fullPage:true});
   await page.goto(`${appBase}/settings`);
   await page.getByRole('heading',{name:'보관 및 설정',exact:true}).waitFor();
@@ -282,13 +301,13 @@ try{
   assert.ok(await noJsPassphrases.evaluateAll(inputs=>inputs.every(input=>input.form?.getAttribute('method')==='dialog')),
     'A passphrase form can submit over the network without JavaScript');
   assert.equal(noJsPage.url(),`${appBase}/evidence`);await noJs.close();
-  await open('/items');await page.getByLabel('품목명').fill('SensitiveWidget-PRIVATE');await page.getByLabel('품목코드').fill('SECRET-CODE');await page.getByRole('button',{name:'암호화해 저장',exact:true}).click();await page.getByRole('cell',{name:'SensitiveWidget-PRIVATE',exact:true}).waitFor();
-  await open('/partners');await page.getByLabel('거래처명').fill('PrivateBuyerName');await page.getByLabel('사업자등록번호').fill('9992223331');await page.getByLabel('연락처').fill('private-contact@example.test');await page.getByLabel('계약 조건').fill('PRIVATE-contract');await page.getByRole('button',{name:'암호화해 저장',exact:true}).click();await page.getByRole('cell',{name:'PrivateBuyerName',exact:true}).waitFor();
+  await open('/items');await checkDraftAndTable({page,open,engine:requestedBrowser});await page.getByLabel('품목명',{exact:true}).fill('SensitiveWidget-PRIVATE');await page.getByLabel('품목코드',{exact:true}).fill('SECRET-CODE');await page.getByRole('button',{name:'암호화해 저장',exact:true}).click();await page.getByRole('cell',{name:'SensitiveWidget-PRIVATE',exact:true}).waitFor();
+  await open('/partners');await page.getByLabel('거래처명',{exact:true}).fill('PrivateBuyerName');await page.getByLabel('사업자등록번호',{exact:true}).fill('9992223331');await page.getByLabel('연락처',{exact:true}).fill('private-contact@example.test');await page.getByLabel('계약 조건',{exact:true}).fill('PRIVATE-contract');await page.getByRole('button',{name:'암호화해 저장',exact:true}).click();await page.getByRole('cell',{name:'PrivateBuyerName',exact:true}).waitFor();
   await open('/evidence');
   const documents=[{name:'PRIVATE-contract.pdf',mimeType:'application/pdf',buffer:pdfBytes},
     {name:'PRIVATE-ledger.xlsx',mimeType:'application/octet-stream',buffer:Buffer.from(officeBytes())},
     {name:'PRIVATE-original.hwpx',mimeType:'application/octet-stream',buffer:Buffer.from(hwpxBytes)}];
-  await page.getByLabel('기기에 보관할 원본').setInputFiles(documents);
+  await dropDocuments(page,documents);
   await page.getByRole('button',{name:'암호화해 저장',exact:true}).click();
   await page.getByText('3개 원본을 변환 없이 암호화해 보관했습니다.',{exact:true}).waitFor();
   const original=page.getByRole('row').filter({has:page.getByText('PRIVATE-contract.pdf',{exact:true})});
@@ -314,11 +333,28 @@ try{
   await open('/inventory');
   const deliveryDate=new Date().toISOString().slice(0,10);
   const futureDueDate=new Date(Date.now()+30*24*60*60*1000).toISOString().slice(0,10);
-  async function record(kind){await page.getByLabel('구분').selectOption(kind);await page.getByLabel('품목').selectOption({label:'SensitiveWidget-PRIVATE'});await page.getByLabel('거래처').selectOption({label:'PrivateBuyerName'});await page.getByLabel('수량').fill(kind==='inbound'?'10':'2');await page.getByLabel('단가').fill('17.3519');await page.getByLabel('거래일').fill(deliveryDate);await page.getByLabel('지급예정일').fill(futureDueDate);await page.getByLabel('기기 보관 메모').fill('TOP-SECRET-MEMO');if(kind==='outbound'){await page.getByText('이미 보관한 원본 연결',{exact:true}).click();await page.getByLabel('PRIVATE-contract.pdf',{exact:true}).first().check();}await page.getByRole('button',{name:'암호화해 저장',exact:true}).click();}
+  async function record(kind){await page.getByLabel('구분').selectOption(kind);await page.getByLabel('품목',{exact:true}).selectOption({label:'SensitiveWidget-PRIVATE'});await page.getByLabel('거래처',{exact:true}).selectOption({label:'PrivateBuyerName'});await page.getByLabel('수량',{exact:true}).fill(kind==='inbound'?'10':'2');await page.getByLabel('단가',{exact:true}).fill('17.3519');await page.getByLabel('거래일',{exact:true}).fill(deliveryDate);await page.getByLabel('지급예정일',{exact:true}).fill(futureDueDate);await page.getByLabel('기기 보관 메모').fill('TOP-SECRET-MEMO');if(kind==='outbound'){await page.getByText('이미 보관한 원본 연결',{exact:true}).click();await page.getByLabel('PRIVATE-contract.pdf',{exact:true}).first().check();}await page.getByRole('button',{name:'암호화해 저장',exact:true}).click();}
   await record('inbound');await page.getByRole('cell',{name:'기기 보관',exact:true}).waitFor();
-  await record('outbound');await page.getByRole('cell',{name:'최소정보 등록됨',exact:true}).waitFor();
+  let recordAckLost=false;
+  const dropRecordAck=async route=>{
+    const body=route.request().postDataJSON();
+    if(!recordAckLost&&body.operation==='record'){
+      recordAckLost=true;const response=await route.fetch();assert.equal(response.status(),200);await route.abort('failed');return;
+    }
+    await route.continue();
+  };
+  await page.route('**/api/workspace',dropRecordAck);
+  await record('outbound');
+  await page.getByText('기기에 저장했습니다. 서버 등록은 완료되지 않았습니다. 목록의 ‘등록 재시도’를 눌러 주세요.',{exact:true}).waitFor();
+  assert.equal(await page.getByLabel('수량',{exact:true}).inputValue(),'');
+  await page.getByRole('button',{name:'등록 재시도',exact:true}).click();
+  await page.getByRole('cell',{name:'최소정보 등록됨',exact:true}).waitFor();
+  assert.equal(await page.getByRole('cell',{name:'최소정보 등록됨',exact:true}).count(),1);
+  await page.unroute('**/api/workspace',dropRecordAck);
+
+  await checkTransactionConvenience({page,appBase,open,engine:requestedBrowser});
   const serialized=JSON.stringify(requests);
-  for(const value of ['SensitiveWidget-PRIVATE','SECRET-CODE','PrivateBuyerName','private-contact@example.test','PRIVATE-contract','TOP-SECRET-MEMO','17.3519','local-only-private-passphrase'])assert.ok(!serialized.includes(value),`Private data crossed API boundary: ${value}`);
+  for(const value of ['SensitiveWidget-PRIVATE','SECRET-CODE','PrivateBuyerName','private-contact@example.test','PRIVATE-contract','TOP-SECRET-MEMO','17.3519','local-only-private-passphrase','PRIVATE-UNSAVED-DRAFT','PRIVATE-DRAFT-SPEC'])assert.ok(!serialized.includes(value),`Private data crossed API boundary: ${value}`);
   const network=JSON.stringify(traffic);
   for(const value of [...documents.map(file=>file.name),'PRIVATE-PDF-CONTENT','PRIVATE-OFFICE-CONTENT','PRIVATE-HWPX-CONTENT',
     ...documents.map(file=>file.buffer.toString('base64')),'local-only-private-passphrase','no-javascript-private-passphrase'])assert.ok(!network.includes(value),`Private document crossed network boundary: ${value.slice(0,60)}`);
@@ -404,6 +440,18 @@ try{
   await page.goto(`${appBase}/financing`);await page.getByRole('cell',{name:/1,200/}).waitFor();
   assert.equal(await page.getByRole('cell',{name:/1,100/}).count(),0);
   await checkTransactionCharts(page,appBase,requestedBrowser);
+  await checkWorkspaceLive(page, appBase, requestedBrowser, async () => {
+    // A change from a different authenticated company/device must reach the open
+    // supplier dashboard without navigation, a reload, or a client-side fixture.
+    const headers = { 'Content-Type': 'application/json', Origin: appBase, Authorization: `Bearer ${jwt(users.buyer)}` };
+    const response = await fetch(`${appBase}/api/workspace`, { method: 'POST', headers, body: JSON.stringify({ operation: 'state', payload: {} }) });
+    assert.equal(response.status, 200);
+    const state = await response.json();
+    const pending = state.events.find(event => event.reason_code === 'correction' && !state.decisions.some(decision => decision.event_id === event.id));
+    assert.ok(pending);
+    const result = await fetch(`${appBase}/api/workspace`, { method: 'POST', headers, body: JSON.stringify({ operation: 'decide', payload: { eventId: pending.id, decision: 'confirmed', reasonCode: 'accepted' } }) });
+    assert.equal(result.status, 200);
+  });
   const allTraffic=JSON.stringify(traffic);
   for(const value of ['PRIVATE-INVOICE-0001','PRIVATE-INVOICE-0002','PRIVATE-IMPORT-DETAIL','PRIVATE-UNREGISTERED','PRIVATE-IMPORT-CORRECTION',importFile.name,importFile.buffer.toString('base64')])assert.ok(!allTraffic.includes(value),`Import leaked private data: ${value}`);
   assert.ok(traffic.every(request=>[appBase,authBase].includes(new URL(request.url).origin)));
@@ -418,7 +466,7 @@ try{
   await page.getByRole('heading',{name:'문제가 생겼을 때 바로 할 일',exact:true}).waitFor();
   assert.equal(await page.getByText('승인 대기, 알림 실패, 보안 이상이 감지되지 않았습니다.',{exact:true}).count(),0);
   assert.equal(await page.getByText('SensitiveWidget-PRIVATE',{exact:true}).count(),0);
-  await page.getByLabel('사업자등록번호').fill('8881112222');
+  await page.getByLabel('사업자등록번호',{exact:true}).fill('8881112222');
   await page.getByLabel('사건번호').fill('SEC-BROWSER-001');
   await page.getByRole('button',{name:'대상 확인',exact:true}).click();
   await page.getByRole('heading',{name:'supplier',exact:true}).waitFor();

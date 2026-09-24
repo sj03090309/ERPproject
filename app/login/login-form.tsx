@@ -1,10 +1,17 @@
 'use client';
 
 import { useRouter } from 'next/navigation';
-import { useState, useTransition } from 'react';
+import { useEffect, useRef, useState, useTransition } from 'react';
 import { requestPasswordReset, signIn, signUp } from '@/app/actions/auth';
 import { PASSWORD_MIN_LENGTH } from '@/lib/validation';
 import { Alert, Button, Card, Field, Input } from '@/components/ui';
+
+import { usePreference } from '@/components/use-preference';
+import { PasswordInput } from '@/components/password-input';
+import { focusFirstError } from '@/lib/form-feedback';
+import { writePreference } from '@/lib/browser-preferences';
+
+const EMAIL_KEY = 'moarc:remembered-email:v1';
 
 type Mode = 'signin' | 'signup' | 'reset';
 
@@ -15,16 +22,23 @@ const LINK_ERROR_MESSAGE: Record<string, string> = {
   session_start_failed: '로그인 보안 세션을 시작하지 못했습니다. 다시 로그인해 주세요.',
 };
 
-export function LoginForm({ linkError }: { linkError?: string }) {
+export function LoginForm({ linkError, returnTo }: { linkError?: string; returnTo?: string | null }) {
   const router = useRouter();
   const [mode, setMode] = useState<Mode>('signin');
-  const [email, setEmail] = useState('');
+  const remembered = usePreference(EMAIL_KEY, '', (value): value is string => typeof value === 'string' && value.length <= 254 && /^[^\s@]+@[^\s@]+$/.test(value));
+  const [emailInput, setEmail] = useState<string | null>(null);
+  const email = emailInput ?? remembered;
+  const [rememberChoice, setRememberEmail] = useState<boolean | null>(null);
+  const rememberEmail = rememberChoice ?? Boolean(remembered);
+  const [rememberLogin, setRememberLogin] = useState(false);
+  const formRef = useRef<HTMLFormElement>(null);
   const [password, setPassword] = useState('');
   const [message, setMessage] = useState<{ tone: 'danger' | 'ok'; text: string } | null>(
     linkError ? { tone: 'danger', text: LINK_ERROR_MESSAGE[linkError] ?? '링크가 올바르지 않습니다.' } : null,
   );
   const [fieldErrors, setFieldErrors] = useState<Record<string, string[]>>({});
   const [pending, startTransition] = useTransition();
+  useEffect(() => { if (Object.keys(fieldErrors).length) focusFirstError(formRef.current); }, [fieldErrors]);
 
   function submit(event: React.FormEvent) {
     event.preventDefault();
@@ -66,7 +80,7 @@ export function LoginForm({ linkError }: { linkError?: string }) {
           return;
         }
       } else {
-        const result = await signIn({ email, password });
+        const result = await signIn({ email, password }, rememberLogin);
         if (!result.ok) {
           setMessage({ tone: 'danger', text: result.error.message });
           setFieldErrors(result.error.fieldErrors ?? {});
@@ -74,7 +88,8 @@ export function LoginForm({ linkError }: { linkError?: string }) {
         }
       }
 
-      router.replace('/');
+      if (mode === 'signin') writePreference(EMAIL_KEY, rememberEmail ? email.trim() : null);
+      router.replace(mode === 'signin' && returnTo ? returnTo : '/');
       router.refresh();
     });
   }
@@ -86,7 +101,7 @@ export function LoginForm({ linkError }: { linkError?: string }) {
   };
 
   const DESCRIPTION: Record<Mode, string> = {
-    signin: '기업 계정으로 로그인합니다.',
+    signin: '우리 회사의 거래와 업무를 이어서 확인하세요.',
     signup: '계정을 만든 뒤 기업 정보를 등록합니다.',
     reset: '가입한 이메일 주소를 입력하면 재설정 링크를 보냅니다.',
   };
@@ -133,11 +148,12 @@ export function LoginForm({ linkError }: { linkError?: string }) {
         )
         }
       >
-        <form className="space-y-3" onSubmit={submit}>
+        <form ref={formRef} method="dialog" className="space-y-3" onSubmit={submit}>
         <Field label="이메일" error={fieldErrors.email?.[0]} required>
           <Input
             type="email"
-            autoComplete="email"
+            name="email"
+            autoComplete={mode === 'signin' ? 'username' : 'email'}
             value={email}
             required
             onChange={(event) => setEmail(event.target.value)}
@@ -156,8 +172,8 @@ export function LoginForm({ linkError }: { linkError?: string }) {
           }
           required
         >
-          <Input
-            type="password"
+          <PasswordInput
+            name="password"
             autoComplete={mode === 'signin' ? 'current-password' : 'new-password'}
             value={password}
             required
@@ -166,6 +182,8 @@ export function LoginForm({ linkError }: { linkError?: string }) {
           />
         </Field>
         )}
+
+        {mode === 'signin' ? <div className="space-y-1"><label className="flex min-h-11 items-center gap-2 text-[13px] text-muted"><input type="checkbox" checked={rememberEmail} onChange={event => { setEmail(email); setRememberEmail(event.target.checked); if (!event.target.checked) writePreference(EMAIL_KEY, null); }} className="size-4 accent-accent" />이 기기에 이메일 기억하기</label><label className="flex min-h-11 items-center gap-2 text-[13px] text-muted"><input type="checkbox" checked={rememberLogin} onChange={event => setRememberLogin(event.target.checked)} className="size-4 accent-accent" />개인 기기에서 로그인 유지</label><p className="text-[11px] leading-5 text-muted">로그인 유지는 서버의 자동 로그아웃 시간 안에서만 적용됩니다.</p></div> : null}
 
         {message ? <Alert tone={message.tone}>{message.text}</Alert> : null}
 

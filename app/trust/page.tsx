@@ -2,10 +2,12 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { AppearanceSetting } from '@/components/appearance-setting';
 import { Badge } from '@/components/ui';
+import { Brand } from '@/components/brand';
+import { BRAND } from '@/lib/brand';
 
 export const metadata: Metadata = {
   title: '신뢰센터',
-  description: '매출채권 증빙 서비스가 저장하는 정보와 저장하지 않는 정보, 접근 통제와 운영 한계를 설명합니다.',
+  description: '모아크가 저장하는 정보와 저장하지 않는 정보, 접근 통제와 운영 한계를 설명합니다.',
 };
 
 const boundaries = [
@@ -19,9 +21,8 @@ export default function TrustPage() {
   return (
     <main className="mx-auto w-full max-w-5xl px-4 py-10 sm:px-6 sm:py-14">
       <nav className="mb-12 flex items-center justify-between gap-4">
-        <Link href="/" className="flex items-center gap-3 font-bold">
-          <span className="grid size-9 place-items-center rounded-xl bg-accent text-accent-foreground" aria-hidden>매</span>
-          매출채권 증빙
+        <Link href="/" aria-label={`${BRAND.name} 홈`}>
+          <Brand compact />
         </Link>
         <div className="flex items-center gap-2">
           <Link href="/login" className="rounded-[10px] border border-line bg-surface px-4 py-2 text-[13px] font-semibold hover:bg-background">로그인</Link>
@@ -31,7 +32,7 @@ export default function TrustPage() {
       <header className="max-w-3xl">
         <Badge tone="accent">신뢰센터</Badge>
         <h1 className="mt-5 text-[32px] font-bold leading-[1.25] tracking-[-0.035em] sm:text-[44px]">
-          믿으라는 말보다,<br/>볼 수 없는 구조를 설명합니다.
+          모아크의 데이터 보호 방식
         </h1>
         <p className="mt-5 max-w-2xl text-[16px] leading-7 text-muted">
           이 서비스는 기업의 상세 ERP 자료를 중앙에 모으지 않습니다. 아래 내용은 현재 코드와 운영 경계이며, 인증이나 금융 승인을 보증한다는 의미가 아닙니다.

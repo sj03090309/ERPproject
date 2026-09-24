@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { createSupabaseBrowserClient } from '@/lib/supabase/client';
+import { safeReturnPath } from '@/lib/security/return-path';
 import { sessionTouchSchema } from '@/lib/security/session';
 
 const ACTIVITY_THROTTLE_MS = 60_000;
@@ -25,7 +26,8 @@ export function SessionGuard() {
       await createSupabaseBrowserClient().auth.signOut({ scope: 'local' });
     } finally {
       // The database has already denied the session even if Auth is offline.
-      router.replace('/login?error=session_expired');
+      const next = safeReturnPath(location.pathname + location.search);
+      router.replace(`/login?error=session_expired${next ? `&next=${encodeURIComponent(next)}` : ''}`);
     }
   }, [router]);
 

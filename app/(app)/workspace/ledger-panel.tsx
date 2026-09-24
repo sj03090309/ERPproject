@@ -1,36 +1,49 @@
 'use client';
 
-import { useEffect, useState, useTransition } from 'react';
+import { useEffect, useRef, useState, useTransition } from 'react';
 import Link from 'next/link';
-import { useSearchParams } from 'next/navigation';
+import { DataTable } from '@/components/data-table';
+import { readPreference, writePreference } from '@/lib/browser-preferences';
+import { safeReturnPath } from '@/lib/security/return-path';
+import { CopyButton } from '@/components/copy-button';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { ConfirmationChart } from '@/components/transaction-charts';
 import { companyEvents, confirmationOf, deliveryFilter, inPeriod } from '@/lib/security/analytics';
 import { Alert, Button, Card, Select, Table, formatDateTime } from '@/components/ui';
 import { workspaceRequest } from '@/lib/security/api';
-import type { SecurityEvent, WorkspaceState } from '@/lib/security/workspace';
+import { useWorkspaceState } from '@/components/use-workspace-state';
+import { WorkspaceSyncStatus } from '@/components/workspace-sync-status';
+import type { SecurityEvent } from '@/lib/security/workspace';
 import { formatRecordAmount } from '@/lib/security/workspace';
 
-export function LedgerPanel({ companyId, view, companySide }: { companyId: string; view: string; companySide: 'supplier' | 'buyer' }) {
+export function LedgerPanel({ companyId, userId, view, companySide }: { companyId: string; userId: string; view: string; companySide: 'supplier' | 'buyer' }) {
   const params = useSearchParams();
-  const [state, setState] = useState<WorkspaceState | null>(null);
+  const filterQuery = params.toString();
+  const router = useRouter();
+  const filterKey = `moarc:delivery-filter:v1:${companyId}:${userId}`;
+  const restored = useRef(false);
+  useEffect(() => {
+    if (view !== 'deliveries') return;
+    const query = filterQuery;
+    if (!restored.current) {
+      restored.current = true;
+      if (!query) { const saved = readPreference(filterKey, '', (value): value is string => typeof value === 'string' && !!safeReturnPath(`/deliveries?${value}`)); if (saved) { router.replace(safeReturnPath(`/deliveries?${saved}`)!, {scroll:false}); return; } }
+    }
+    const safe = safeReturnPath(`/deliveries?${query}`)?.split('?')[1];
+    writePreference(filterKey, safe ?? null);
+  }, [filterQuery, filterKey, router, view]);
+  const { state, readAt, phase, error, refresh } = useWorkspaceState(companyId, view !== 'audit');
   const [logs, setLogs] = useState<SecurityEvent[]>([]);
   const [notice, setNotice] = useState('');
   const [pending, start] = useTransition();
 
-  async function refresh() {
-    setState(await workspaceRequest<WorkspaceState>('state'));
-  }
-
   useEffect(() => {
+    if (view !== 'audit') return;
     let active = true;
-    const request = view === 'audit'
-      ? workspaceRequest<SecurityEvent[]>('audit')
-      : workspaceRequest<WorkspaceState>('state');
-    request
+    workspaceRequest<SecurityEvent[]>('audit')
       .then((result) => {
         if (!active) return;
-        if (view === 'audit') setLogs(result as SecurityEvent[]);
-        else setState(result as WorkspaceState);
+        setLogs(result);
       })
       .catch(() => {
         if (active) setNotice('자료를 불러오지 못했습니다. 추가 인증과 보안 게이트웨이 상태를 확인해 주세요.');
@@ -85,24 +98,26 @@ export function LedgerPanel({ companyId, view, companySide }: { companyId: strin
 
   return (
     <div className="space-y-5">
+      <WorkspaceSyncStatus readAt={readAt} phase={phase} refresh={refresh} />
+      {error ? <Alert tone="danger">{error}{state ? ' 이전 조회 결과를 표시하고 있습니다.' : ''}</Alert> : null}
       {notice ? <Alert tone="danger">{notice}</Alert> : null}
       {!state ? <p role="status">거래 확인 기록을 불러오는 중…</p> : null}
       {state?.truncated ? <Alert tone="warn">최근 1,000건 기준입니다. 이전 거래는 이 화면에 포함되지 않습니다.</Alert> : null}
       {state ? (
         <>
-        <ConfirmationChart events={dated} decisions={decisions} truncated={state.truncated} from={filter.from} to={filter.to} selected={filter.confirmation} />
+        <div className="ledger-summary"><ConfirmationChart events={dated} decisions={decisions} truncated={state.truncated} from={filter.from} to={filter.to} selected={filter.confirmation} /></div>
         <Card title="상대방 거래 확인" description="품목·수량·단가·원본 파일은 포함하지 않습니다. 금액과 날짜가 다르면 확인 대신 이의를 기록해 주세요.">
           <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
             <p className="text-[13px] text-muted" role="status">{filter.from || filter.to ? `납품일 ${filter.from ?? '전체'} ~ ${filter.to ?? '전체'} · ` : ''}{filter.confirmation ? `${statusLabels[filter.confirmation]} · ` : ''}표시 {visible.length}건 / 조회 {current.length}건</p>
-            {filtered ? <Link prefetch={false} className="inline-flex min-h-11 items-center text-[13px] text-accent" href="/deliveries">필터 해제</Link> : null}
+            {filtered ? <Link prefetch={false} className="inline-flex min-h-11 items-center text-[13px] text-accent" href="/deliveries" onClick={() => writePreference(filterKey, null)}>필터 해제</Link> : null}
           </div>
-          <Table head={<><th>거래일·당사자</th><th>금액·만기</th><th>확인</th><th>작업</th></>}>
+          <DataTable storageKey={`moarc:table:v1:${companyId}:${userId}:deliveries`} head={<><th>거래일·당사자</th><th>금액·만기</th><th>확인</th><th>작업</th></>}>
             {visible.map((event) => {
               const decision = decisions.get(event.id);
               return (
                 <tr key={event.id}>
-                  <td>{event.delivered_on}<p className="text-xs">{event.supplier_number} → {event.buyer_number}</p>{event.previous_id ? <p className="text-xs text-muted">이전 기록의 {event.reason_code === 'cancellation' ? '취소' : '정정'}</p> : null}</td>
-                  <td>{formatRecordAmount(event.amount)}<p className="text-xs">{event.due_on}</p></td>
+                  <td>{event.delivered_on}<p className="text-xs">{event.supplier_number} → {event.buyer_number}</p><CopyButton value={event.id} label="거래번호" />{event.previous_id ? <p className="text-xs text-muted">이전 기록의 {event.reason_code === 'cancellation' ? '취소' : '정정'}</p> : null}</td>
+                  <td><span className="inline-flex items-center gap-1">{formatRecordAmount(event.amount)}<CopyButton value={event.amount} label="금액" compact /></span><p className="text-xs">{event.due_on}</p></td>
                   <td>{decision?.decision === 'confirmed' ? '확인 완료' : decision?.decision === 'disputed' ? '이의 제기' : '확인 대기'}</td>
                   <td>{!decision && event.buyer_id === companyId ? (
                     <form onSubmit={(submitEvent) => {
@@ -131,7 +146,7 @@ export function LedgerPanel({ companyId, view, companySide }: { companyId: strin
                 </tr>
               );
             })}
-          </Table>
+          </DataTable>
           {!visible.length ? <p className="py-6 text-center text-[13px] text-muted">{filtered ? '조건에 맞는 거래가 없습니다. 필터를 해제하면 다른 거래를 볼 수 있습니다.' : '확인할 거래가 없습니다.'}</p> : null}
         </Card>
         </>

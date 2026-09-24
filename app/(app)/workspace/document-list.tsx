@@ -1,5 +1,6 @@
 'use client';
 import { useState } from 'react';
+import { CopyButton } from '@/components/copy-button';
 import { Alert, Button, Input, Table, formatDateTime } from '@/components/ui';
 import { matchesOriginal, verifiedAttachmentBytes, type Attachment } from '@/lib/local/vault';
 import { formatFileSize } from '@/lib/local/documents';
@@ -27,7 +28,7 @@ export function DocumentList({files,pending,onDownload}:{files:Attachment[];pend
         return <tr key={file.id}>
           <td className="max-w-72 break-words"><p className="font-medium">{file.name}</p>
             <p className="mt-1 text-xs text-muted">{file.format??'기존 파일'}{file.size!==undefined?` · ${formatFileSize(file.size)}`:''} · 이 기기에 보관</p>
-            <details className="mt-2 text-xs"><summary className="cursor-pointer text-muted">원본 확인값 보기</summary><p className="mt-1 break-all font-mono">SHA-256 {file.hash}</p></details>
+            <details className="mt-2 text-xs"><summary className="cursor-pointer text-muted">원본 확인값 보기</summary><p className="mt-1 break-all font-mono">SHA-256 {file.hash}</p><CopyButton value={file.hash} label="원본 확인값" /></details>
           </td>
           <td className="max-w-64 text-sm"><p>{file.registeredAt?formatDateTime(file.registeredAt):'기존 보관 자료'}</p>
             <p className="mt-1 text-muted" role="status">{checking===file.id?'검사 중…':result?.error??(result?.comparison==='same'?'선택한 파일과 원본이 일치합니다.':result?.comparison==='different'?'선택한 파일은 등록 원본과 다릅니다.':result?.integrity==='checked'?'등록 원본과 일치합니다.':'내려받기 전 원본을 자동 검사합니다.')}</p>

@@ -1,4 +1,4 @@
-import type { ButtonHTMLAttributes, InputHTMLAttributes, ReactNode, SelectHTMLAttributes } from 'react';
+import type { ButtonHTMLAttributes, InputHTMLAttributes, Ref, ReactNode, SelectHTMLAttributes } from 'react';
 
 function cx(...values: Array<string | false | null | undefined>): string {
   return values.filter(Boolean).join(' ');
@@ -79,39 +79,12 @@ export function Stat({
 }
 
 // 폼 -------------------------------------------------------------------------
-export function Field({
-  label,
-  hint,
-  error,
-  required,
-  children,
-}: {
-  label: string;
-  hint?: string;
-  error?: string;
-  required?: boolean;
-  children: ReactNode;
-}) {
-  return (
-    <label className="block">
-      <span className="mb-1.5 block text-[13px] font-semibold">
-        {label}
-        {required ? <span className="ml-0.5 text-danger">*</span> : null}
-      </span>
-      {children}
-      {error ? (
-        <span className="field-message mt-1 block text-[12px] text-danger">{error}</span>
-      ) : hint ? (
-        <span className="mt-1 block text-[12px] text-muted">{hint}</span>
-      ) : null}
-    </label>
-  );
-}
+export { Field } from './form-field';
 
 const controlClass =
   'ui-control min-h-11 min-w-0 w-full max-w-full rounded-lg border border-line-strong bg-surface px-3.5 py-2 text-[14px] text-foreground placeholder:text-subtle hover:border-subtle focus:border-accent focus:outline-none focus:ring-3 focus:ring-accent/15 disabled:cursor-not-allowed disabled:bg-surface-muted disabled:text-muted';
 
-export function Input({ className, ...props }: InputHTMLAttributes<HTMLInputElement>) {
+export function Input({ className, ...props }: InputHTMLAttributes<HTMLInputElement> & { ref?: Ref<HTMLInputElement> }) {
   return <input className={cx(controlClass, className)} {...props} />;
 }
 

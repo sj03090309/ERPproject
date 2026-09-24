@@ -1,4 +1,5 @@
-import { createBrowserClient } from '@supabase/ssr';
+import { createBrowserClient, parseCookieHeader, serializeCookieHeader } from '@supabase/ssr';
+import { authCookieOptions, LOGIN_PREFERENCE_COOKIE } from '@/lib/security/login-preference';
 import type { Database } from '@/types/database';
 
 /**
@@ -9,5 +10,12 @@ export function createSupabaseBrowserClient() {
   return createBrowserClient<Database>(
     process.env.NEXT_PUBLIC_SUPABASE_URL!,
     process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY!,
+    { cookies: {
+      getAll: () => parseCookieHeader(typeof document === 'undefined' ? '' : document.cookie).map(({name, value}) => ({name, value: value ?? ''})),
+      setAll: cookies => {
+        const remember = parseCookieHeader(document.cookie).some(cookie => cookie.name === LOGIN_PREFERENCE_COOKIE && cookie.value === '1');
+        cookies.forEach(({name, value, options}) => { document.cookie = serializeCookieHeader(name, value, authCookieOptions(options, remember)); });
+      },
+    } },
   );
 }

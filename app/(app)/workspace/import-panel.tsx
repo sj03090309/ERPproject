@@ -1,5 +1,7 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
+import { FilePicker } from '@/components/file-picker';
+import { useUnsavedChanges } from '@/components/use-unsaved-changes';
 import { Alert, Button, Card, Field, Input, Select, Table } from '@/components/ui';
 import { readImport, prepareImport, suggestMapping, type correctImportedRow, type ImportSource } from '@/lib/local/imports';
 import type { ImportBatch, ImportMapping } from '@/lib/local/import-schema';
@@ -29,6 +31,7 @@ export function ImportPanel({data,existing,save,publish,select,correct}:Props){
     }
     if(alive.current)setNotice(`${success}건 등록 완료${failed?' · 등록하지 못한 건이 있습니다. 아래 사유를 확인한 뒤 재시도해 주세요.':'. 남은 건은 이어서 등록할 수 있습니다.'}`);
   }
+  useUnsavedChanges(Boolean(source || correction) && !busy);
   const current=source?.sheets[sheet];
   const prior=correction?data.imports.find(b=>b.id===correction.batchId)?.rows.find(r=>r.id===correction.rowId):undefined;
   const superseded=new Set(data.imports.flatMap(b=>b.rows.flatMap(r=>r.record?.previousId?[r.record.previousId]:[])));
@@ -38,7 +41,7 @@ export function ImportPanel({data,existing,save,publish,select,correct}:Props){
     <Card title="기존 ERP·엑셀에서 거래 가져오기" description="파일을 기기에서 읽습니다. 같은 항목 이름의 이전 연결 설정을 재사용하며, 다른 구조는 다시 연결합니다.">
       <div className="space-y-4">
         <Alert>첫 행은 항목 이름, 거래 한 건은 한 행이어야 합니다. 품목·단가·원본은 기기에만 보관합니다. 원화 거래만 지원하며 재고 수량은 자동으로 변경하지 않습니다.</Alert>
-        <Field label="거래 파일 선택" hint="UTF-8 CSV 또는 XLSX · 10MB · 최대 5,000건. 수식·매크로·외부 연결·병합 셀은 지원하지 않습니다."><Input type="file" accept=".csv,.xlsx" disabled={busy} onChange={e=>{const file=e.target.files?.[0];if(!file)return;void run(async()=>{setSource(null);setPreview(null);const result=await readImport(file);if(alive.current){setSource(result);setSheet(0);setMapping(mappingFor(result.sheets[0].rows[0]));setPage(0);}});}}/></Field>
+        <Field label="거래 파일 선택" hint="UTF-8 CSV 또는 XLSX · 10MB · 최대 5,000건. 수식·매크로·외부 연결·병합 셀은 지원하지 않습니다."><FilePicker accept=".csv,.xlsx" disabled={busy} onChange={e=>{const file=e.target.files?.[0];if(!file)return;void run(async()=>{setSource(null);setPreview(null);const result=await readImport(file);if(alive.current){setSource(result);setSheet(0);setMapping(mappingFor(result.sheets[0].rows[0]));setPage(0);}});}}/></Field>
         {source&&current&&mapping?<>
           <p className="text-sm">{source.file.name} · {current.rows.length-1}건 · 원본 해시 <span className="break-all font-mono">{source.file.hash}</span></p>
           <Field label="가져올 시트"><Select value={sheet} disabled={busy} onChange={e=>choose(Number(e.target.value))}>{source.sheets.map((s,i)=><option key={i} value={i}>{s.name}</option>)}</Select></Field>

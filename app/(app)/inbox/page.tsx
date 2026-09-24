@@ -1,2 +1,2 @@
-import { redirect } from 'next/navigation';
-export default function Page() { redirect('/financing'); }
+import { WorkspacePage } from '../workspace/workspace-page';
+export default function Page() { return <WorkspacePage view="inbox" />; }

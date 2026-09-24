@@ -1,41 +1,29 @@
-@import "tailwindcss";
+@import "tailwindcss" source(none);
 
-/* Charts use the product palette, exact numeric labels and native touch targets. */
-.chart-switch { display: flex; padding: 3px; border: 1px solid var(--border); border-radius: 10px; background: var(--background); }
-.chart-switch button { min-width: 48px; min-height: 44px; padding: 0 10px; border-radius: 7px; font-size: 12px; font-weight: 600; }
-.chart-switch button[aria-pressed="true"] { background: var(--accent-soft); color: var(--accent); box-shadow: 0 1px 3px rgb(0 0 0 / 8%); }
-.chart-columns { display: grid; gap: 8px; }
-.chart-column { display: flex; min-width: 44px; flex-direction: column; align-items: stretch; padding: 4px; border-radius: 8px; text-align: center; }
-.chart-column:hover { background: var(--background); }
-.chart-plot { display: flex; height: 128px; align-items: flex-end; justify-content: center; border-bottom: 1px solid var(--border); background: repeating-linear-gradient(to top, transparent 0, transparent 31px, var(--border) 31px, var(--border) 32px); }
-.chart-plot > span { width: 65%; max-width: 48px; background: var(--accent); border-radius: 5px 5px 0 0; }
-.chart-due { min-height: 112px; }
-.chart-due:hover, .chart-due[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-soft); }
-.chart-due[aria-pressed="true"] { box-shadow: inset 0 0 0 1px var(--accent); }
-.chart-reset { min-height: 44px; padding: 0 8px; color: var(--accent); font-size: 13px; }
-.chart-reset:disabled { color: var(--muted); opacity: .65; }
-.transaction-chart :is(a, button):focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+@import "./product.css";
 
-/*
- * 회계 장부의 정돈된 밀도와 금융 서비스의 신뢰감을 함께 사용한다.
- * 장식보다 선·면·행 간격으로 계층을 만들고, 상태색에는 항상 텍스트를 함께 둔다.
- */
+/* Scan source only, not alternate Next build outputs used by isolated UI tests. */
+@source "./";
+@source "../components";
+@source "../lib";
+
+/* 모아크: 함께 모이는 기록, 잉크와 청록, 명확한 숫자. */
 
 :root {
   color-scheme: light;
-  --background: #f6f6f3;
+  --background: #f3f5f8;
   --surface: #ffffff;
-  --surface-raised: #fafbf9;
-  --surface-muted: #edf1ed;
-  --foreground: #1d2929;
-  --muted: #5c6967;
-  --subtle: #687674;
-  --border: #dce3de;
-  --border-strong: #bfcac3;
+  --surface-raised: #f8f9fc;
+  --surface-muted: #eaf0f6;
+  --foreground: #233247;
+  --muted: #617087;
+  --subtle: #607087;
+  --border: #dfe5ed;
+  --border-strong: #c5cedb;
 
-  --accent: #12685a;
-  --accent-hover: #0d5349;
-  --accent-soft: #e7f1ed;
+  --accent: #25685f;
+  --accent-hover: #1b514a;
+  --accent-soft: #e7f1ee;
   --accent-foreground: #ffffff;
 
   --ok: #087b5c;
@@ -45,7 +33,7 @@
   --danger: #b83246;
   --danger-soft: #fff0f1;
 
-  --inverse: #172623;
+  --inverse: #14283f;
   --inverse-foreground: #f7fafc;
   --inverse-muted: #b8c1c9;
   --overlay: rgb(15 23 31 / 52%);
@@ -67,20 +55,20 @@
 
 :root[data-theme="dark"] {
   color-scheme: dark;
-  --background: #0f1419;
-  --surface: #151b21;
-  --surface-raised: #1a2128;
-  --surface-muted: #202830;
+  --background: #111923;
+  --surface: #182330;
+  --surface-raised: #1d2b3a;
+  --surface-muted: #243345;
   --foreground: #f1f5f7;
   --muted: #a8b2bc;
   --subtle: #7f8b96;
-  --border: #29333c;
-  --border-strong: #3a4650;
+  --border: #2e3e51;
+  --border-strong: #45566b;
 
-  --accent: #7bdbca;
-  --accent-hover: #a0e9dc;
-  --accent-soft: #15362f;
-  --accent-foreground: #102b27;
+  --accent: #8dd3c1;
+  --accent-hover: #b3e4d8;
+  --accent-soft: #1e3b37;
+  --accent-foreground: #143b33;
 
   --ok: #63d4aa;
   --ok-soft: #12372d;
@@ -100,19 +88,19 @@
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]):not([data-theme="dark"]) {
     color-scheme: dark;
-    --background: #0f1419;
-    --surface: #151b21;
-    --surface-raised: #1a2128;
-    --surface-muted: #202830;
+    --background: #111923;
+    --surface: #182330;
+    --surface-raised: #1d2b3a;
+    --surface-muted: #243345;
     --foreground: #f1f5f7;
     --muted: #a8b2bc;
     --subtle: #7f8b96;
-    --border: #29333c;
-    --border-strong: #3a4650;
-    --accent: #7bdbca;
-    --accent-hover: #a0e9dc;
-    --accent-soft: #15362f;
-    --accent-foreground: #102b27;
+    --border: #2e3e51;
+    --border-strong: #45566b;
+    --accent: #8dd3c1;
+    --accent-hover: #b3e4d8;
+    --accent-soft: #1e3b37;
+    --accent-foreground: #143b33;
     --ok: #63d4aa;
     --ok-soft: #12372d;
     --warn: #f4c15d;
@@ -194,18 +182,6 @@ body {
   font-variant-numeric: tabular-nums;
 }
 
-/* 로그인에서는 서비스 설명보다 입력 동선을 먼저 보여준다. */
-.auth-page { background: var(--background); }
-.auth-panel .ui-card { border-color: var(--border-strong); box-shadow: 0 12px 36px rgb(14 34 29 / 5%); }
-.auth-panel .ui-card > div:first-child { padding: 24px 26px 20px; }
-.auth-panel .ui-card > div:nth-child(2) { padding: 24px 26px 28px; }
-.auth-panel .ui-card > div:last-child:not(:nth-child(2)) { padding-inline: 26px; }
-.auth-panel .ui-card h2 { font-size: 21px; letter-spacing: -.035em; }
-.auth-panel form { row-gap: 16px; }
-.auth-panel .ui-button[type="submit"] { margin-top: 6px; }
-.auth-panel input { min-height: 48px; }
-.workspace-shell .nav-link { padding-block: 8px; }
-.workspace-shell .ui-page-header { padding-bottom: 20px; border-bottom: 1px solid var(--border); }
 .readiness-details > summary { min-height: 36px; padding-block: 7px; }
 .mobile-navigation[open] > summary { margin-bottom: 4px; }
 .mobile-navigation > summary { min-height: 44px; padding-block: 10px; }
@@ -247,9 +223,6 @@ html:has(.platform-admin) { scroll-behavior: auto; }
   .admin-section-nav a { padding-inline: 22px; font-size: 14px; }
 }
 @media (max-width: 639px) {
-  .auth-panel .ui-card > div:first-child { padding: 22px 20px 18px; }
-  .auth-panel .ui-card > div:nth-child(2) { padding: 22px 20px 24px; }
-  .auth-panel .ui-card > div:last-child:not(:nth-child(2)) { padding-inline: 20px; }
   .admin-header-actions { display: grid; width: 100%; grid-template-columns: auto 1fr 1fr; gap: 4px; }
   .admin-header-actions a, .admin-header-actions button { font-size: 13px; white-space: nowrap; }
   .admin-header-actions > a, .admin-header-actions > form > button { justify-content: center; width: 100%; padding-inline: 4px; }
@@ -281,11 +254,11 @@ a,
 input,
 select {
   -webkit-tap-highlight-color: transparent;
-  font: inherit;
+  font-family: inherit;
 }
 
 button {
-  font: inherit;
+  font-family: inherit;
   transition:
     transform var(--motion-instant) var(--ease-press),
     opacity var(--motion-fast) var(--ease-standard),
@@ -350,7 +323,6 @@ button {
 
 .ui-badge {
   transform-origin: center;
-  animation: badge-in var(--motion-fast) var(--ease-out) both;
   transition:
     color var(--motion-fast) var(--ease-standard),
     background-color var(--motion-fast) var(--ease-standard),

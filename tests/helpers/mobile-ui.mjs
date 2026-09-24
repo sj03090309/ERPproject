@@ -40,9 +40,9 @@ async function noOverflow(page, label) {
     width: innerWidth,
     scrollWidth: document.documentElement.scrollWidth,
     visualWidth: visualViewport?.width,
-    offenders: [...document.querySelectorAll('main *, header *')]
-      .filter(element => element.getBoundingClientRect().right > innerWidth + 1 && element.getBoundingClientRect().width > 0)
-      .slice(0, 12).map(element => ({ tag: element.tagName, class: element.className, width: element.getBoundingClientRect().width })),
+    offenders: [...document.querySelectorAll('body *')]
+      .filter(element => !element.closest('.ui-table') && element.getBoundingClientRect().right > innerWidth && element.getBoundingClientRect().width > 0)
+      .slice(0, 20).map(element => ({ tag: element.tagName, class: element.className, width: element.getBoundingClientRect().width, right: element.getBoundingClientRect().right, text: element.textContent.slice(0, 60) })),
   }));
   if (layout.scrollWidth > layout.width) await page.screenshot({ path: '/tmp/erp-mobile-overflow.png' });
   assert.ok(layout.scrollWidth <= layout.width, `${label} overflows horizontally: ${JSON.stringify(layout)}`);
@@ -176,17 +176,19 @@ export async function checkMobileUI({ browser, engine, appBase, ignoreHTTPSError
     await noOverflow(operator, `${engine} incident controls`);
     await nav.getByRole('link', { name: '서비스 상태', exact: true }).tap();
     await expect(nav.locator('[aria-current="location"]')).toHaveText('서비스 상태');
-    await operator.getByText('화면 표시', { exact: true }).click();
+    // Also cover keyboard disclosure. In development the Next.js indicator
+    // occupies the same bottom-left corner as this footer's closed summary.
+    await operator.getByText('화면 표시', { exact: true }).press('Enter');
     await operator.getByRole('button', { name: '다크 모드', exact: true }).tap();
     await expect(operator.locator('html')).toHaveAttribute('data-theme', 'dark');
     await operator.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }));
     await expect(operator.locator('html')).not.toHaveAttribute('data-theme-transition');
-    await expect(operator.locator('body')).toHaveCSS('background-color', 'rgb(15, 20, 25)');
+    await expect(operator.locator('body')).toHaveCSS('background-color', 'rgb(17, 25, 35)');
     await operator.screenshot({ path: `/tmp/erp-mobile-${engine}-admin-dark.png` });
     await operator.getByRole('button', { name: '라이트 모드', exact: true }).tap();
     await expect(operator.locator('html')).toHaveAttribute('data-theme', 'light');
     await expect(operator.locator('html')).not.toHaveAttribute('data-theme-transition');
-    await expect(operator.locator('body')).toHaveCSS('background-color', 'rgb(246, 246, 243)');
+    await expect(operator.locator('body')).toHaveCSS('background-color', 'rgb(243, 245, 248)');
     await operator.screenshot({ path: `/tmp/erp-mobile-${engine}-admin-light.png` });
     await operator.emulateMedia({ reducedMotion: 'reduce' });
     await nav.getByRole('link', { name: '서비스 상태', exact: true }).tap();

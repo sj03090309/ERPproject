@@ -1,6 +1,8 @@
 'use client';
 
-import { useEffect, useMemo, useState, useTransition } from 'react';
+import { useMemo, useState, useTransition } from 'react';
+import { useWorkspaceState } from '@/components/use-workspace-state';
+import { WorkspaceSyncStatus } from '@/components/workspace-sync-status';
 import { Alert, Badge, Button, Card, Stat, Table } from '@/components/ui';
 import { DueChart } from '@/components/transaction-charts';
 import { aggregatePeriods, companyEvents, duePeriods, inPeriod } from '@/lib/security/analytics';
@@ -47,23 +49,13 @@ const packageFiles = [
 ] as const;
 
 export function FinancePanel({ companyId, isAdmin }: { companyId: string; isAdmin: boolean }) {
-  const [state, setState] = useState<WorkspaceState | null>(null);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [dueFilter, setDueFilter] = useState<string | null>(null);
   const [notice, setNotice] = useState<{ tone: 'ok' | 'danger'; text: string } | null>(null);
   const [pending, start] = useTransition();
+  const { state, readAt, phase, error, refresh } = useWorkspaceState(companyId, !pending);
   const [referenceTime] = useState(() => Date.now());
-  const today = todayInKorea(referenceTime);
-
-  useEffect(() => {
-    let mounted = true;
-    workspaceRequest<WorkspaceState>('state')
-      .then((value) => { if (mounted) setState(value); })
-      .catch(() => {
-        if (mounted) setNotice({ tone: 'danger', text: '제출 자료 준비 상태를 불러오지 못했습니다.' });
-      });
-    return () => { mounted = false; };
-  }, [companyId]);
+  const today = todayInKorea(readAt ?? referenceTime);
 
   const supplierEvents = useMemo(() => companyEvents(state?.events ?? [], companyId, 'supplier'), [state, companyId]);
   const decisions = useMemo(
@@ -112,10 +104,20 @@ export function FinancePanel({ companyId, isAdmin }: { companyId: string; isAdmi
       setNotice(null);
       try {
         if (!selectedReady.length) throw new Error('제출할 거래를 선택해 주세요.');
-        const packets: SubmissionPacket[] = selectedReady.map((event) => ({
+        // Revalidate selected immutable records before exporting: another tab may
+        // have corrected or cancelled a delivery since the displayed snapshot.
+        const latest = await workspaceRequest<WorkspaceState>('state');
+        const latestDecisions = new Map(latest.decisions.map(decision => [decision.event_id, decision]));
+        const selectedCurrent = companyEvents(latest.events, companyId, 'supplier').filter(event => selected.has(event.id));
+        const exportDay = todayInKorea(Date.now());
+        if (selectedCurrent.length !== selected.size || selectedCurrent.some(event => !receivableReadiness(event, latestDecisions.get(event.id), exportDay).ready)) {
+          setSelected(new Set());
+          throw new Error('선택한 거래의 상태가 바뀌었습니다. 최신 현황을 확인하고 다시 선택해 주세요.');
+        }
+        const packets: SubmissionPacket[] = selectedCurrent.map((event) => ({
           event,
-          confirmation: decisions.get(event.id)!,
-          lineage: collectLineage(event, state?.events ?? []),
+          confirmation: latestDecisions.get(event.id)!,
+          lineage: collectLineage(event, latest.events),
         }));
         const { createFinancingSubmissionArchive } = await import('@/lib/security/financing-submission');
         const result = await createFinancingSubmissionArchive(packets, new Date().toISOString(), companyId);
@@ -135,34 +137,32 @@ export function FinancePanel({ companyId, isAdmin }: { companyId: string; isAdmi
   }
 
   if (!state) {
-    return <>{notice ? <Alert tone="danger">{notice.text}</Alert> : <p role="status">매출채권 준비 상태를 확인하는 중…</p>}</>;
+    return <><WorkspaceSyncStatus readAt={readAt} phase={phase} refresh={refresh} />{error ? <Alert tone="danger">{error}</Alert> : <p role="status">매출채권 준비 상태를 확인하는 중…</p>}</>;
   }
 
   return (
     <div className="space-y-5">
+      <WorkspaceSyncStatus readAt={readAt} phase={phase} refresh={refresh} />
+      {error ? <Alert tone="danger">{error} 이전 조회 결과를 표시하고 있습니다.</Alert> : null}
       {notice ? <Alert tone={notice.tone}>{notice.text}</Alert> : null}
       {state.truncated ? <Alert tone="warn">최근 1,000건만 표시합니다. 합계는 전체 장부 합계가 아니며, 이전 정정 이력이 없는 거래는 제출 묶음을 만들 수 없습니다.</Alert> : null}
 
-      <section className="overflow-hidden rounded-2xl border border-line bg-surface shadow-[var(--shadow-card)]" aria-labelledby="submission-title">
+      <section className="finance-overview" aria-labelledby="submission-title">
         <div className="grid gap-5 px-5 py-5 sm:px-7 sm:py-6 lg:grid-cols-[minmax(0,1fr)_auto] lg:items-end">
           <div>
-            <div className="mb-3 flex flex-wrap gap-2">
-              <Badge tone="ok">자동 점검</Badge>
-              <Badge tone="neutral">외부 API 미사용</Badge>
-            </div>
-            <h2 id="submission-title" className="text-[22px] font-bold tracking-[-0.025em] sm:text-[26px]">
-              확인된 거래만 하나의 제출 묶음으로
+            <h2 id="submission-title" className="text-[17px] font-bold tracking-[-0.025em]">
+              제출 준비 현황
             </h2>
             <p className="mt-2 max-w-2xl text-[14px] leading-6 text-muted">
-              플랫폼이 납품일·상대방 확인·원본 해시·만기를 점검합니다. 생성된 파일은 기업이 내려받아 원하는 금융기관에 직접 제출합니다.
+              거래 확인·원본 연결·지급예정일을 점검해 제출 가능한 자료를 정리합니다.
             </p>
           </div>
           <div className="rounded-xl border border-line bg-background px-4 py-3 text-[12px] leading-5 text-muted lg:max-w-[260px]">
-            <p className="font-bold text-foreground">자동 전송 없음</p>
-            <p className="mt-1">은행 계정·API 키·수신 담당자 정보를 받지 않습니다.</p>
+            <p className="font-bold text-foreground">금융기관 제출은 회사가 직접</p>
+            <p className="mt-1">파일을 내려받은 뒤 원하는 제출처에 전달하세요.</p>
           </div>
         </div>
-        <div className="grid border-t border-line sm:grid-cols-3">
+        <div className="submission-summary-stats grid border-t border-line sm:grid-cols-3">
           <Stat label="등록 매출채권" value={formatRecordAmount(sumRecordAmounts(supplierEvents.map((event) => event.amount)))} hint={`${supplierEvents.length}건 · 지급 여부는 별도 확인`} />
           <Stat label="상대방 확인 완료" value={formatRecordAmount(sumRecordAmounts(confirmed.map((event) => event.amount)))} hint={`${confirmed.length}건`} />
           <Stat label="제출 준비 완료" value={formatRecordAmount(sumRecordAmounts(ready.map((event) => event.amount)))} hint={`${ready.length}건 · 금융 승인 의미 아님`} tone="ok" />

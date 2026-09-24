@@ -5,6 +5,7 @@ const paths: Record<string, string> = {
   items: 'm12 3 9 5-9 5-9-5 9-5ZM3 8v9l9 5 9-5V8M12 13v9',
   'tax-invoices': 'M6 3h9l4 4v14H5V3Zm8 0v5h5M8 12h8m-8 4h6',
   evidence: 'M3 7h7l2-3h8a1 1 0 0 1 1 1v14H3V7Zm7 6 2 2 4-4',
+  inbox: 'M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4',
   deliveries: 'm5 12 4 4L19 6M4 21h16',
   financing: 'M12 16V3m-5 5 5-5 5 5M4 14v7h16v-7',
   audit: 'M4 4h16v17H4V4Zm4 5h8m-8 4h8m-8 4h5',

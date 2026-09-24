@@ -1,6 +1,8 @@
 'use server';
 
 import { redirect } from 'next/navigation';
+import { cookies } from 'next/headers';
+import { LOGIN_PREFERENCE_COOKIE, LOGIN_COOKIE_SECONDS } from '@/lib/security/login-preference';
 import { cache } from 'react';
 import { AuthWeakPasswordError, type AuthError } from '@supabase/supabase-js';
 import { z } from 'zod';
@@ -222,11 +224,12 @@ function describeWeakPassword(error: AuthError): string {
   return detail ? `비밀번호 요건 미달: ${detail}` : '비밀번호가 보안 요건을 만족하지 않습니다.';
 }
 
-export async function signIn(input: CredentialsInput): Promise<ActionResult<null>> {
+export async function signIn(input: CredentialsInput, remember = false): Promise<ActionResult<null>> {
   const parsed = parseInput(credentialsSchema, input);
   if (!parsed.ok) return parsed;
 
-  const supabase = await createSupabaseServerClient();
+  const persistent = remember === true;
+  const supabase = await createSupabaseServerClient(persistent);
   const { error } = await supabase.auth.signInWithPassword({
     email: parsed.data.email,
     password: parsed.data.password,
@@ -239,6 +242,7 @@ export async function signIn(input: CredentialsInput): Promise<ActionResult<null
     return fail('UNEXPECTED', '로그인 보안 세션을 시작하지 못했습니다. 다시 시도해 주세요.');
   }
 
+  (await cookies()).set(LOGIN_PREFERENCE_COOKIE, persistent ? '1' : '0', { path: '/', sameSite: 'lax', secure: process.env.NODE_ENV === 'production', maxAge: persistent ? LOGIN_COOKIE_SECONDS : undefined });
   return ok(null);
 }
 
@@ -270,6 +274,7 @@ export async function signUp(input: SignUpInput): Promise<ActionResult<SignUpRes
 export async function signOut(): Promise<void> {
   const supabase = await createSupabaseServerClient();
   await supabase.auth.signOut({ scope: 'local' });
+  (await cookies()).delete(LOGIN_PREFERENCE_COOKIE);
   redirect('/login');
 }
 

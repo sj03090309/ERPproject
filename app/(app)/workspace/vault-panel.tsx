@@ -1,7 +1,11 @@
 'use client';
 import { useEffect, useRef, useState, useTransition } from 'react';
 import dynamic from 'next/dynamic';
-import { Alert, Button, Card, Field, Input, Select, Table } from '@/components/ui';
+import { CopyButton } from '@/components/copy-button';
+import { DraftForm } from '@/components/draft-form';
+import { FilePicker } from '@/components/file-picker';
+import { DataTable } from '@/components/data-table';
+import { Alert, Button, Card, Field, Input, Select } from '@/components/ui';
 import { createSupabaseBrowserClient } from '@/lib/supabase/client';
 import { workspaceRequest } from '@/lib/security/api';
 import { multiplyMoney } from '@/lib/security/workspace';
@@ -33,10 +37,17 @@ export function VaultPanel({ companyId, userId, isAdmin, view }: { companyId:str
   const [restoreMode,setRestoreMode]=useState<'open'|'file'|'folder'>('open');
   const [localPresence,setLocalPresence]=useState<'checking'|'present'|'missing'|'error'>('checking');
   const [previous,setPrevious]=useState('');
+  const [copyFrom,setCopyFrom]=useState('');
+  const [draftDirty,setDraftDirty]=useState(false);
+  function chooseRecord(id:string, copy=false) {
+    if (draftDirty && !window.confirm('현재 작성 중인 내용을 바꾸고 다른 거래를 작성할까요?')) return;
+    setPrevious(copy ? '' : id); setCopyFrom(copy ? id : '');
+    requestAnimationFrame(() => document.querySelector('[data-draft-form]')?.scrollIntoView({block:'start',behavior:'auto'}));
+  }
   const [acknowledge,setAcknowledge]=useState(false);
   const generation=useRef(0);
   useEffect(()=>{let active=true;loadEnvelope(namespace).then(value=>{if(active)setLocalPresence(value?'present':'missing');}).catch(()=>{if(active)setLocalPresence('error');});return()=>{active=false;};},[namespace]);
-  function lock() { generation.current++;vaultRef.current=null;setVault(null);setPrevious(''); }
+  function lock() { generation.current++;vaultRef.current=null;setVault(null);setPrevious('');setCopyFrom(''); }
   function activate(v:OpenVault) { vaultRef.current=v;setVault(v); }
   useEffect(()=>{
     let timer:ReturnType<typeof setTimeout>;
@@ -109,6 +120,7 @@ export function VaultPanel({ companyId, userId, isAdmin, view }: { companyId:str
   function addRecord(event:React.FormEvent<HTMLFormElement>) {
     event.preventDefault();const formElement=event.currentTarget;const form=new FormData(formElement);
     const get=(key:string)=>String(form.get(key)??'').trim();
+    const rejectField=(name:string,message:string):never=>{const field=formElement.elements.namedItem(name);if(field instanceof HTMLInputElement){field.setCustomValidity(message);field.reportValidity();}throw new Error(message);};
     run(async()=>{
       const current=vaultRef.current;if(!current)return;
       await workspaceRequest('client_event',{action:'vault.unlocked'}); // Verify current membership before saving.
@@ -132,7 +144,7 @@ export function VaultPanel({ companyId, userId, isAdmin, view }: { companyId:str
         const reasonCode=prior?(get('reasonCode')==='cancellation'?'cancellation':'correction'):'initial';
         const quantity=get('quantity');const unitPrice=get('unitPrice');
         multiplyMoney(quantity,unitPrice);
-        if(Number(quantity)<=0)throw new Error('수량은 0보다 커야 합니다.');
+        if(Number(quantity)<=0)rejectField('quantity','수량은 0보다 커야 합니다.');
         if(prior&&!get('reason'))throw new Error('정정 사유를 입력해 주세요. 사유 원문은 기기에만 저장됩니다.');
         const files=form.getAll('file').filter((file):file is File=>file instanceof File&&!!file.name);
         const selectedIds=new Set(form.getAll('documentId').map(String));
@@ -143,7 +155,7 @@ export function VaultPanel({ companyId, userId, isAdmin, view }: { companyId:str
           quantity,unitPrice,date:get('date'),dueDate:get('dueDate'),memo:get('memo'),reason:get('reason'),
           previousId:prior?.id??null,reasonCode,nonce:bytesToBase64(crypto.getRandomValues(new Uint8Array(32))),attachments,
           createdAt:new Date().toISOString(),published:false};
-        if(tx.dueDate<tx.date)throw new Error('만기일은 거래일 이후여야 합니다.');
+        if(tx.dueDate<tx.date)rejectField('dueDate','지급예정일은 거래일 이후여야 합니다.');
         if(prior&&!prior.published&&prior.kind==='outbound')throw new Error('이전 거래의 최소정보를 먼저 등록해 주세요.');
         const data={...current.data,transactions:[...current.data.transactions,tx]};
         const superseded=new Set(data.transactions.flatMap(t=>t.previousId?[t.previousId]:[]));
@@ -154,9 +166,14 @@ export function VaultPanel({ companyId, userId, isAdmin, view }: { companyId:str
         }
         if(balance<0n)throw new Error('기기에 기록된 재고가 부족합니다. 입고·이관 자료를 확인해 주세요.');
         await persist(data,'transaction.created',tx.id);
-        if(kind==='outbound')await publish(tx);
+        // The local transaction now exists. A publish failure must not leave a
+        // draft that could create a second transaction on the next submission.
+        formElement.reset();setPrevious('');setCopyFrom('');
+        if(kind==='outbound'){
+          try{await publish(tx);}catch{setNotice('기기에 저장했습니다. 서버 등록은 완료되지 않았습니다. 목록의 ‘등록 재시도’를 눌러 주세요.');return;}
+        }
       }
-      formElement.reset();setPrevious('');setNotice('기기에 암호화해 저장했습니다.');
+      formElement.reset();setPrevious('');setCopyFrom('');setNotice('기기에 암호화해 저장했습니다.');
     });
   }
   function backup(){run(async()=>{
@@ -247,6 +264,9 @@ export function VaultPanel({ companyId, userId, isAdmin, view }: { companyId:str
   }
   const superseded=new Set(data.transactions.flatMap(t=>t.previousId?[t.previousId]:[]));
   const today=new Date().toISOString().slice(0,10);
+  const copied=data.transactions.find(transaction=>transaction.id===copyFrom);
+  const recentItemIds=[...new Set(data.transactions.toReversed().map(transaction=>transaction.itemId))].slice(0,5);
+  const recentPartnerIds=[...new Set(data.transactions.toReversed().map(transaction=>transaction.partnerId).filter(Boolean))].slice(0,5);
   return <div className="space-y-5">
     <div className="flex flex-wrap items-center gap-3"><span className="text-sm text-muted">이 기기에 암호화 저장 · 연결한 회사 폴더에는 암호문만 자동 백업 · 화면을 벗어나거나 5분간 미사용 시 잠금</span><Button variant="secondary" onClick={backup} disabled={pending}>암호화 백업</Button><Button variant="secondary" onClick={lock}>잠금</Button></div>
     {folderWarning?<Alert tone="warn">{folderWarning}</Alert>:null}
@@ -255,34 +275,36 @@ export function VaultPanel({ companyId, userId, isAdmin, view }: { companyId:str
     {view==='dashboard'?<Card title="기기 자료"><p>품목 {data.items.length}개 · 거래처 {data.partners.length}개 · 입출고 이력 {data.transactions.length}건 · 별도 증빙 {data.documents.length}개</p><p className="mt-2 text-muted">기업의 모든 기기를 합친 수치가 아닙니다. 자료를 옮길 때는 암호화 백업을 사용하세요.</p></Card>:null}
     {view!=='dashboard'&&view!=='imports'?<div className="grid grid-cols-1 gap-5 lg:grid-cols-[minmax(0,1fr)_360px]">
       <div className="min-w-0 space-y-3">
-        {view==='items'?<Table head={<><th>품목</th><th>코드</th><th>단위</th><th>규격</th></>}>{data.items.map(i=><tr key={i.id}><td>{i.name}</td><td>{i.code}</td><td>{i.unit}</td><td>{i.spec}</td></tr>)}</Table>:null}
-        {view==='partners'?<Table head={<><th>거래처</th><th>사업자번호</th><th>연락처</th><th>계약 조건</th></>}>{data.partners.map(p=><tr key={p.id}><td>{p.name}</td><td>{p.businessNumber}</td><td>{p.contact}</td><td>{p.terms}</td></tr>)}</Table>:null}
-        {view==='inventory'?<Table head={<><th>거래일·품목</th><th>수량·단가</th><th>상태</th><th>작업</th></>}>{data.transactions.toReversed().map(t=><tr key={t.id}>
+        {view==='items'?<DataTable storageKey={`moarc:table:v1:${namespace}:${view}`} head={<><th>품목</th><th>코드</th><th>단위</th><th>규격</th></>}>{data.items.map(i=><tr key={i.id}><td>{i.name}</td><td><span className="inline-flex items-center gap-1">{i.code}<CopyButton value={i.code} label="품목코드" compact /></span></td><td>{i.unit}</td><td>{i.spec}</td></tr>)}</DataTable>:null}
+        {view==='partners'?<DataTable storageKey={`moarc:table:v1:${namespace}:${view}`} head={<><th>거래처</th><th>사업자번호</th><th>연락처</th><th>계약 조건</th></>}>{data.partners.map(p=><tr key={p.id}><td>{p.name}</td><td><span className="inline-flex items-center gap-1">{p.businessNumber}<CopyButton value={p.businessNumber} label="사업자번호" compact /></span></td><td>{p.contact}</td><td>{p.terms}</td></tr>)}</DataTable>:null}
+        {view==='inventory'?<DataTable storageKey={`moarc:table:v1:${namespace}:${view}`} head={<><th>거래일·품목</th><th>수량·단가</th><th>상태</th><th>작업</th></>}>{data.transactions.toReversed().map(t=><tr key={t.id}>
           <td>{t.date}<p>{data.items.find(i=>i.id===t.itemId)?.name}</p><p className="text-sm text-muted">{t.kind==='inbound'?'입고':t.kind==='adjustment'?'재고조정':'출고'} · {data.partners.find(p=>p.id===t.partnerId)?.name}</p></td>
           <td>{t.quantity} × {t.unitPrice}<p>{t.reason}</p></td><td>{superseded.has(t.id)?'정정 전 기록':t.reasonCode==='cancellation'?'취소':t.kind==='inbound'?'기기 보관':t.published?'최소정보 등록됨':'서버 등록 대기'}</td>
           <td><div className="flex flex-wrap gap-2">{!t.published&&t.kind==='outbound'?<Button size="sm" disabled={pending} onClick={()=>run(()=>publish(t))}>등록 재시도</Button>:null}
-            {!superseded.has(t.id)&&t.reasonCode!=='cancellation'?<Button size="sm" variant="secondary" onClick={()=>setPrevious(t.id)}>정정</Button>:null}
+            {!superseded.has(t.id)&&t.reasonCode!=='cancellation'?<Button size="sm" variant="secondary" onClick={()=>chooseRecord(t.id)}>정정</Button>:null}
+            {t.kind!=='adjustment'&&t.reasonCode!=='cancellation'?<Button size="sm" variant="secondary" onClick={()=>chooseRecord(t.id,true)}>이 거래로 새로 작성</Button>:null}
             {t.attachments.map(a=><Button key={a.id} size="sm" variant="secondary" onClick={()=>downloadAttachment(a)}>{a.name}</Button>)}</div></td>
-        </tr>)}</Table>:null}
+        </tr>)}</DataTable>:null}
         {view==='tax-invoices'||view==='evidence'?<DocumentList files={data.documents} pending={pending} onDownload={downloadAttachment}/>:null}
       </div>
-      <Card title={previous?'변경 이력 추가':'기기 자료 추가'}><form method="dialog" onSubmit={addRecord} className="space-y-3" key={`${view}:${previous}`}>
+      <Card title={previous?'변경 이력 추가':copyFrom?'이전 거래로 새 기록 작성':'기기 자료 추가'}><DraftForm key={`${view}:${previous}:${copyFrom}`} busy={pending} initialDirty={!!copyFrom} onDirtyChange={setDraftDirty} scope={`${namespace}:${vault.envelope.salt}:${view}:${previous}`} encryptionKey={vault.key} onSubmit={addRecord}>
         {view==='items'?<><Field label="품목명"><Input name="name" required maxLength={1000}/></Field><Field label="품목코드"><Input name="code" maxLength={1000}/></Field><Field label="단위"><Input name="unit" defaultValue="EA" maxLength={1000}/></Field><Field label="규격"><Input name="spec" maxLength={1000}/></Field></>:null}
         {view==='partners'?<><Field label="거래처명"><Input name="name" required maxLength={1000}/></Field><Field label="사업자등록번호"><Input name="number" inputMode="numeric" pattern="[0-9]{10}" maxLength={10} required/></Field><Field label="연락처"><Input name="contact" maxLength={1000}/></Field><Field label="계약 조건"><Input name="terms" maxLength={1000}/></Field></>:null}
         {view==='inventory'?<>
-          {previous?<><Alert>기존 기록을 유지하고 새 기록을 추가합니다. 정정된 기록은 상대방의 새 확인을 받은 뒤 제출 자료에 포함됩니다.</Alert><Field label="변경 유형"><Select name="reasonCode"><option value="correction">정정</option><option value="cancellation">취소</option></Select></Field><Field label="변경 사유"><Input name="reason" required maxLength={1000}/></Field><Button type="button" variant="secondary" onClick={()=>setPrevious('')}>새 거래로 전환</Button></>:<>
-          <Field label="구분"><Select name="kind"><option value="inbound">입고</option><option value="outbound">출고·납품</option></Select></Field>
-          <Field label="품목"><Select name="itemId" required><option value="">선택</option>{data.items.map(i=><option key={i.id} value={i.id}>{i.name}</option>)}</Select></Field>
-          <Field label="거래처"><Select name="partnerId" required><option value="">선택</option>{data.partners.map(p=><option key={p.id} value={p.id}>{p.name}</option>)}</Select></Field></>}
-          <Field label="수량"><Input name="quantity" inputMode="decimal" required/></Field><Field label="단가"><Input name="unitPrice" inputMode="decimal" required/></Field>
+          {copied?<><Alert>품목·거래처·수량·단가를 가져왔습니다. 날짜와 금액을 확인하고 원본 증빙을 다시 연결해 주세요.</Alert><label className="flex min-h-11 items-start gap-2 text-sm"><input name="copyReviewed" type="checkbox" required className="mt-1"/>새 거래의 날짜와 금액을 확인했습니다.</label><Button type="button" variant="secondary" onClick={()=>chooseRecord('')}>빈 양식으로 전환</Button></>:null}
+          {previous?<><Alert>기존 기록을 유지하고 새 기록을 추가합니다. 정정된 기록은 상대방의 새 확인을 받은 뒤 제출 자료에 포함됩니다.</Alert><Field label="변경 유형"><Select name="reasonCode"><option value="correction">정정</option><option value="cancellation">취소</option></Select></Field><Field label="변경 사유"><Input name="reason" required maxLength={1000}/></Field><Button type="button" variant="secondary" onClick={()=>chooseRecord('')}>새 거래로 전환</Button></>:<>
+          <Field label="구분"><Select name="kind" defaultValue={copied?.kind}><option value="inbound">입고</option><option value="outbound">출고·납품</option></Select></Field>
+          <Field label="품목"><Select name="itemId" defaultValue={copied?.itemId??''} required><option value="">선택</option>{recentItemIds.length?<optgroup label="최근 사용">{recentItemIds.map(id=>data.items.find(item=>item.id===id)).filter(Boolean).map(item=><option key={item!.id} value={item!.id}>{item!.name}</option>)}</optgroup>:null}<optgroup label="전체 품목">{data.items.filter(item=>!recentItemIds.includes(item.id)).map(i=><option key={i.id} value={i.id}>{i.name}</option>)}</optgroup></Select></Field>
+          <Field label="거래처"><Select name="partnerId" defaultValue={copied?.partnerId??''} required><option value="">선택</option>{recentPartnerIds.length?<optgroup label="최근 사용">{recentPartnerIds.map(id=>data.partners.find(partner=>partner.id===id)).filter(Boolean).map(partner=><option key={partner!.id} value={partner!.id}>{partner!.name}</option>)}</optgroup>:null}<optgroup label="전체 거래처">{data.partners.filter(partner=>!recentPartnerIds.includes(partner.id)).map(p=><option key={p.id} value={p.id}>{p.name}</option>)}</optgroup></Select></Field></>}
+          <Field label="수량"><Input name="quantity" defaultValue={copied?.quantity} inputMode="decimal" pattern="[0-9]+(\.[0-9]{1,4})?" required/></Field><Field label="단가"><Input name="unitPrice" defaultValue={copied?.unitPrice} inputMode="decimal" pattern="[0-9]+(\.[0-9]{1,4})?" required/></Field>
           <Field label="거래일"><Input name="date" type="date" defaultValue={today} required/></Field><Field label="지급예정일"><Input name="dueDate" type="date" defaultValue={today} required/></Field>
-          <Field label="기기 보관 메모"><Input name="memo" maxLength={1000}/></Field><Field label="원본 증빙 (선택)" hint={DOCUMENT_HELP}><Input name="file" type="file" multiple accept={DOCUMENT_ACCEPT}/></Field>
+          <Field label="기기 보관 메모"><Input name="memo" defaultValue={copied?.memo} maxLength={1000}/></Field><Field label="원본 증빙 (선택)" hint={DOCUMENT_HELP}><FilePicker name="file" multiple accept={DOCUMENT_ACCEPT}/></Field>
           {data.documents.length?<details><summary className="cursor-pointer text-sm">이미 보관한 원본 연결</summary><div className="mt-2 max-h-40 space-y-2 overflow-y-auto">{data.documents.map(file=><label key={file.id} className="flex items-start gap-2 break-all text-sm"><input name="documentId" type="checkbox" value={file.id} className="mt-1"/>{file.name}</label>)}</div></details>:null}
           <p className="text-xs text-muted">출고 시 서버로 보내는 정보: 거래 당사자, 합계금액, 거래일, 지급예정일, 정정 관계, 해시. 품목·수량·단가·메모·파일은 보내지 않습니다.</p>
         </>:null}
-        {view==='tax-invoices'||view==='evidence'?<><Field label="기기에 보관할 원본" hint={DOCUMENT_HELP}><Input name="file" type="file" multiple accept={DOCUMENT_ACCEPT} required/></Field><p className="text-sm text-muted">선택한 파일은 변환 없이 이 기기에만 암호화해 보관합니다. 파일 내용과 이름은 서버나 외부 뷰어로 전송하지 않습니다.</p><p className="text-sm text-muted">같은 이름의 수정본은 별도 원본으로 추가됩니다. 보관한 문서는 입출고에서 거래에 연결할 수 있습니다.</p></>:null}
+        {view==='tax-invoices'||view==='evidence'?<><Field label="기기에 보관할 원본" hint={DOCUMENT_HELP}><FilePicker name="file" multiple accept={DOCUMENT_ACCEPT} required/></Field><p className="text-sm text-muted">선택한 파일은 변환 없이 이 기기에만 암호화해 보관합니다. 파일 내용과 이름은 서버나 외부 뷰어로 전송하지 않습니다.</p><p className="text-sm text-muted">같은 이름의 수정본은 별도 원본으로 추가됩니다. 보관한 문서는 입출고에서 거래에 연결할 수 있습니다.</p></>:null}
         <Button disabled={pending}>{pending?'처리 중…':'암호화해 저장'}</Button>
-      </form></Card>
+      </DraftForm></Card>
     </div>:null}
     {isAdmin?<details className="rounded border border-line p-4"><summary className="cursor-pointer font-medium">기존 서버 자료 이관</summary><div className="mt-4 space-y-4">
       <p className="text-sm text-muted">기존 ERP 자료를 읽기 전용으로 가져옵니다. 품목·거래처·입출고는 이 기기의 장부로 옮기고, 원래 이력도 백업에 보존합니다. 서버 증빙 재등록은 별도로 선택합니다. 서버 삭제 전 전체 기업의 이관 및 원본 복구 검증이 필요합니다.</p>

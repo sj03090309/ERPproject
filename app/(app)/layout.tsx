@@ -1,8 +1,14 @@
 import Link from 'next/link';
+import { headers } from 'next/headers';
+import { safeReturnPath } from '@/lib/security/return-path';
+import { WorkspaceShortcuts } from '@/components/workspace-shortcuts';
 import { redirect } from 'next/navigation';
 import { getSessionProfile, signOut } from '@/app/actions/auth';
 import { RouteMotion } from '@/components/route-motion';
-import { Badge, COMPANY_TYPE_LABEL, formatBusinessNumber } from '@/components/ui';
+import { COMPANY_TYPE_LABEL, formatBusinessNumber } from '@/components/ui';
+import { Brand } from '@/components/brand';
+import { BRAND } from '@/lib/brand';
+import { AppearanceSetting } from '@/components/appearance-setting';
 import { NavLink } from './nav-link';
 import { MobileNavigation } from './mobile-navigation';
 import { SessionGuard } from '@/components/session-guard';
@@ -23,6 +29,7 @@ function businessNav(isAdmin: boolean): NavGroup[] {
       { href: '/evidence', label: '원본 보관' },
     ] },
     { label: '확인과 제출', items: [
+      { href: '/inbox', label: '내 업무 알림' },
       { href: '/deliveries', label: '납품 확인' },
       { href: '/financing', label: '제출 자료' },
       { href: '/audit', label: '이용 기록' },
@@ -34,9 +41,11 @@ function businessNav(isAdmin: boolean): NavGroup[] {
 export default async function AppLayout({ children }: LayoutProps<'/'>) {
   const session = await getSessionProfile();
 
-  if (!session.authenticated) redirect('/login');
+  const returnTo = safeReturnPath((await headers()).get('x-workspace-path'));
+  const next = returnTo ? `?next=${encodeURIComponent(returnTo)}` : '';
+  if (!session.authenticated) redirect(`/login${next}`);
   if (session.requiresReauthentication) redirect('/session-recovery');
-  if (session.requiresMfa) redirect('/mfa');
+  if (session.requiresMfa) redirect(`/mfa${next}`);
   if (session.platformAdmin) redirect('/platform-admin');
   if (session.suspended) redirect('/suspended');
   if (!session.profile) redirect('/onboarding');
@@ -48,7 +57,7 @@ export default async function AppLayout({ children }: LayoutProps<'/'>) {
   const mobileNav = navGroups.flatMap((group) => group.items);
 
   return (
-    <div className="workspace-shell min-h-full lg:grid lg:grid-cols-[224px_minmax(0,1fr)]">
+    <div className="workspace-shell">
       <SessionGuard />
       <a
         href="#main-content"
@@ -57,38 +66,20 @@ export default async function AppLayout({ children }: LayoutProps<'/'>) {
         본문으로 바로가기
       </a>
 
-      <aside className="sticky top-0 hidden h-dvh flex-col border-r border-line bg-surface px-3 py-4 lg:flex">
-        <Link href="/dashboard" prefetch={false} className="flex items-center gap-3 px-3 py-2.5">
-          <span
-            className="grid size-9 place-items-center rounded-[10px] border border-accent bg-accent text-[15px] font-bold text-accent-foreground shadow-[0_5px_14px_rgb(36_107_221/20%)]"
-            aria-hidden
-          >
-            납
-          </span>
-          <span>
-            <span className="block text-[20px] font-bold tracking-[-0.04em]">납품<span className="ml-2 text-[11px] font-medium tracking-normal text-subtle">기업 작업실</span></span>
-            <span className="block text-[11px] font-medium text-subtle">거래를 기록하고, 신뢰를 잇다</span>
-          </span>
+      <aside className="workspace-sidebar sticky top-0 hidden h-dvh flex-col border-r px-2 py-5 lg:flex">
+        <Link href="/dashboard" prefetch={false} aria-label={`${BRAND.name} 홈`}>
+          <Brand />
         </Link>
 
-        <div className="mx-2 mt-4 rounded-xl bg-background px-3 py-3">
-          <p className="truncate text-[14px] font-bold">{profile.company.name}</p>
-          <div className="mt-2 flex flex-wrap items-center gap-1.5">
-            <Badge tone="neutral">
-              {COMPANY_TYPE_LABEL[profile.company.company_type]}
-              {profile.company.tier ? ` · ${profile.company.tier}차` : ''}
-            </Badge>
-            <Badge tone={isAdmin ? 'accent' : 'neutral'}>{isAdmin ? '관리자' : '담당자'}</Badge>
-          </div>
-          <p className="mono mt-2 text-[11px] text-subtle">
-            {formatBusinessNumber(profile.company.business_registration_number)}
-          </p>
+        <div className="workspace-company">
+          <p className="workspace-company-name truncate" title={profile.company.name}>{profile.company.name}</p>
+          <p className="workspace-company-meta">{COMPANY_TYPE_LABEL[profile.company.company_type]}{profile.company.tier ? ` · ${profile.company.tier}차` : ''} · {isAdmin ? '관리자' : '담당자'}</p>
         </div>
 
-        <nav className="mt-4 min-h-0 flex-1 overflow-y-auto overscroll-contain" aria-label="주요 메뉴">
+        <nav className="min-h-0 flex-1 overflow-y-auto overscroll-contain" aria-label="주요 메뉴">
           {navGroups.map((group) => (
             <div key={group.label} className="mb-3">
-              <p className="mb-1.5 px-3.5 text-[11px] font-semibold text-subtle">{group.label}</p>
+              <p className="nav-group-label">{group.label}</p>
               <ul className="space-y-0.5">
                 {group.items.map((item) => (
                   <li key={item.href}><NavLink href={item.href}>{item.label}</NavLink></li>
@@ -98,15 +89,15 @@ export default async function AppLayout({ children }: LayoutProps<'/'>) {
           ))}
         </nav>
 
-        <div className="mt-3 flex items-center justify-between gap-2 border-t border-line px-3 pt-3">
-          <div className="min-w-0">
+        <div className="workspace-user">
+          <span className="workspace-avatar" aria-hidden="true">{profile.name.slice(0, 1)}</span>
+          <div className="min-w-0 flex-1">
             <p className="truncate text-[13px] font-semibold">{profile.name}</p>
-            <p className="text-[11px] text-subtle">{isAdmin ? '관리자' : '담당자'}</p>
+            <p className="mt-0.5 text-[11px] text-muted">{isAdmin ? '기업 관리자' : '업무 담당자'}</p>
           </div>
           <form action={signOut}>
             <button
               type="submit"
-              className="rounded-lg px-2 py-1.5 text-[12px] font-semibold text-muted hover:bg-background hover:text-foreground"
             >
               로그아웃
             </button>
@@ -115,13 +106,18 @@ export default async function AppLayout({ children }: LayoutProps<'/'>) {
       </aside>
 
       <div className="flex min-h-dvh min-w-0 flex-col">
+        <div className="workspace-toolbar">
+          <div className="workspace-toolbar-start"><strong>{profile.company.name}</strong><span className="tnum">{formatBusinessNumber(profile.company.business_registration_number)}</span></div>
+          <div className="workspace-toolbar-end"><WorkspaceShortcuts scope={`${profile.company.id}:${profile.userId}`} menus={mobileNav} /><Link href="/trust">서비스 안내</Link><AppearanceSetting /></div>
+        </div>
         <header className="sticky top-0 z-30 border-b border-line bg-surface lg:hidden">
           <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3">
-            <div className="min-w-0">
-              <p className="truncate text-[15px] font-bold">{profile.company.name}</p>
-              <p className="text-[11px] text-subtle">기기 암호화 보관 · {isAdmin ? '관리자' : '담당자'}</p>
+            <div className="mobile-workspace-identity">
+              <Link href="/dashboard" prefetch={false} aria-label={`${BRAND.name} 홈`}><Brand compact /></Link>
+              <p className="truncate text-[12px] text-muted" title={profile.company.name}>{profile.company.name} · {isAdmin ? '관리자' : '담당자'}</p>
             </div>
             <div className="flex items-center gap-2">
+              <WorkspaceShortcuts scope={`${profile.company.id}:${profile.userId}`} menus={mobileNav} />
               <form action={signOut}>
                 <button type="submit" className="min-h-11 rounded-[10px] border border-line bg-surface px-3 text-[12px] font-semibold">
                   로그아웃
@@ -140,16 +136,14 @@ export default async function AppLayout({ children }: LayoutProps<'/'>) {
 
         <main
           id="main-content"
-          className="mx-auto w-full max-w-[1240px] flex-1 px-4 py-7 sm:px-6 sm:py-9 xl:px-10"
+          className="workspace-content"
         >
           <RouteMotion>{children}</RouteMotion>
         </main>
 
-        <footer className="px-4 pb-7 text-center text-[12px] leading-5 text-subtle">
-          원본·단가·품목 상세와 복호화 키는 플랫폼에 저장하지 않습니다.{' '}
-          <Link href="/audit" prefetch={false} className="font-semibold text-accent hover:underline">이용 기록 확인</Link>
-          {' · '}
-          <Link href="/trust" prefetch={false} className="font-semibold text-accent hover:underline">데이터 보호 방식</Link>
+        <footer className="workspace-footer">
+          <span>© {BRAND.englishName} · {BRAND.description}</span>
+          <nav aria-label="서비스 정보"><Link href="/audit" prefetch={false}>이용 기록</Link><Link href="/trust" prefetch={false}>데이터 보호 방식</Link></nav>
         </footer>
       </div>
     </div>
