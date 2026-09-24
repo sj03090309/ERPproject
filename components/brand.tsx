@@ -2,9 +2,9 @@ import Image from 'next/image';
 import profile from '@/public/brand/moarc-profile.png';
 import { BRAND } from '@/lib/brand';
 
-/** The approved two-arch identity; Next serves a correctly sized local image. */
+/** Serve the immutable asset directly; the service deployment has no image optimizer route. */
 export function BrandMark({ hero = false }: { hero?: boolean }) {
-  return <Image src={profile} alt="" aria-hidden="true" width={hero ? 176 : 48} height={hero ? 176 : 48} sizes={hero ? '176px' : '48px'} loading="eager" className={hero ? 'auth-emblem' : 'brand-mark'} />;
+  return <Image src={profile} unoptimized alt="" aria-hidden="true" width={hero ? 176 : 48} height={hero ? 176 : 48} sizes={hero ? '176px' : '48px'} loading="eager" className={hero ? 'auth-emblem' : 'brand-mark'} />;
 }
 
 export function Brand({ compact = false }: { compact?: boolean }) {
