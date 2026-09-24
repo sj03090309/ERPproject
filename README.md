@@ -65,12 +65,34 @@ NAPUM_BROWSER_ENGINE=webkit npm run test:browser
 ```sh
 npm run test:server:start
 npm run test:server:status
+npm run test:server:accounts
 npm run test:server:stop
 ```
 
 기본 주소는 `http://127.0.0.1:3000`이며, 로그 위치는 `npm run test:server:logs`로 확인합니다. 다른 포트가 필요하면 `NAPUM_TEST_SERVER_PORT=3100 npm run test:server:start`를 사용합니다. 터미널에서 로그를 직접 보며 작업할 때는 기존 `npm run dev:full`을 사용하고 `Ctrl+C`로 종료합니다.
 
 이 로컬 테스트 서버에서만 기존 기업 테스트 계정과 플랫폼 관리자 계정은 비밀번호 로그인 후 추가 인증을 생략합니다. 테스트 Supabase 프로젝트의 업무·관리자 함수에도 전용 예외가 필요하므로, 새로 만든 테스트 DB라면 `.env.migration.local`에 저장된 연결 정보로 `npm run test:server:mfa:apply`를 한 번 실행하세요. `npm run test:server:mfa:check`로 적용 여부를 확인할 수 있습니다. 두 명령은 테스트·운영 프로젝트를 모두 식별한 뒤 테스트 DB에만 예외를 적용하며, 운영 프로젝트는 계속 추가 인증을 요구합니다. 실제 MFA 동작은 별도의 인증 시험에서 확인해야 합니다.
+
+### 테스트 계정
+
+로컬 테스트 서버의 **로그인 화면 아래에 테스트 계정 목록**이 보입니다. 계정을 누르면 아이디와 비밀번호가 칸에 들어가고, 바로 Enter 로 로그인할 수 있습니다. 터미널에서 보려면:
+
+```sh
+npm run test:server:accounts
+```
+
+| 아이디 | 비밀번호 | 회사 | 역할 | 확인할 수 있는 것 |
+| --- | --- | --- | --- | --- |
+| `supplier@erp.test` | `REDACTED_TEST_PASSWORD` | (주)한빛정밀 | 협력사 관리자 | 납품 기록 · 증빙 · 제출 자료 |
+| `staff@erp.test` | `REDACTED_TEST_PASSWORD` | (주)한빛정밀 | 협력사 담당자 | 관리자 권한 없는 담당자 화면 |
+| `buyer@erp.test` | `REDACTED_TEST_PASSWORD` | 대성모빌리티(주) | 구매기업 관리자 | 받은 납품 확인 · 이의제기 |
+| `bank@erp.test` | `REDACTED_TEST_PASSWORD` | 한국상생은행 | 금융기관 관리자 | 종료된 금융기관 기능이 막혀 있는지 (로그인만 됨) |
+
+- **테스트 Supabase 프로젝트(`mjawogjncaxksgjrxput`)에만 있는 합성 계정입니다.** 운영 프로젝트에는 존재하지 않아 본서버에서는 로그인되지 않습니다.
+- 목록은 로그인 화면의 테스트 서버 판정(`lib/security/local-test-server.ts`)을 통과할 때만 그려집니다. 조건은 MFA 예외와 같은 네 가지(개발 모드 · 테스트 서버 실행기 · `127.0.0.1` · 테스트 Supabase 주소)이며 운영 배포는 하나도 만족하지 않습니다. 운영 빌드의 브라우저 번들에는 계정 이메일과 비밀번호가 들어가지 않고, `next start` 로 렌더링한 로그인 화면에도 나오지 않습니다(`tests/test-accounts.test.mjs`).
+- `npm run test:server:accounts` 는 `.env.migration.local` 의 테스트 DB 접속 정보만 읽고, 고정된 테스트 프로젝트가 아니면 접속하지 않습니다. 읽기 전용 트랜잭션에서 비밀번호 해시와 `seed.sql` 비밀번호의 **일치 여부만** 확인하므로, 표에 나온 계정은 지금 실제로 로그인됩니다.
+- 저장된 비밀번호는 bcrypt 해시라 누구도 되돌려 읽을 수 없습니다. 그래서 목록은 `supabase/seed.sql` 의 알려진 비밀번호를 쓰며, 두 곳이 어긋나면 테스트가 실패합니다.
+- 플랫폼 관리자(본인 이메일) 계정은 직접 정한 비밀번호라 목록에 없습니다. 잊었다면 로그인 화면의 "비밀번호를 잊으셨나요?"를 사용하세요.
 
 필수 환경변수는 `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`, 운영 환경의 HTTPS `NEXT_PUBLIC_SITE_URL`입니다. 앱에 DB 소유자 키나 `service_role` 키를 두지 않습니다.
 

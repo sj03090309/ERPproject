@@ -10,6 +10,7 @@ import { usePreference } from '@/components/use-preference';
 import { PasswordInput } from '@/components/password-input';
 import { focusFirstError } from '@/lib/form-feedback';
 import { writePreference } from '@/lib/browser-preferences';
+import { TestAccountsPanel, type TestAccountOption } from './test-accounts-panel';
 
 const EMAIL_KEY = 'moarc:remembered-email:v1';
 
@@ -22,7 +23,16 @@ const LINK_ERROR_MESSAGE: Record<string, string> = {
   session_start_failed: '로그인 보안 세션을 시작하지 못했습니다. 다시 로그인해 주세요.',
 };
 
-export function LoginForm({ linkError, returnTo }: { linkError?: string; returnTo?: string | null }) {
+export function LoginForm({
+  linkError,
+  returnTo,
+  testAccounts = [],
+}: {
+  linkError?: string;
+  returnTo?: string | null;
+  /** 로컬 테스트 서버에서만 서버가 채워 준다. 그 밖에서는 항상 비어 있다. */
+  testAccounts?: TestAccountOption[];
+}) {
   const router = useRouter();
   const [mode, setMode] = useState<Mode>('signin');
   const remembered = usePreference(EMAIL_KEY, '', (value): value is string => typeof value === 'string' && value.length <= 254 && /^[^\s@]+@[^\s@]+$/.test(value));
@@ -112,6 +122,18 @@ export function LoginForm({ linkError, returnTo }: { linkError?: string; returnT
     setFieldErrors({});
   }
 
+  /** 테스트 계정을 고르면 로그인 칸을 채우고, 바로 Enter 로 로그인할 수 있게 버튼에 포커스를 옮긴다 */
+  function fillTestAccount(account: TestAccountOption) {
+    setMode('signin');
+    setMessage(null);
+    setFieldErrors({});
+    setEmail(account.email);
+    setPassword(account.password);
+    requestAnimationFrame(() => {
+      formRef.current?.querySelector<HTMLButtonElement>('button[type="submit"]')?.focus();
+    });
+  }
+
   return (
     <div key={mode} className="content-swap">
       <Card
@@ -198,6 +220,10 @@ export function LoginForm({ linkError, returnTo }: { linkError?: string; returnT
         </Button>
         </form>
       </Card>
+
+      {mode === 'signin' ? (
+        <TestAccountsPanel accounts={testAccounts} onPick={fillTestAccount} />
+      ) : null}
     </div>
   );
 }

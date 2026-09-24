@@ -202,8 +202,31 @@
   .ledger-summary .chart-ring-wrap { margin: 16px auto; }
 }
 
+/* 로컬 테스트 서버 전용 계정 목록 — 운영에서는 렌더링되지 않는다 */
+.test-accounts { margin-top: 36px; border: 1px dashed var(--border-strong); border-radius: 14px; padding: 18px; background: var(--surface-raised); }
+.test-accounts-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
+.test-accounts-head h2 { font-size: 14px; font-weight: 700; letter-spacing: -.01em; }
+.test-accounts-badge { border-radius: 999px; background: var(--warn-soft); color: var(--warn); padding: 3px 10px; font-size: 11px; font-weight: 600; }
+.test-accounts-note { margin-top: 8px; color: var(--muted); font-size: 12px; line-height: 1.7; }
+.test-accounts-list { margin-top: 14px; display: grid; gap: 8px; }
+.test-account { display: grid; width: 100%; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 12px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface); padding: 13px 14px; text-align: left; cursor: pointer; transition: border-color .15s ease, box-shadow .15s ease; }
+.test-account:hover { border-color: var(--accent); }
+.test-account:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.test-account[aria-pressed='true'] { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+.test-account-who { grid-column: 1; display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 7px; font-size: 13px; }
+.test-account-who strong { font-weight: 700; color: var(--foreground); }
+.test-account-who span { color: var(--muted); font-size: 12px; }
+.test-account-purpose { grid-column: 1; margin-bottom: 4px; color: var(--muted); font-size: 12px; }
+.test-account-cred { grid-column: 1; display: flex; align-items: baseline; gap: 8px; min-width: 0; font-size: 12px; }
+.test-account-label { width: 50px; flex: none; color: var(--muted); }
+.test-account-cred code { min-width: 0; font-family: ui-monospace, SFMono-Regular, "SF Mono", Menlo, monospace; font-size: 12px; color: var(--foreground); overflow-wrap: anywhere; }
+.test-account-action { grid-column: 2; grid-row: 1 / span 4; align-self: center; border-radius: 8px; background: var(--accent-soft); color: var(--accent); padding: 7px 13px; font-size: 12px; font-weight: 600; white-space: nowrap; }
+.test-account[aria-pressed='true'] .test-account-action { background: var(--accent); color: var(--accent-foreground); }
+@media (prefers-reduced-motion: reduce) { .test-account { transition: none; } }
+
 @media (pointer: coarse) {
   .chart-switch button, .live-status button, .dashboard-heading-actions a, .workspace-user button { min-height: 44px; min-width: 44px; }
   .workspace-sidebar .nav-link { min-height: 44px; }
   .chart-status-link { min-height: 44px; }
+  .test-account { min-height: 44px; }
 }
