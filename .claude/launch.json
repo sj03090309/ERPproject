@@ -4,8 +4,19 @@
     {
       "name": "erp-dev",
       "runtimeExecutable": "npm",
-      "runtimeArgs": ["run", "dev"],
+      "runtimeArgs": [
+        "run",
+        "dev"
+      ],
       "port": 3000
+    },
+    {
+      "name": "ios-local-stack",
+      "runtimeExecutable": "node",
+      "runtimeArgs": [
+        "scripts/ios-local-stack.mjs"
+      ],
+      "port": 3109
     }
   ]
 }

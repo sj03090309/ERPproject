@@ -48,3 +48,11 @@ next-env.d.ts
 /supabase/.temp/
 /graphify-out/
 /.napum-local/
+
+# iOS
+/.next-ios-local/
+/ios/Config/Generated/
+/ios/Moarc.xcodeproj/
+/ios/build/
+/ios/DerivedData/
+xcuserdata/

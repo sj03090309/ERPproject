@@ -122,3 +122,19 @@ test('계정 확인 명령은 테스트 DB 에만 접속하고, 운영·다른 �
   assert.throws(() => pinnedTestDatabaseUrl('[YOUR-PASSWORD]'), /비어 있습니다/);
 });
 
+
+test('iOS Debug 빌드의 테스트 서버 계정 목록이 웹 목록과 같고, Debug 전용으로만 컴파일된다', async () => {
+  const swift = await readFile(new URL('../ios/Moarc/Auth/TestAccountsPanel.swift', import.meta.url), 'utf8');
+  // 파일 전체가 #if DEBUG ... #endif 로 감싸져야 Release 바이너리에 비밀번호가 들어가지 않는다.
+  assert.match(swift.trimStart(), /^#if DEBUG\n/);
+  assert.match(swift.trimEnd(), /\n#endif$/);
+  const block = swift.slice(swift.indexOf('// BEGIN test-server accounts'), swift.indexOf('// END test-server accounts'));
+  const ios = [...block.matchAll(/TestAccount\(email: "([^"]+)", password: "([^"]+)", company: "([^"]+)"/g)]
+    .map(([, email, password, company]) => ({ email, password, company }));
+  const web = accountsUnder(LOCAL_TEST_SERVER).map(({ email, password, company }) => ({ email, password, company }));
+  assert.ok(web.length > 0);
+  assert.deepEqual(ios, web);
+  // iOS 앱의 테스트 Supabase 판정 상수도 웹과 같아야 한다.
+  const environment = await readFile(new URL('../ios/Moarc/Core/AppEnvironment.swift', import.meta.url), 'utf8');
+  assert.ok(environment.includes(`static let testSupabaseOrigin = "${TEST_SUPABASE_ORIGIN}"`));
+});

@@ -30,7 +30,11 @@
     "onprem:check": "node scripts/check-on-prem-config.mjs",
     "production:check": "node scripts/check-production-config.mjs",
     "check:secrets": "node scripts/check-secrets.mjs",
-    "test:browser": "node tests/browser-flow.mjs"
+    "test:browser": "node tests/browser-flow.mjs",
+    "ios:configure": "node scripts/ios-configure.mjs",
+    "ios:project": "xcodegen generate --spec ios/project.yml --project ios",
+    "ios:stack": "node scripts/ios-local-stack.mjs",
+    "ios:fixtures": "node scripts/ios-vault-fixtures.mjs"
   },
   "dependencies": {
     "@supabase/ssr": "^0.12.7",

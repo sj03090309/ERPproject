@@ -1,0 +1,107 @@
+name: Moarc
+options:
+  bundleIdPrefix: com.moarc
+  deploymentTarget:
+    iOS: "18.0"
+  developmentLanguage: ko
+  createIntermediateGroups: true
+  groupSortPosition: top
+configs:
+  Debug: debug
+  Release: release
+configFiles:
+  Debug: Config/Debug.xcconfig
+  Release: Config/Release.xcconfig
+settings:
+  base:
+    SWIFT_VERSION: "6.0"
+    SWIFT_STRICT_CONCURRENCY: complete
+    SWIFT_TREAT_WARNINGS_AS_ERRORS: NO
+    ENABLE_USER_SCRIPT_SANDBOXING: YES
+    DEAD_CODE_STRIPPING: YES
+    LOCALIZATION_PREFERS_STRING_CATALOGS: YES
+targets:
+  Moarc:
+    type: application
+    platform: iOS
+    sources:
+      - path: Moarc
+    settings:
+      base:
+        PRODUCT_NAME: Moarc
+        PRODUCT_BUNDLE_IDENTIFIER: $(MOARC_BUNDLE_ID)
+        INFOPLIST_FILE: Moarc/Support/Info.plist
+        GENERATE_INFOPLIST_FILE: NO
+        TARGETED_DEVICE_FAMILY: "1"
+        SUPPORTS_MACCATALYST: NO
+        SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD: NO
+        SUPPORTS_XR_DESIGNED_FOR_IPHONE_IPAD: NO
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
+        CODE_SIGN_STYLE: Automatic
+        DEVELOPMENT_TEAM: $(MOARC_DEVELOPMENT_TEAM)
+        CODE_SIGN_ENTITLEMENTS: Moarc/Support/Moarc.entitlements
+    preBuildScripts:
+      - name: Check environment configuration
+        basedOnDependencyAnalysis: false
+        script: |
+          if [ -z "${MOARC_SUPABASE_URL}" ] || [ -z "${MOARC_SITE_URL}" ] || [ -z "${MOARC_SUPABASE_PUBLISHABLE_KEY}" ]; then
+            echo "error: iOS 환경 설정이 없습니다. 저장소 루트에서 'npm run ios:configure' 를 먼저 실행하세요. (${CONFIGURATION})"
+            exit 1
+          fi
+          if [ "${CONFIGURATION}" = "Release" ] && [ "${MOARC_ENVIRONMENT}" != "production" ]; then
+            echo "error: Release 빌드는 운영 환경 설정만 사용할 수 있습니다."
+            exit 1
+          fi
+  MoarcTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources:
+      - path: MoarcTests
+      - path: Fixtures
+        type: folder
+        buildPhase: resources
+    dependencies:
+      - target: Moarc
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: $(MOARC_BUNDLE_ID).tests
+        GENERATE_INFOPLIST_FILE: YES
+        TEST_HOST: $(BUILT_PRODUCTS_DIR)/Moarc.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/Moarc
+        BUNDLE_LOADER: $(TEST_HOST)
+  MoarcUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources:
+      - path: MoarcUITests
+    dependencies:
+      - target: Moarc
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: $(MOARC_BUNDLE_ID).uitests
+        GENERATE_INFOPLIST_FILE: YES
+        TEST_TARGET_NAME: Moarc
+schemes:
+  MoarcE2E:
+    build:
+      targets:
+        Moarc: all
+        MoarcUITests: [test]
+    test:
+      config: Debug
+      targets:
+        - MoarcUITests
+  Moarc:
+    build:
+      targets:
+        Moarc: all
+        MoarcTests: [test]
+    run:
+      config: Debug
+    test:
+      config: Debug
+      gatherCoverageData: true
+      targets:
+        - MoarcTests
+    archive:
+      config: Release

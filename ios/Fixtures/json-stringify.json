@@ -1,0 +1,51 @@
+[
+  {
+    "value": "한빛 \"정밀\" \\ 백슬래시",
+    "serialized": "\"한빛 \\\"정밀\\\" \\\\ 백슬래시\""
+  },
+  {
+    "value": "줄\n바꿈\t탭\r복귀",
+    "serialized": "\"줄\\n바꿈\\t탭\\r복귀\""
+  },
+  {
+    "value": "제어\u0001\u0007\u001f문자",
+    "serialized": "\"제어\\u0001\\u0007\\u001f문자\""
+  },
+  {
+    "value": "U+2028 U+2029 ",
+    "serialized": "\"U+2028 U+2029 \""
+  },
+  {
+    "value": "슬래시 / 그대로",
+    "serialized": "\"슬래시 / 그대로\""
+  },
+  {
+    "value": "이모지 😀 결합 é é",
+    "serialized": "\"이모지 😀 결합 é é\""
+  },
+  {
+    "value": " 공백　전각",
+    "serialized": "\" 공백　전각\""
+  },
+  {
+    "value": "DEL",
+    "serialized": "\"DEL\""
+  },
+  {
+    "value": "",
+    "serialized": "\"\""
+  },
+  {
+    "value": {
+      "nested": [
+        1,
+        null,
+        true,
+        {
+          "k\"ey": "v\\"
+        }
+      ]
+    },
+    "serialized": "{\"nested\":[1,null,true,{\"k\\\"ey\":\"v\\\\\"}]}"
+  }
+]

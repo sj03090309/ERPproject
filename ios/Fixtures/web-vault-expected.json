@@ -1,0 +1,116 @@
+{
+  "companyId": "22372e88-5253-4e5d-a0ae-e66da53bc029",
+  "passphrase": "ios-fixture-passphrase-2026!",
+  "records": [
+    {
+      "id": "66257cc6-9b89-49f9-a0e1-d3b61f694366",
+      "buyerNumber": "9992223331",
+      "amount": "18749.9988",
+      "deliveredOn": "2026-10-01",
+      "dueOn": "2026-11-30",
+      "previousId": null,
+      "reasonCode": "initial",
+      "documentHash": "f454e973be3304dc5c5124d99d238fba8972d6610e17ba07156eb1e1f53ee516",
+      "evidenceHashes": [
+        "7951ba383897d75fc17655f9e14164cd2b734fee189b8899a0704f07caac2bae",
+        "ee89afa0421c8eac199bb0c7afc0c9163f6a7e309a9104d1d4041d5b3d936449"
+      ]
+    },
+    {
+      "id": "262be2df-453f-432d-a150-8129ab96dc0b",
+      "buyerNumber": "9992223331",
+      "amount": "18000.0000",
+      "deliveredOn": "2026-10-01",
+      "dueOn": "2026-12-31",
+      "previousId": "66257cc6-9b89-49f9-a0e1-d3b61f694366",
+      "reasonCode": "correction",
+      "documentHash": "334abea256e9ae33f0d30605e764a99df867073cb313e932b44582bfbdc03f16",
+      "evidenceHashes": [
+        "7951ba383897d75fc17655f9e14164cd2b734fee189b8899a0704f07caac2bae",
+        "ee89afa0421c8eac199bb0c7afc0c9163f6a7e309a9104d1d4041d5b3d936449",
+        "e41818ecdf8c6df455887a3cb8047a8d4b7a60c3fb0ef82c04b9ead4afcd3c83"
+      ]
+    },
+    {
+      "id": "76d5e3b1-5473-449e-9fa9-eb709ca417e2",
+      "buyerNumber": "9992223331",
+      "amount": "10.0000",
+      "deliveredOn": "2026-10-02",
+      "dueOn": "2026-10-02",
+      "previousId": null,
+      "reasonCode": "initial",
+      "documentHash": "f13331cd6992f089b278338c8e7c367e8dca1bf5ed5a813c77b070c5a37751d5",
+      "evidenceHashes": []
+    },
+    {
+      "id": "877bef33-4d9d-4a5d-b49c-823e9b71bd91",
+      "buyerNumber": "9992223331",
+      "amount": "0.0000",
+      "deliveredOn": "2026-10-02",
+      "dueOn": "2026-10-02",
+      "previousId": "76d5e3b1-5473-449e-9fa9-eb709ca417e2",
+      "reasonCode": "cancellation",
+      "documentHash": "dd06559b61d3dc305252525c6f08a2d78c68b8e824c4cac260f84ef3cd1d4cb7",
+      "evidenceHashes": []
+    }
+  ],
+  "counts": {
+    "items": 2,
+    "partners": 2,
+    "transactions": 6,
+    "documents": 2,
+    "objects": 3
+  },
+  "attachments": [
+    {
+      "hash": "7951ba383897d75fc17655f9e14164cd2b734fee189b8899a0704f07caac2bae",
+      "size": 65,
+      "name": "거래명세서-2026-10.pdf",
+      "format": "PDF"
+    },
+    {
+      "hash": "ee89afa0421c8eac199bb0c7afc0c9163f6a7e309a9104d1d4041d5b3d936449",
+      "size": 406,
+      "name": "tax \"invoice\".xlsx",
+      "format": "XLSX"
+    },
+    {
+      "hash": "e41818ecdf8c6df455887a3cb8047a8d4b7a60c3fb0ef82c04b9ead4afcd3c83",
+      "size": 539,
+      "name": "계약서.hwpx",
+      "format": "HWPX"
+    }
+  ],
+  "items": [
+    {
+      "id": "62007995-720a-4fba-9228-c681062941f0",
+      "name": "한빛 \"정밀\" \\ 백슬래시",
+      "code": "HB-100",
+      "unit": "EA",
+      "spec": "줄\n바꿈\t탭\r복귀"
+    },
+    {
+      "id": "b5884759-75a7-422d-a408-e740311b7576",
+      "name": "알루미늄 브래킷",
+      "code": "AL-7",
+      "unit": "kg",
+      "spec": "제어\u0001\u0007\u001f문자"
+    }
+  ],
+  "partners": [
+    {
+      "id": "3843e2c9-e604-4add-977b-555aa22f170f",
+      "name": "U+2028 U+2029 ",
+      "businessNumber": "9992223331",
+      "contact": "슬래시 / 그대로",
+      "terms": "이모지 😀 결합 é é"
+    },
+    {
+      "id": "05103f13-5fe1-46d8-9f3c-9b82caf89396",
+      "name": "번호 없는 매입처",
+      "businessNumber": "",
+      "contact": " 공백　전각",
+      "terms": "DEL"
+    }
+  ]
+}

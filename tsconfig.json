@@ -37,7 +37,9 @@
     ".next/dev/types/**/*.ts",
     "**/*.mts",
     ".next-security-browser/types/**/*.ts",
-    ".next-security-browser/dev/types/**/*.ts"
+    ".next-security-browser/dev/types/**/*.ts",
+    ".next-ios-local/types/**/*.ts",
+    ".next-ios-local/dev/types/**/*.ts"
   ],
   "exclude": [
     "node_modules"
