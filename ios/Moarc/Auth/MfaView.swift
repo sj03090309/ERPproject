@@ -81,7 +81,7 @@ struct MfaView: View {
                     .accessibilityLabel("인증 앱 등록용 QR 코드")
             }
             VStack(alignment: .leading, spacing: 6) {
-                Text("인증 설정 키").font(.caption).foregroundStyle(Color.moarcMuted)
+                Text("인증 설정 키").font(.footnote).foregroundStyle(Color.moarcMuted)
                 Text(enrollment.secret)
                     .font(.callout.monospaced())
                     .textSelection(.enabled)

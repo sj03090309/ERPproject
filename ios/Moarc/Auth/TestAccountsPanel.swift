@@ -52,7 +52,7 @@ struct TestAccountsPanel: View {
                     Button { select(account) } label: {
                         VStack(alignment: .leading, spacing: 2) {
                             Text(account.email).font(.subheadline.weight(.semibold)).foregroundStyle(Color.moarcInk)
-                            Text("\(account.company) · \(account.role) · \(account.purpose)").font(.caption).foregroundStyle(Color.moarcMuted)
+                            Text("\(account.company) · \(account.role) · \(account.purpose)").font(.footnote).foregroundStyle(Color.moarcMuted)
                         }
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .padding(10)

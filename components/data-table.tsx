@@ -72,7 +72,7 @@ export function DataTable({ storageKey, head, children }: { storageKey: string; 
       <Select aria-label="목록 정렬" value={preferences.sort} onChange={event => update({ ...preferences, sort: event.target.value as Preferences['sort'] })} style={{ width: 'auto', maxWidth: 192 }}>
         <option value="original">기본 순서</option><option value="asc">{textOf(headings[0])} 오름차순</option><option value="desc">{textOf(headings[0])} 내림차순</option>
       </Select>
-      <details className="text-[12px] open:basis-full">
+      <details className="text-[13px] open:basis-full">
         <summary className="flex min-h-11 w-fit cursor-pointer items-center rounded-lg border border-line bg-surface px-3">표 표시 설정</summary>
         <div className="mt-2 grid max-h-[60vh] grid-cols-1 gap-3 overflow-y-auto rounded-xl border border-line bg-surface p-3 sm:grid-cols-2">
           <p className="text-muted sm:col-span-2">표시할 열과 순서·너비를 정하세요.</p>
@@ -94,9 +94,9 @@ export function DataTable({ storageKey, head, children }: { storageKey: string; 
         return cloneElement(row, {}, columns.map(index => cloneElement(cells[index], { key: index, style: { ...cells[index].props.style, minWidth: preferences.widths[index], width: preferences.widths[index], maxWidth: preferences.widths[index], overflowWrap: 'anywhere' } })));
       })}
     </Table>
-    {!sorted.length ? <p className="py-4 text-center text-sm text-muted">{query ? '검색 결과가 없습니다.' : '등록한 자료가 없습니다.'}</p> : null}
-    <div className="flex flex-wrap items-center justify-between gap-2 text-[12px] text-muted">
-      <label className="flex items-center gap-2 whitespace-nowrap">표시 행 수<Select aria-label="표시 행 수" value={preferences.pageSize} onChange={event => update({ ...preferences, pageSize: Number(event.target.value) })} style={{ width: 80 }}>{[10, 20, 50, 100].map(count => <option key={count} value={count}>{count}개</option>)}</Select></label>
+    {!sorted.length ? <p className="py-4 text-center text-[15px] text-muted">{query ? '검색 결과가 없습니다.' : '등록한 자료가 없습니다.'}</p> : null}
+    <div className="flex flex-wrap items-center justify-between gap-2 text-[13px] text-muted">
+      <label className="flex items-center gap-2 whitespace-nowrap">표시 행 수<Select aria-label="표시 행 수" value={preferences.pageSize} onChange={event => update({ ...preferences, pageSize: Number(event.target.value) })} style={{ width: 104 }}>{[10, 20, 50, 100].map(count => <option key={count} value={count}>{count}개</option>)}</Select></label>
       <span role="status">{sorted.length}건 · {currentPage + 1} / {lastPage + 1} 페이지</span>
       <div className="flex gap-1"><Button type="button" size="sm" variant="secondary" disabled={currentPage === 0} onClick={() => go(currentPage - 1)}>이전</Button><Button type="button" size="sm" variant="secondary" disabled={currentPage >= lastPage} onClick={() => go(currentPage + 1)}>다음</Button></div>
     </div>

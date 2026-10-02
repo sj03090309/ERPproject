@@ -51,12 +51,12 @@ export function MfaForm({ returnTo }: { returnTo?: string | null }) {
   return <Card title="추가 인증" description="모든 계정은 인증 앱의 일회용 번호로 본인 확인을 완료해야 합니다.">
     <div className="space-y-4">
       {!factor ? <Button onClick={prepare} disabled={pending}>인증 시작</Button> : <form method="dialog" onSubmit={verify} className="space-y-4">
-        {secret ? <div className="space-y-3"><p>인증 앱에서 QR 코드를 스캔하거나 설정 키를 복사해 계정을 추가하세요.</p>{qrCode ? <Image src={qrCode} unoptimized width={184} height={184} alt="인증 앱 등록용 QR 코드" className="rounded-xl bg-white p-2" /> : null}<div className="rounded-xl border border-line p-3"><p className="text-xs text-muted">인증 설정 키</p><code className="mt-2 block break-all select-all">{secret}</code><CopyButton value={secret} label="인증 설정 키" /></div></div> : null}
+        {secret ? <div className="space-y-3"><p>인증 앱에서 QR 코드를 스캔하거나 설정 키를 복사해 계정을 추가하세요.</p>{qrCode ? <Image src={qrCode} unoptimized width={184} height={184} alt="인증 앱 등록용 QR 코드" className="rounded-xl bg-white p-2" /> : null}<div className="rounded-xl border border-line p-3"><p className="text-[13px] text-muted">인증 설정 키</p><code className="mt-2 block break-all select-all">{secret}</code><CopyButton value={secret} label="인증 설정 키" /></div></div> : null}
         <Field label="6자리 인증번호"><Input name="code" value={code} onChange={event => setCode(normalizeOtp(event.target.value))} onPaste={event => { event.preventDefault(); setCode(normalizeOtp(event.clipboardData.getData('text'))); }} inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" required placeholder="6자리 숫자" /></Field>
         <Button type="submit" disabled={pending}>{pending ? '확인 중…' : '확인'}</Button>
       </form>}
       {notice ? <Alert tone="danger">{notice}</Alert> : null}
-      <p className="text-sm text-muted">인증 수단을 잃어버렸다면 운영자에게 계정 복구를 요청하세요. 기존 인증을 우회하는 자동 복구는 제공하지 않습니다.</p>
+      <p className="text-[15px] text-muted">인증 수단을 잃어버렸다면 운영자에게 계정 복구를 요청하세요. 기존 인증을 우회하는 자동 복구는 제공하지 않습니다.</p>
       <form action={signOut}><Button variant="secondary">로그아웃</Button></form>
     </div>
   </Card>;

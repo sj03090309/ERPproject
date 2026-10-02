@@ -48,13 +48,16 @@ function validateLineage(packet:SubmissionPacket){
   if(visited.size!==lineageById.size||!visited.has(packet.event.id))throw new Error('정정 이력이 현재 거래와 연속으로 연결되지 않습니다.');
 }
 
+const SEOUL_DAY=new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Seoul'});
+
 function validateSubmissionPacket(packet:SubmissionPacket,generatedTime:number,supplierId:string){
   const {event,confirmation}=packet;
   if(event.supplier_id!==supplierId)throw new Error('현재 기업의 매출 거래만 제출 묶음에 포함할 수 있습니다.');
   if(confirmation.event_id!==event.id||confirmation.decision!=='confirmed')throw new Error('구매기업이 확인한 거래만 묶을 수 있습니다.');
   if(event.reason_code==='cancellation'||scaledMoney(event.amount)<=0n)throw new Error('취소 또는 0원 거래는 묶을 수 없습니다.');
   if(!/^\d{4}-\d{2}-\d{2}$/.test(event.delivered_on)||!/^\d{4}-\d{2}-\d{2}$/.test(event.due_on)||event.due_on<event.delivered_on)throw new Error('납품일과 만기일이 올바르지 않습니다.');
-  if(event.delivered_on>new Date(generatedTime).toISOString().slice(0,10))throw new Error('미래 납품 거래는 묶을 수 없습니다.');
+  // 납품일은 한국 날짜다. UTC 날짜와 비교하면 자정~오전 9시에 오늘 납품을 미래로 오판한다(준비 상태 판정과 같은 서울 기준).
+  if(event.delivered_on>SEOUL_DAY.format(generatedTime))throw new Error('미래 납품 거래는 묶을 수 없습니다.');
   const eventTime=Date.parse(event.created_at),confirmationTime=Date.parse(confirmation.decided_at);
   if(!Number.isFinite(eventTime)||!Number.isFinite(confirmationTime)||eventTime>generatedTime||confirmationTime>generatedTime)throw new Error('거래 또는 확인 시각이 자료 생성 시각보다 늦습니다.');
   if(!HASH_PATTERN.test(event.document_hash)||!HASH_PATTERN.test(event.event_hash))throw new Error('거래 검증 해시 형식이 올바르지 않습니다.');

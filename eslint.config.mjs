@@ -10,6 +10,8 @@ const eslintConfig = defineConfig([
     // Default ignores of eslint-config-next:
     ".next/**",
     ".next-security-browser/**",
+    ".next-ios-local/**",
+    "ios/build/**",
     ".napum-local/**",
     ".vercel/**",
     "out/**",

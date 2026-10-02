@@ -17,11 +17,11 @@ export function PageHeader({
   return (
     <header className="ui-page-header mb-8 flex flex-wrap items-start justify-between gap-5">
       <div className="min-w-0">
-        <h1 className="text-[27px] font-bold leading-tight tracking-[-0.03em] sm:text-[32px]">
+        <h1 className="text-[28px] font-bold leading-tight tracking-[-0.03em] sm:text-[32px]">
           {title}
         </h1>
         {description ? (
-          <p className="mt-2 max-w-3xl text-[14px] leading-6 text-muted">
+          <p className="mt-2 max-w-3xl text-[16px] leading-7 text-muted">
             {description}
           </p>
         ) : null}
@@ -45,13 +45,13 @@ export function Card({
   return (
     <section className="ui-card overflow-hidden rounded-xl border border-line bg-surface shadow-[var(--shadow-card)]">
       {title ? (
-        <div className="border-b border-line px-5 py-4">
-          <h2 className="text-[16px] font-bold tracking-[-0.015em]">{title}</h2>
-          {description ? <p className="mt-1 max-w-3xl text-[13px] leading-5 text-muted">{description}</p> : null}
+        <div className="border-b border-line px-5 py-4 sm:px-6">
+          <h2 className="text-[18px] font-bold tracking-[-0.015em]">{title}</h2>
+          {description ? <p className="mt-1 max-w-3xl text-[15px] leading-6 text-muted">{description}</p> : null}
         </div>
       ) : null}
-      <div className="px-5 py-5">{children}</div>
-      {footer ? <div className="border-t border-line px-5 py-4">{footer}</div> : null}
+      <div className="px-5 py-5 sm:px-6">{children}</div>
+      {footer ? <div className="border-t border-line px-5 py-4 sm:px-6">{footer}</div> : null}
     </section>
   );
 }
@@ -71,9 +71,9 @@ export function Stat({
     tone === 'warn' ? 'text-warn' : tone === 'ok' ? 'text-ok' : 'text-foreground';
   return (
     <div className="ui-stat rounded-xl border border-line bg-surface px-5 py-4 shadow-[var(--shadow-card)]">
-      <p className="text-[13px] font-semibold text-muted">{label}</p>
-      <p className={cx('tnum mt-1.5 text-[26px] font-bold tracking-[-0.025em]', valueTone)}>{value}</p>
-      {hint ? <p className="mt-1 text-[12px] leading-5 text-muted">{hint}</p> : null}
+      <p className="text-[14px] font-semibold text-muted">{label}</p>
+      <p className={cx('tnum mt-1.5 text-[28px] font-bold tracking-[-0.025em]', valueTone)}>{value}</p>
+      {hint ? <p className="mt-1 text-[13px] leading-5 text-muted">{hint}</p> : null}
     </div>
   );
 }
@@ -82,7 +82,7 @@ export function Stat({
 export { Field } from './form-field';
 
 const controlClass =
-  'ui-control min-h-11 min-w-0 w-full max-w-full rounded-lg border border-line-strong bg-surface px-3.5 py-2 text-[14px] text-foreground placeholder:text-subtle hover:border-subtle focus:border-accent focus:outline-none focus:ring-3 focus:ring-accent/15 disabled:cursor-not-allowed disabled:bg-surface-muted disabled:text-muted';
+  'ui-control min-h-12 min-w-0 w-full max-w-full rounded-[10px] border border-line-strong bg-surface px-4 py-2.5 text-[16px] text-foreground placeholder:text-subtle hover:border-subtle focus:border-accent focus:outline-none focus:ring-3 focus:ring-accent/15 disabled:cursor-not-allowed disabled:bg-surface-muted disabled:text-muted';
 
 export function Input({ className, ...props }: InputHTMLAttributes<HTMLInputElement> & { ref?: Ref<HTMLInputElement> }) {
   return <input className={cx(controlClass, className)} {...props} />;
@@ -110,14 +110,14 @@ export function Button({ variant = 'primary', size = 'md', className, ...props }
     ghost: 'text-accent hover:bg-accent-soft disabled:text-subtle',
   };
   const sizes: Record<string, string> = {
-    sm: 'min-h-9 px-3 py-1.5 text-[13px]',
-    md: 'min-h-11 px-4 py-2 text-[14px]',
+    sm: 'min-h-10 px-3.5 py-1.5 text-[14px]',
+    md: 'min-h-12 px-5 py-2.5 text-[16px]',
   };
 
   return (
     <button
       className={cx(
-        'ui-button inline-flex items-center justify-center gap-1.5 rounded-lg font-semibold disabled:cursor-not-allowed disabled:transform-none',
+        'ui-button inline-flex items-center justify-center gap-2 rounded-[10px] font-semibold disabled:cursor-not-allowed disabled:transform-none',
         variants[variant],
         sizes[size],
         className,
@@ -146,7 +146,7 @@ export function Alert({
     <div
       role={tone === 'danger' ? 'alert' : undefined}
       data-tone={tone}
-      className={cx('ui-alert rounded-xl border px-4 py-3 text-[13px] leading-5', tones[tone])}
+      className={cx('ui-alert rounded-xl border px-4 py-3.5 text-[15px] leading-6', tones[tone])}
     >
       {title ? <p className="font-semibold">{title}</p> : null}
       {children ? <div className={title ? 'mt-0.5' : undefined}>{children}</div> : null}
@@ -160,11 +160,11 @@ export function Table({ head, children }: { head: ReactNode; children: ReactNode
     <div className="ui-table overflow-x-auto rounded-2xl border border-line bg-surface shadow-[var(--shadow-card)]">
       <table className="w-full min-w-[640px] border-collapse text-left">
         <thead className="border-b border-line bg-elevated/80">
-          <tr className="[&>th]:whitespace-nowrap [&>th]:px-4 [&>th]:py-3 [&>th]:text-[12px] [&>th]:font-semibold [&>th]:text-muted">
+          <tr className="[&>th]:whitespace-nowrap [&>th]:px-4 [&>th]:py-3.5 [&>th]:text-[14px] [&>th]:font-semibold [&>th]:text-muted">
             {head}
           </tr>
         </thead>
-        <tbody className="[&>tr:not(:last-child)]:border-b [&>tr]:border-line [&>tr]:transition-colors [&>tr]:hover:bg-elevated/60 [&>tr>td]:px-4 [&>tr>td]:py-3.5 [&>tr>td]:align-top">
+        <tbody className="[&>tr:not(:last-child)]:border-b [&>tr]:border-line [&>tr]:transition-colors [&>tr]:hover:bg-elevated/60 [&>tr>td]:px-4 [&>tr>td]:py-4 [&>tr>td]:align-top [&>tr>td]:text-[15px]">
           {children}
         </tbody>
       </table>
@@ -175,7 +175,7 @@ export function Table({ head, children }: { head: ReactNode; children: ReactNode
 export function EmptyRow({ colSpan, children }: { colSpan: number; children: ReactNode }) {
   return (
     <tr>
-      <td colSpan={colSpan} className="px-4 py-14 text-center text-[14px] text-muted">
+      <td colSpan={colSpan} className="px-4 py-14 text-center text-[15px] text-muted">
         {children}
       </td>
     </tr>
@@ -196,7 +196,7 @@ export function Badge({ tone = 'neutral', children }: { tone?: BadgeTone; childr
   return (
     <span
       className={cx(
-        'ui-badge inline-flex items-center rounded-full border px-2.5 py-1 text-[11px] font-semibold whitespace-nowrap',
+        'ui-badge inline-flex items-center rounded-full border px-2.5 py-1 text-[13px] font-semibold whitespace-nowrap',
         tones[tone],
       )}
       data-tone={tone}

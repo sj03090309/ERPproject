@@ -44,7 +44,8 @@ enum SubmissionPackage {
         guard (1...20).contains(packets.count) else { throw AppError.message("제출 자료는 1~20건까지 묶을 수 있습니다.") }
         guard let generated = Timestamp.parse(generatedAt) else { throw AppError.message("자료 생성 시각이 올바르지 않습니다.") }
         guard Set(packets.map(\.event.id)).count == packets.count else { throw AppError.message("같은 거래가 중복되었습니다.") }
-        let generatedDay = String(generatedAt.prefix(10))
+        // 납품일은 한국 날짜다. 생성 시각도 서울 날짜로 비교해야 자정~오전 9시에 오늘 납품을 미래로 오판하지 않는다.
+        let generatedDay = CalendarDay.today(generated)
         for packet in packets {
             let event = packet.event, confirmation = packet.confirmation
             guard event.supplierId == supplierId else { throw AppError.message("현재 기업의 매출 거래만 제출 묶음에 포함할 수 있습니다.") }

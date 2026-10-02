@@ -9,6 +9,10 @@ node_modules
 coverage
 playwright-report
 test-results
+.playwright-mcp
+
+# 웹 배포에는 iOS 앱 소스·빌드 산출물(DerivedData 등)이 필요 없다.
+ios
 
 .env
 .env.*

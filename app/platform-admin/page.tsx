@@ -56,10 +56,10 @@ function TaskRow({
         />
         <div>
           <p className="font-bold">{title}</p>
-          <p className="mt-1 text-[13px] leading-5 text-muted">{detail}</p>
+          <p className="mt-1 text-[14px] leading-5 text-muted">{detail}</p>
         </div>
       </div>
-      <a href={href} className="inline-flex min-h-11 shrink-0 items-center text-[13px] font-semibold text-accent hover:underline">
+      <a href={href} className="inline-flex min-h-11 shrink-0 items-center text-[14px] font-semibold text-accent hover:underline">
         확인하기
       </a>
     </li>
@@ -138,14 +138,14 @@ export default async function PlatformAdminPage() {
         <div className="flex min-h-11 items-center gap-4" aria-label={`${BRAND.name} 플랫폼 관리`}>
           <span className="text-[24px] font-bold tracking-[-0.06em]">{BRAND.name}</span>
           <span className="h-4 w-px bg-line-strong" aria-hidden />
-          <span className="text-[14px] font-semibold text-muted">플랫폼 관리</span>
+          <span className="text-[15px] font-semibold text-muted">플랫폼 관리</span>
         </div>
         <div className="admin-header-actions flex items-center gap-2">
-          <Link href="/trust" className="inline-flex min-h-11 items-center whitespace-nowrap rounded-lg px-3 text-[13px] font-semibold text-muted hover:bg-surface">
+          <Link href="/trust" className="inline-flex min-h-11 items-center whitespace-nowrap rounded-lg px-3 text-[14px] font-semibold text-muted hover:bg-surface">
             신뢰센터
           </Link>
           <form action={signOut}>
-            <button type="submit" className="min-h-11 whitespace-nowrap rounded-lg border border-line bg-surface px-3 text-[13px] font-semibold hover:bg-background">
+            <button type="submit" className="min-h-11 whitespace-nowrap rounded-lg border border-line bg-surface px-3 text-[14px] font-semibold hover:bg-background">
               로그아웃
             </button>
           </form>
@@ -170,13 +170,13 @@ export default async function PlatformAdminPage() {
                 <h2 id="attention-title" className="text-[22px] font-bold tracking-[-0.025em] sm:text-[26px]">
                   {tasks.length ? `지금 확인할 일 ${tasks.length}개` : '이 화면에서 확인된 긴급 항목이 없습니다'}
                 </h2>
-                <p className="mt-2 max-w-2xl text-[14px] leading-6 text-inverse-muted">
+                <p className="mt-2 max-w-2xl text-[15px] leading-6 text-inverse-muted">
                   고객 원문·장부·금액·복호화 키는 볼 수 없습니다. 회사 식별과 계정 제어는 사건번호가 있는 사고 대응에만 열립니다.
                 </p>
               </div>
               <div className="sm:text-right">
                 <p className="tnum text-[38px] font-bold leading-none tracking-[-0.04em]">0</p>
-                <p className="mt-1 text-[12px] font-semibold text-inverse-muted">접근 가능한 고객 업무자료</p>
+                <p className="mt-1 text-[13px] font-semibold text-inverse-muted">접근 가능한 고객 업무자료</p>
               </div>
             </div>
             {tasks.length ? (
@@ -184,20 +184,20 @@ export default async function PlatformAdminPage() {
                 {tasks.map((task) => <TaskRow key={task.title} {...task} />)}
               </ul>
             ) : (
-              <div className="bg-surface px-6 py-5 text-[14px] text-muted sm:px-8">
+              <div className="bg-surface px-6 py-5 text-[15px] text-muted sm:px-8">
                 마지막 조회 기준 게이트웨이와 최근 감사 체인이 정상입니다. 이 화면은 자동 경보나 전체 서비스·인증·알림 상태를 보증하지 않습니다.
               </div>
             )}
           </section>
 
           <details className="mt-6 rounded-[18px] border border-line bg-surface px-5 py-5">
-            <summary className="cursor-pointer"><span role="heading" aria-level={2} id="response-guide-title" className="font-bold">문제가 생겼을 때 바로 할 일</span><span className="ml-3 text-[12px] text-muted">대응 절차 펼치기</span></summary>
-            <ol className="mt-3 list-decimal space-y-2 pl-5 text-[13px] leading-6 text-muted">
+            <summary className="cursor-pointer"><span role="heading" aria-level={2} id="response-guide-title" className="font-bold">문제가 생겼을 때 바로 할 일</span><span className="ml-3 text-[13px] text-muted">대응 절차 펼치기</span></summary>
+            <ol className="mt-3 list-decimal space-y-2 pl-5 text-[14px] leading-6 text-muted">
               <li>고객 신고·접근 거부: 내부 사건번호와 정확한 사업자번호를 확인하고 아래에서 회사 또는 해당 계정을 중지합니다. 복구는 본인 확인과 위협 차단 후 따로 진행합니다.</li>
               <li>게이트웨이·DB 장애: 이 계정은 인프라 권한을 갖지 않습니다. 배포 운영자가 런타임 로그·DB 연결을 확인하고 검증된 배포로 복구해야 합니다.</li>
               <li>감사 체인 이상: 변경을 서두르지 말고 독립 감사 사본을 보존한 뒤 운영 담당자와 원인·영향 범위를 확인합니다.</li>
             </ol>
-            <p className="mt-3 text-[12px] leading-5 text-muted">수치는 화면을 연 시점의 조회 결과입니다. 자동 사고 탐지·알림과 기기에 이미 저장된 자료의 회수는 제공하지 않습니다.</p>
+            <p className="mt-3 text-[13px] leading-5 text-muted">수치는 화면을 연 시점의 조회 결과입니다. 자동 사고 탐지·알림과 기기에 이미 저장된 자료의 회수는 제공하지 않습니다.</p>
           </details>
 
           <section className="mt-6 overflow-hidden rounded-[20px] border border-line bg-surface" aria-label="보안 요약">
@@ -209,9 +209,9 @@ export default async function PlatformAdminPage() {
                 ['회사 접근 중지', `${overview.activeCompanyHoldCount.toLocaleString('ko-KR')}곳`, '현재 긴급 통제가 유지되는 회사'],
               ].map(([label, value, hint], index) => (
                 <div key={label} className={`px-5 py-5 ${index % 2 ? 'border-l' : ''} ${index >= 2 ? 'border-t lg:border-t-0' : ''} border-line lg:border-l lg:first:border-l-0`}>
-                  <p className="text-[13px] font-semibold text-muted">{label}</p>
+                  <p className="text-[14px] font-semibold text-muted">{label}</p>
                   <p className="tnum mt-1 text-[25px] font-bold tracking-[-0.025em]">{value}</p>
-                  <p className="mt-1 text-[12px] leading-5 text-muted">{hint}</p>
+                  <p className="mt-1 text-[13px] leading-5 text-muted">{hint}</p>
                 </div>
               ))}
             </div>
@@ -235,9 +235,9 @@ export default async function PlatformAdminPage() {
             <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
               <div>
                 <h2 id="service-health-title" className="text-[20px] font-bold tracking-[-0.02em]">보안 경계 상태</h2>
-                <p className="mt-1 text-[13px] text-muted">마지막 확인 {formatDateTime(consoleData.serviceHealth.checkedAt)}</p>
+                <p className="mt-1 text-[14px] text-muted">마지막 확인 {formatDateTime(consoleData.serviceHealth.checkedAt)}</p>
               </div>
-              <span className="text-[12px] text-muted">비밀값은 표시하지 않습니다</span>
+              <span className="text-[13px] text-muted">비밀값은 표시하지 않습니다</span>
             </div>
             <div className="divide-y divide-line overflow-hidden rounded-[18px] border border-line bg-surface">
               {[
@@ -255,7 +255,7 @@ export default async function PlatformAdminPage() {
                 ['공개 서비스 주소', consoleData.serviceHealth.publicSiteOrigin, '비밀번호 재설정·인증 링크 기준 주소'],
               ].map(([label, state, detail]) => (
                 <div key={label} className="flex flex-wrap items-center justify-between gap-3 px-5 py-4">
-                  <div><p className="font-semibold">{label}</p><p className="mt-0.5 text-[12px] text-muted">{detail}</p></div>
+                  <div><p className="font-semibold">{label}</p><p className="mt-0.5 text-[13px] text-muted">{detail}</p></div>
                   <ServiceStatus state={state as ServiceState} />
                 </div>
               ))}
@@ -272,7 +272,7 @@ export default async function PlatformAdminPage() {
                     {overview.securityChainRecentHealthy ? '최근 기록 정상' : '확인 필요'}
                   </Badge>
                 </div>
-                <p className="mt-3 text-[13px] leading-6 text-muted">
+                <p className="mt-3 text-[14px] leading-6 text-muted">
                   최근 {overview.securityChainCheckedCount.toLocaleString('ko-KR')}건의 이전 해시 연결과 본문 해시를 다시 계산했습니다.
                 </p>
               </div>
@@ -291,27 +291,27 @@ export default async function PlatformAdminPage() {
           <section id="administrators" className="mt-10" aria-labelledby="administrators-title">
             <div className="mb-4">
               <h2 id="administrators-title" className="text-[20px] font-bold tracking-[-0.02em]">플랫폼 관리자</h2>
-              <p className="mt-1 max-w-3xl text-[13px] leading-5 text-muted">
+              <p className="mt-1 max-w-3xl text-[14px] leading-5 text-muted">
                 고객사 계정과 분리된 운영자만 표시합니다. 신규 관리자 초대는 서비스 역할 키를 브라우저에 두지 않기 위해 운영 CLI에서만 진행합니다.
               </p>
             </div>
             <ul className="divide-y divide-line rounded-2xl border border-line bg-surface" aria-label="플랫폼 관리자 목록">
               {consoleData.administrators.length ? consoleData.administrators.map((administrator) => (
                 <li key={administrator.userId} className="grid min-w-0 gap-4 px-5 py-5 sm:grid-cols-[minmax(0,1fr)_auto] lg:grid-cols-[minmax(0,1fr)_auto_minmax(210px,1fr)] lg:items-start">
-                  <div className="min-w-0"><p className="font-bold">{administrator.displayName}</p><p className="mt-1 break-all text-[13px] text-muted">{administrator.email}</p></div>
+                  <div className="min-w-0"><p className="font-bold">{administrator.displayName}</p><p className="mt-1 break-all text-[14px] text-muted">{administrator.email}</p></div>
                   <div className="flex flex-wrap gap-2">
                     <Badge tone={administrator.emailConfirmed ? 'ok' : 'warn'}>{administrator.emailConfirmed ? '이메일 확인' : '초대 대기'}</Badge>
                     <Badge tone={administrator.active ? 'ok' : 'danger'}>{administrator.active ? '접근 허용' : '접근 중지'}</Badge>
                   </div>
-                  <div className="min-w-0 sm:col-span-2 lg:col-span-1 lg:justify-self-end">{consoleData.migrationReady ? <AdministratorAccessControl administrator={administrator} currentUserId={platformAdmin.userId} /> : <span className="text-[12px] text-muted">DB 업데이트 후 사용</span>}</div>
+                  <div className="min-w-0 sm:col-span-2 lg:col-span-1 lg:justify-self-end">{consoleData.migrationReady ? <AdministratorAccessControl administrator={administrator} currentUserId={platformAdmin.userId} /> : <span className="text-[13px] text-muted">DB 업데이트 후 사용</span>}</div>
                 </li>
-              )) : <li className="px-5 py-8 text-[14px] text-muted">운영 콘솔 DB 업데이트 후 관리자 목록이 표시됩니다.</li>}
+              )) : <li className="px-5 py-8 text-[15px] text-muted">운영 콘솔 DB 업데이트 후 관리자 목록이 표시됩니다.</li>}
             </ul>
           </section>
 
           <section className="mt-10 rounded-[18px] border border-line bg-surface px-5 py-5">
             <h2 className="font-bold">관리자 접근 경계</h2>
-            <div className="mt-4 grid gap-3 text-[13px] leading-6 text-muted sm:grid-cols-2">
+            <div className="mt-4 grid gap-3 text-[14px] leading-6 text-muted sm:grid-cols-2">
               <p>일반 고객 회사명·직원 이메일·장부·품목·단가를 조회하지 않습니다.</p>
               <p>사고 대응 시 정확히 지정한 한 회사의 식별정보와 계정 상태만 사건번호와 함께 조회합니다.</p>
               <p>원본 파일·암구문·복호화 키는 플랫폼에 존재하지 않습니다.</p>

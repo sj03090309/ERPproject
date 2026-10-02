@@ -26,7 +26,7 @@ struct LoginView: View {
                         NoticeBox(text: notice, tone: .warn)
                     }
                     VStack(alignment: .leading, spacing: 6) {
-                        Text("이메일").font(.footnote.weight(.semibold)).foregroundStyle(Color.moarcMuted)
+                        Text("이메일").font(.subheadline.weight(.semibold)).foregroundStyle(Color.moarcInk)
                         TextField("name@company.com", text: $email)
                             .textContentType(.username)
                             .keyboardType(.emailAddress)
@@ -39,7 +39,7 @@ struct LoginView: View {
                             .accessibilityIdentifier("login.email")
                     }
                     VStack(alignment: .leading, spacing: 6) {
-                        Text("비밀번호").font(.footnote.weight(.semibold)).foregroundStyle(Color.moarcMuted)
+                        Text("비밀번호").font(.subheadline.weight(.semibold)).foregroundStyle(Color.moarcInk)
                         HStack {
                             Group {
                                 if showPassword {
@@ -64,9 +64,9 @@ struct LoginView: View {
                     }
                     Toggle(isOn: $remember) {
                         VStack(alignment: .leading, spacing: 2) {
-                            Text("이 기기에서 로그인 유지").font(.subheadline)
-                            Text("앱을 종료해도 로그인 상태를 유지합니다. 비활동 30분·최대 8시간이 지나면 다시 로그인해야 합니다.")
-                                .font(.caption).foregroundStyle(Color.moarcMuted)
+                            Text("로그인 상태 유지").font(.body)
+                            Text("여러 사람이 쓰는 기기에서는 켜지 마세요. 30분 동안 쓰지 않거나 8시간이 지나면 다시 로그인합니다.")
+                                .font(.footnote).foregroundStyle(Color.moarcMuted)
                         }
                     }
                     .tint(.moarcAccent)
@@ -85,14 +85,15 @@ struct LoginView: View {
                         Spacer()
                         Button("계정 만들기") { openWeb("/login") }
                     }
-                    .font(.footnote.weight(.semibold))
+                    .font(.subheadline.weight(.semibold))
+                    .padding(.top, 2)
                 }
                 .padding(20)
                 .background(Color.moarcSurface, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
                 .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).stroke(Color.moarcLine))
 
-                Text("계정 만들기와 기업 진위확인(국세청)은 웹에서 진행합니다. 원본 파일과 품목·단가는 이 기기에만 암호화해 보관하며 서버로 보내지 않습니다.")
-                    .font(.caption)
+                Text("처음이라면 웹에서 계정을 만들고 회사 정보를 등록해 주세요. 원본 파일과 품목·단가는 이 기기에만 암호화해 보관합니다.")
+                    .font(.footnote)
                     .foregroundStyle(Color.moarcMuted)
                     .multilineTextAlignment(.center)
                     .padding(.horizontal, 8)
@@ -200,7 +201,7 @@ struct PasswordResetSheet: View {
 extension View {
     func fieldStyle() -> some View {
         padding(.horizontal, 14)
-            .frame(minHeight: 50)
+            .frame(minHeight: 54)
             .background(Color.moarcSurfaceRaised, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
             .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).stroke(Color.moarcLineStrong, lineWidth: 1))
     }

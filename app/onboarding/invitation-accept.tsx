@@ -73,7 +73,7 @@ export function InvitationAccept({ invitations }: { invitations: MyInvitation[] 
                       {invitation.role === 'admin' ? '관리자' : '담당자'}
                     </Badge>
                   </span>
-                  <span className="mt-0.5 block text-[12px] text-muted">
+                  <span className="mt-0.5 block text-[13px] text-muted">
                     만료 {formatDateTime(invitation.expires_at)}
                   </span>
                 </span>

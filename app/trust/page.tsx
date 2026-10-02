@@ -25,7 +25,7 @@ export default function TrustPage() {
           <Brand compact />
         </Link>
         <div className="flex items-center gap-2">
-          <Link href="/login" className="rounded-[10px] border border-line bg-surface px-4 py-2 text-[13px] font-semibold hover:bg-background">로그인</Link>
+          <Link href="/login" className="rounded-[10px] border border-line bg-surface px-4 py-2 text-[14px] font-semibold hover:bg-background">로그인</Link>
         </div>
       </nav>
 
@@ -45,7 +45,7 @@ export default function TrustPage() {
           {boundaries.map(([place, data, rule]) => (
             <div key={place} className="grid gap-2 px-5 py-5 sm:grid-cols-[150px_minmax(0,1fr)] sm:gap-6">
               <p className="font-bold">{place}</p>
-              <div><p>{data}</p><p className="mt-1 text-[13px] leading-5 text-muted">{rule}</p></div>
+              <div><p>{data}</p><p className="mt-1 text-[14px] leading-5 text-muted">{rule}</p></div>
             </div>
           ))}
         </div>
@@ -54,7 +54,7 @@ export default function TrustPage() {
       <section className="mt-12 grid gap-5 md:grid-cols-2" aria-label="보안과 운영 경계">
         <div className="rounded-2xl border border-line bg-surface px-5 py-6 shadow-[var(--shadow-card)]">
           <h2 className="text-[18px] font-bold">현재 적용된 통제</h2>
-          <ul className="mt-4 space-y-3 text-[14px] leading-6 text-muted">
+          <ul className="mt-4 space-y-3 text-[15px] leading-6 text-muted">
             <li>모든 업무 계정의 인증 앱 추가 인증</li>
             <li>회사별 권한 분리와 서버 측 재검사</li>
             <li>추가·확인·동의 중심의 변경 불가 감사 체인</li>
@@ -64,7 +64,7 @@ export default function TrustPage() {
         </div>
         <div className="rounded-2xl border border-line bg-surface px-5 py-6 shadow-[var(--shadow-card)]">
           <h2 className="text-[18px] font-bold">플랫폼이 하지 않는 일</h2>
-          <ul className="mt-4 space-y-3 text-[14px] leading-6 text-muted">
+          <ul className="mt-4 space-y-3 text-[15px] leading-6 text-muted">
             <li>고객 암구문·복호화 키 보관</li>
             <li>관리자의 고객 원본·단가·품목 조회</li>
             <li>금융 승인·한도·금리·채권 회수 가능성 판단</li>
@@ -76,12 +76,12 @@ export default function TrustPage() {
 
       <section className="mt-12 rounded-2xl bg-inverse px-6 py-7 text-inverse-foreground shadow-[var(--shadow-card)] sm:px-8">
         <h2 className="text-[20px] font-bold">고객이 직접 관리해야 하는 부분</h2>
-        <p className="mt-3 max-w-3xl text-[14px] leading-6 text-inverse-muted">
+        <p className="mt-3 max-w-3xl text-[15px] leading-6 text-inverse-muted">
           기기 분실과 브라우저 데이터 삭제에 대비해 회사 폴더 또는 별도 장치에 암호화 백업을 두고, 백업 파일이 실제로 열리는지 정기적으로 확인해야 합니다. 암구문을 잃으면 플랫폼도 자료를 복구할 수 없습니다.
         </p>
       </section>
 
-      <footer className="mt-12 flex flex-wrap items-center justify-between gap-3 border-t border-line pt-6 text-[12px] text-muted">
+      <footer className="mt-12 flex flex-wrap items-center justify-between gap-3 border-t border-line pt-6 text-[13px] text-muted">
         <p>보안 상태 API는 내부 게이트웨이 준비 여부만 반환하며 고객 정보는 포함하지 않습니다.</p>
         <div className="flex items-center gap-3"><Link href="/api/health" className="font-semibold text-accent hover:underline">서비스 준비 상태 보기</Link><AppearanceSetting /></div>
       </footer>

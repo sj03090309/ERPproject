@@ -101,13 +101,13 @@ export function StorageHealth() {
               <p className="font-semibold">이 기기의 암호화 보관공간</p>
               <Badge tone={tone(quota.health)}>{label[quota.health]}</Badge>
             </div>
-            <div className="mt-3 grid grid-cols-2 gap-3 text-[13px] sm:grid-cols-3">
+            <div className="mt-3 grid grid-cols-2 gap-3 text-[14px] sm:grid-cols-3">
               <div><p className="text-subtle">사용 중</p><p className="mt-1 font-semibold">{formatBytes(quota.usedBytes)}</p></div>
               <div><p className="text-subtle">남은 공간</p><p className="mt-1 font-semibold">{formatBytes(quota.remainingBytes)}</p></div>
               <div><p className="text-subtle">자동 정리 방지</p><p className="mt-1 font-semibold">{persistent === null ? '지원 여부 확인 불가' : persistent ? '적용됨' : '미적용'}</p></div>
             </div>
           </div>
-        ) : <p className="text-sm text-muted">기기 저장공간을 확인하고 있습니다.</p>}
+        ) : <p className="text-[15px] text-muted">기기 저장공간을 확인하고 있습니다.</p>}
 
         {persistent === false ? (
           <Alert tone="warn" title="브라우저가 자료를 자동 정리할 수 있습니다">
@@ -120,7 +120,7 @@ export function StorageHealth() {
           <Button variant="secondary" disabled={busy} onClick={() => void refresh()}>용량 다시 확인</Button>
         </div>
 
-        <div className="rounded-2xl border border-line px-4 py-3 text-[13px] leading-6 text-muted">
+        <div className="rounded-2xl border border-line px-4 py-3 text-[14px] leading-6 text-muted">
           <p className="font-semibold text-foreground">Google Drive · OneDrive</p>
           <p>현재는 연결되지 않았습니다. OAuth 연결 단계에서는 앱 전용 폴더 권한만 요청하고, 연결 직후 실제 잔여 용량을 확인한 뒤 백업을 시작합니다.</p>
         </div>

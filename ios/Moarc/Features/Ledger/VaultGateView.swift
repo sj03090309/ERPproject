@@ -19,8 +19,10 @@ struct VaultGateView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
-                SectionCard(title: "이 기기의 암호화 보관함", subtitle: "품목·단가·수량·연락처·계약 조건·원본 파일은 암호화해 이 기기에만 저장합니다. 서버로 보내지 않습니다.") {
-                    NoticeBox(text: "기기를 바꿔도 서버의 거래 요약은 남지만, 품목·단가·원본은 자동으로 옮겨지지 않습니다. 새 기기라면 먼저 백업을 복구해 주세요.", tone: .warn)
+                SectionCard(title: "보관함 열기", subtitle: "품목·단가·연락처·원본 파일은 이 기기에만 암호화해 저장합니다. 암구문을 입력해 열어 주세요.") {
+                    if vault.presence == .missing {
+                        NoticeBox(text: "다른 기기에서 쓰던 자료는 자동으로 옮겨지지 않습니다. 쓰던 자료가 있다면 ‘백업 파일로 복구’를 선택해 주세요.", tone: .accent)
+                    }
                 }
 
                 switch vault.presence {
@@ -61,7 +63,7 @@ struct VaultGateView: View {
 
         SectionCard {
             VStack(alignment: .leading, spacing: 6) {
-                Text("보관함 암구문").font(.footnote.weight(.semibold)).foregroundStyle(Color.moarcMuted)
+                Text("보관함 암구문").font(.subheadline.weight(.semibold)).foregroundStyle(Color.moarcInk)
                 SecureField("16자 이상", text: $passphrase)
                     .textContentType(exists || mode == .restore ? .password : .newPassword)
                     .textInputAutocapitalization(.never)
@@ -76,8 +78,8 @@ struct VaultGateView: View {
                         .autocorrectionDisabled()
                         .fieldStyle()
                         .accessibilityIdentifier("vault.passphrase.confirm")
-                    Text("암구문을 잃으면 플랫폼도 복구할 수 없습니다. 회사의 비밀번호 관리 절차에 따라 보관해 주세요.")
-                        .font(.caption).foregroundStyle(Color.moarcMuted)
+                    Text("처음이면 새 암구문을 정해 주세요. 잊으면 누구도 자료를 열 수 없으니 안전한 곳에 적어 두세요.")
+                        .font(.footnote).foregroundStyle(Color.moarcMuted)
                 }
             }
 
@@ -89,8 +91,8 @@ struct VaultGateView: View {
                         .frame(maxWidth: .infinity, alignment: .leading)
                 }
                 .buttonStyle(SecondaryButtonStyle())
-                Text("웹 또는 앱에서 만든 ‘암호화 백업’ 단일 JSON 파일을 선택하세요. 복호화·원본 해시·기업 일치를 모두 확인한 뒤에만 저장합니다.")
-                    .font(.caption).foregroundStyle(Color.moarcMuted)
+                Text("웹이나 앱에서 내려받은 ‘암호화 백업’ 파일(.json)을 선택하세요. 내용이 맞는지 확인한 뒤에만 저장합니다.")
+                    .font(.footnote).foregroundStyle(Color.moarcMuted)
                 if exists {
                     Toggle("현재 기기 자료를 별도 백업했으며, 복구한 자료로 교체합니다.", isOn: $acknowledge)
                         .font(.footnote)

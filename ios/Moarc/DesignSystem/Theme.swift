@@ -72,10 +72,10 @@ struct StatusBadge: View {
 
     var body: some View {
         Text(text)
-            .font(.caption.weight(.semibold))
+            .font(.footnote.weight(.semibold))
             .foregroundStyle(tone.foreground)
-            .padding(.horizontal, 8)
-            .padding(.vertical, 3)
+            .padding(.horizontal, 9)
+            .padding(.vertical, 4)
             .background(tone.background, in: Capsule())
             .accessibilityLabel(text)
     }
@@ -93,14 +93,14 @@ struct NoticeBox: View {
                 .foregroundStyle(tone.foreground)
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 4) {
-                if let title { Text(title).font(.subheadline.weight(.semibold)).foregroundStyle(Color.moarcInk) }
-                Text(text).font(.footnote).foregroundStyle(tone == .neutral ? Color.moarcMuted : Color.moarcInk)
+                if let title { Text(title).font(.headline).foregroundStyle(Color.moarcInk) }
+                Text(text).font(.subheadline).foregroundStyle(tone == .neutral ? Color.moarcMuted : Color.moarcInk)
                     .fixedSize(horizontal: false, vertical: true)
             }
             Spacer(minLength: 0)
         }
-        .padding(12)
-        .background(tone.background, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .padding(14)
+        .background(tone.background, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
         .accessibilityElement(children: .combine)
     }
 
@@ -121,19 +121,19 @@ struct SectionCard<Content: View>: View {
     @ViewBuilder var content: Content
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
+        VStack(alignment: .leading, spacing: 14) {
             if title != nil || subtitle != nil {
-                VStack(alignment: .leading, spacing: 3) {
-                    if let title { Text(title).font(.headline).foregroundStyle(Color.moarcInk) }
-                    if let subtitle { Text(subtitle).font(.footnote).foregroundStyle(Color.moarcMuted) }
+                VStack(alignment: .leading, spacing: 4) {
+                    if let title { Text(title).font(.title3.weight(.bold)).foregroundStyle(Color.moarcInk) }
+                    if let subtitle { Text(subtitle).font(.subheadline).foregroundStyle(Color.moarcMuted) }
                 }
             }
             content
         }
-        .padding(16)
+        .padding(18)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Color.moarcSurface, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).stroke(Color.moarcLine, lineWidth: 1))
+        .background(Color.moarcSurface, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).stroke(Color.moarcLine, lineWidth: 1))
     }
 }
 
@@ -142,8 +142,8 @@ struct PrimaryButtonStyle: ButtonStyle {
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .font(.body.weight(.semibold))
-            .frame(maxWidth: .infinity, minHeight: 50)
+            .font(.headline)
+            .frame(maxWidth: .infinity, minHeight: 54)
             .foregroundStyle(Color.moarcAccentForeground)
             .background(Color.moarcAccent.opacity(isEnabled ? (configuration.isPressed ? 0.85 : 1) : 0.45),
                         in: RoundedRectangle(cornerRadius: 12, style: .continuous))
@@ -157,8 +157,8 @@ struct SecondaryButtonStyle: ButtonStyle {
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .font(.body.weight(.semibold))
-            .frame(maxWidth: .infinity, minHeight: 48)
+            .font(.headline)
+            .frame(maxWidth: .infinity, minHeight: 52)
             .foregroundStyle(tone == .neutral ? Color.moarcInk : tone.foreground)
             .background(Color.moarcSurface.opacity(configuration.isPressed ? 0.7 : 1),
                         in: RoundedRectangle(cornerRadius: 12, style: .continuous))
@@ -211,7 +211,7 @@ struct EnvironmentRibbon: View {
         #if DEBUG
         if let environment, environment.kind != .production {
             Text(label(environment))
-                .font(.caption2.weight(.semibold))
+                .font(.caption.weight(.semibold))
                 .foregroundStyle(Color.moarcWarn)
                 .padding(.horizontal, 10)
                 .padding(.vertical, 4)

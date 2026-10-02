@@ -18,13 +18,14 @@ struct MainView: View {
                     NavigationStack { HomeView(profile: profile, selection: $selection) }
                         .tabItem { Label("홈", systemImage: "house") }
                         .tag(Tab.home)
+                    // 웹 메뉴(홈 · 입출고 · 거래 확인 · 제출 자료)와 같은 순서
+                    NavigationStack { LedgerView(profile: profile) }
+                        .tabItem { Label("장부", systemImage: "book.closed") }
+                        .tag(Tab.ledger)
                     NavigationStack { DeliveriesView(profile: profile) }
                         .tabItem { Label("거래 확인", systemImage: "checkmark.seal") }
                         .tag(Tab.deliveries)
                         .badge(pendingBadge(store))
-                    NavigationStack { LedgerView(profile: profile) }
-                        .tabItem { Label("장부", systemImage: "lock.doc") }
-                        .tag(Tab.ledger)
                     NavigationStack { SettingsView(profile: profile) }
                         .tabItem { Label("설정", systemImage: "gearshape") }
                         .tag(Tab.settings)
@@ -107,7 +108,7 @@ struct SyncStatusLine: View {
             }
             Spacer()
         }
-        .font(.caption)
+        .font(.footnote)
         .foregroundStyle(Color.moarcMuted)
     }
 }

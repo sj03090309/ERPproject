@@ -172,10 +172,10 @@ struct AuditLogView: View {
                         HStack {
                             Text(Self.label(log.action)).font(.subheadline.weight(.semibold))
                             Spacer()
-                            Text(Timestamp.display(log.occurredAt)).font(.caption).foregroundStyle(Color.moarcMuted)
+                            Text(Timestamp.display(log.occurredAt)).font(.footnote).foregroundStyle(Color.moarcMuted)
                         }
-                        Text(log.action).font(.caption.monospaced()).foregroundStyle(Color.moarcMuted)
-                        Text("기록 해시 \(log.eventHash.prefix(16))…").font(.caption2.monospaced()).foregroundStyle(Color.moarcMuted)
+                        Text(log.action).font(.footnote.monospaced()).foregroundStyle(Color.moarcMuted)
+                        Text("기록 해시 \(log.eventHash.prefix(16))…").font(.caption.monospaced()).foregroundStyle(Color.moarcMuted)
                     }
                 }
                 if loading { ProgressView().frame(maxWidth: .infinity) }
@@ -244,7 +244,7 @@ struct MembersView: View {
                             Spacer()
                             StatusBadge(text: member.isActive ? (member.role == .admin ? "관리자" : "담당자") : "중지", tone: member.isActive ? .neutral : .danger)
                         }
-                        Text(member.email).font(.caption).foregroundStyle(Color.moarcMuted)
+                        Text(member.email).font(.footnote).foregroundStyle(Color.moarcMuted)
                     }
                     .swipeActions {
                         if member.id != profile.id {

@@ -22,7 +22,7 @@ export default function SessionRecoveryPage() {
           <form action={signOut} className="mt-5">
             <Button type="submit" className="w-full">로그아웃하고 다시 로그인</Button>
           </form>
-          <p className="mt-4 text-center text-[13px] text-muted">
+          <p className="mt-4 text-center text-[14px] text-muted">
             이미 로그아웃했다면 <Link href="/login" className="font-semibold text-accent hover:underline">로그인 화면으로 이동</Link>
           </p>
         </Card>

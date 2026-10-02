@@ -64,10 +64,10 @@ struct SubmissionView: View {
                                     Spacer()
                                     AmountText(amount: event.amount, font: .subheadline.weight(.semibold))
                                 }
-                                Text("납품 \(event.deliveredOn) · 만기 \(event.dueOn) · 원본 해시 \(event.evidenceHashes.count)개")
-                                    .font(.caption).foregroundStyle(Color.moarcMuted)
+                                Text("납품 \(event.deliveredOn) · 지급예정 \(event.dueOn) · 원본 \(event.evidenceHashes.count)개")
+                                    .font(.footnote).foregroundStyle(Color.moarcMuted)
                                 StatusBadge(text: check.label, tone: check.ready ? .ok : (check.code == .disputed ? .danger : .warn))
-                                if !check.ready { Text(check.detail).font(.caption2).foregroundStyle(Color.moarcMuted) }
+                                if !check.ready { Text(check.detail).font(.caption).foregroundStyle(Color.moarcMuted) }
                             }
                         }
                         .contentShape(Rectangle())
@@ -83,7 +83,7 @@ struct SubmissionView: View {
                         Button(selected.isEmpty ? "준비된 거래 선택" : "선택 해제") {
                             selected = selected.isEmpty ? Set(ready.prefix(20).map(\.id)) : []
                         }
-                        .font(.caption.weight(.semibold))
+                        .font(.footnote.weight(.semibold))
                         .textCase(nil)
                         .accessibilityIdentifier("submission.select")
                     }
@@ -91,13 +91,14 @@ struct SubmissionView: View {
             }
 
             Section {
-                ForEach([("DOCX", "검토 요약", "사람이 바로 읽는 거래 요약과 확인 현황"), ("CSV", "거래 목록", "내부 시스템에 옮기기 쉬운 표준 행 데이터"),
-                         ("JSON", "검증 자료", "상대방 확인·정정 이력·거래 해시"), ("SHA-256", "파일 목록", "묶음 내 각 파일의 크기와 무결성 해시")], id: \.0) { kind, title, detail in
+                // 웹 제출 자료 화면과 같은 설명 (파일 형식 자체는 바꾸지 않음)
+                ForEach([("문서", "검토 요약", "거래 내용과 상대방 확인 결과를 읽기 쉽게 정리"), ("엑셀용", "거래 목록", "엑셀 같은 표 프로그램에서 열 수 있는 목록"),
+                         ("확인 기록", "검증 자료", "상대방 확인과 정정 이력"), ("위변조 확인", "파일 목록", "파일이 바뀌지 않았는지 확인하는 값")], id: \.0) { kind, title, detail in
                     HStack(alignment: .top) {
-                        Text(kind).font(.caption.weight(.bold).monospaced()).foregroundStyle(Color.moarcAccent).frame(width: 64, alignment: .leading)
+                        Text(kind).font(.footnote.weight(.bold)).foregroundStyle(Color.moarcAccent).frame(width: 76, alignment: .leading)
                         VStack(alignment: .leading) {
                             Text(title).font(.subheadline.weight(.semibold))
-                            Text(detail).font(.caption).foregroundStyle(Color.moarcMuted)
+                            Text(detail).font(.footnote).foregroundStyle(Color.moarcMuted)
                         }
                     }
                 }

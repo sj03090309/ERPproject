@@ -81,7 +81,7 @@ struct TransactionFormView: View {
                             draft.dueDate = CalendarDay.offset(draft.date, days: days)
                         }
                         .buttonStyle(.bordered)
-                        .font(.caption)
+                        .font(.footnote)
                     }
                 }
             }
@@ -107,7 +107,7 @@ struct TransactionFormView: View {
                 FileIntakeButtons(files: $draft.newFiles, error: $error)
                 PendingFileList(files: $draft.newFiles)
                 if let prior, !prior.attachments.isEmpty {
-                    Text("이전 기록의 원본 \(prior.attachments.count)개가 함께 연결됩니다.").font(.caption).foregroundStyle(Color.moarcMuted)
+                    Text("이전 기록의 원본 \(prior.attachments.count)개가 함께 연결됩니다.").font(.footnote).foregroundStyle(Color.moarcMuted)
                 }
             } header: {
                 Text("원본 증빙")
@@ -186,7 +186,7 @@ private struct DocumentPicker: View {
                         .foregroundStyle(selected.contains(document.id) ? Color.moarcAccent : Color.moarcMuted)
                     VStack(alignment: .leading) {
                         Text(document.name).foregroundStyle(Color.moarcInk).lineLimit(1)
-                        Text("\(document.format ?? "-") · \(document.size.map(DocumentInspector.formatSize) ?? "-")").font(.caption).foregroundStyle(Color.moarcMuted)
+                        Text("\(document.format ?? "-") · \(document.size.map(DocumentInspector.formatSize) ?? "-")").font(.footnote).foregroundStyle(Color.moarcMuted)
                     }
                 }
             }

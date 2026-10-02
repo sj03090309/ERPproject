@@ -112,19 +112,19 @@ export function PlatformIncidentControls({
           <div>
             <div className="mb-3 flex items-center gap-2">
               <Badge tone="danger">사고 대응 전용</Badge>
-              <span className="text-[12px] font-semibold text-inverse-muted">모든 조회·변경 기록</span>
+              <span className="text-[13px] font-semibold text-inverse-muted">모든 조회·변경 기록</span>
             </div>
             <h2 id="incident-response-title" className="text-[23px] font-bold tracking-[-0.03em] sm:text-[27px]">
               고객 접근 긴급 제어
             </h2>
-            <p className="mt-2 max-w-2xl text-[13px] leading-6 text-inverse-muted">
+            <p className="mt-2 max-w-2xl text-[14px] leading-6 text-inverse-muted">
               신고나 보안 경보에 포함된 사업자등록번호로 한 회사만 지정합니다. 회사 전체 또는 침해 의심 계정을 즉시 멈추고, 확인이 끝난 뒤 같은 화면에서 복구할 수 있습니다.
             </p>
           </div>
           <div className="rounded-2xl border border-white/10 bg-white/5 px-4 py-4">
-            <p className="text-[12px] font-semibold text-inverse-muted">계속 차단되는 범위</p>
-            <p className="mt-1 text-[14px] font-bold">장부 · 금액 · 품목 · 원본파일</p>
-            <p className="mt-1 text-[11px] leading-5 text-inverse-muted">운영자는 사고 대응에 필요한 회사 식별값과 계정 상태만 봅니다.</p>
+            <p className="text-[13px] font-semibold text-inverse-muted">계속 차단되는 범위</p>
+            <p className="mt-1 text-[15px] font-bold">장부 · 금액 · 품목 · 원본파일</p>
+            <p className="mt-1 text-[12px] leading-5 text-inverse-muted">운영자는 사고 대응에 필요한 회사 식별값과 계정 상태만 봅니다.</p>
           </div>
         </div>
 
@@ -132,7 +132,7 @@ export function PlatformIncidentControls({
           <div className="flex flex-wrap items-end justify-between gap-2">
             <div>
               <h3 className="text-[16px] font-bold">현재 조치 중인 회사</h3>
-              <p className="mt-1 text-[12px] text-muted">접근 중지 상태인 회사만 표시합니다. 후속 조치는 대상 확인 후 진행됩니다.</p>
+              <p className="mt-1 text-[13px] text-muted">접근 중지 상태인 회사만 표시합니다. 후속 조치는 대상 확인 후 진행됩니다.</p>
             </div>
             <Badge tone={activeIncidentCount ? 'danger' : 'ok'}>{activeIncidentCount.toLocaleString('ko-KR')}곳 통제 중</Badge>
           </div>
@@ -144,7 +144,7 @@ export function PlatformIncidentControls({
                 <div key={incident.businessRegistrationNumber} className="flex flex-wrap items-center justify-between gap-3 px-4 py-3">
                   <div className="min-w-0">
                     <p className="font-bold">{incident.companyName}</p>
-                    <p className="mt-1 text-[12px] text-muted">{incident.incidentReference} · {formatDateTime(incident.changedAt)} · {REASON_LABEL[incident.reasonCode]}</p>
+                    <p className="mt-1 text-[13px] text-muted">{incident.incidentReference} · {formatDateTime(incident.changedAt)} · {REASON_LABEL[incident.reasonCode]}</p>
                   </div>
                   <Button type="button" variant="secondary" size="sm" disabled={pending} onClick={() => lookupTarget(incident.businessRegistrationNumber, incident.incidentReference)}>
                     대응 계속
@@ -152,11 +152,11 @@ export function PlatformIncidentControls({
                 </div>
               ))}
               {activeIncidentCount > activeIncidents.length ? (
-                <p className="px-4 py-3 text-[12px] text-muted">최근 20곳만 표시합니다. 나머지는 정확한 사업자등록번호로 조회하세요.</p>
+                <p className="px-4 py-3 text-[13px] text-muted">최근 20곳만 표시합니다. 나머지는 정확한 사업자등록번호로 조회하세요.</p>
               ) : null}
             </div>
           ) : (
-            <p className="mt-4 rounded-xl bg-background px-4 py-3 text-[13px] text-muted">현재 중지된 회사가 없습니다.</p>
+            <p className="mt-4 rounded-xl bg-background px-4 py-3 text-[14px] text-muted">현재 중지된 회사가 없습니다.</p>
           )}
         </div>
 
@@ -198,9 +198,9 @@ export function PlatformIncidentControls({
               <div className="px-5 py-6 sm:px-7">
                 <div className="flex flex-wrap items-start justify-between gap-4">
                   <div>
-                    <p className="text-[12px] font-semibold text-muted">지정된 사고 대응 대상</p>
+                    <p className="text-[13px] font-semibold text-muted">지정된 사고 대응 대상</p>
                     <h3 className="mt-1 text-[22px] font-bold tracking-[-0.025em]">{target.company.name}</h3>
-                    <p className="tnum mt-1 font-mono text-[13px] text-muted">
+                    <p className="tnum mt-1 font-mono text-[14px] text-muted">
                       {formatBusinessNumber(target.company.businessRegistrationNumber)}
                     </p>
                   </div>
@@ -210,14 +210,14 @@ export function PlatformIncidentControls({
                 </div>
 
                 <dl className="mt-6 grid grid-cols-2 gap-x-5 gap-y-4 border-y border-line py-5 sm:grid-cols-4">
-                  <div><dt className="text-[11px] font-semibold text-muted">기업 구분</dt><dd className="mt-1 text-[13px] font-bold">{target.company.companyType === 'supplier' ? '협력사' : '구매기업'}</dd></div>
-                  <div><dt className="text-[11px] font-semibold text-muted">공급망 차수</dt><dd className="mt-1 text-[13px] font-bold">{target.company.tier ? `${target.company.tier}차` : '-'}</dd></div>
-                  <div><dt className="text-[11px] font-semibold text-muted">24시간 접근 거부</dt><dd className="tnum mt-1 text-[13px] font-bold">{target.security.deniedCount24h.toLocaleString('ko-KR')}건</dd></div>
-                  <div><dt className="text-[11px] font-semibold text-muted">24시간 요청 제한</dt><dd className="tnum mt-1 text-[13px] font-bold">{target.security.rateLimitedCount24h.toLocaleString('ko-KR')}건</dd></div>
+                  <div><dt className="text-[12px] font-semibold text-muted">기업 구분</dt><dd className="mt-1 text-[14px] font-bold">{target.company.companyType === 'supplier' ? '협력사' : '구매기업'}</dd></div>
+                  <div><dt className="text-[12px] font-semibold text-muted">공급망 차수</dt><dd className="mt-1 text-[14px] font-bold">{target.company.tier ? `${target.company.tier}차` : '-'}</dd></div>
+                  <div><dt className="text-[12px] font-semibold text-muted">24시간 접근 거부</dt><dd className="tnum mt-1 text-[14px] font-bold">{target.security.deniedCount24h.toLocaleString('ko-KR')}건</dd></div>
+                  <div><dt className="text-[12px] font-semibold text-muted">24시간 요청 제한</dt><dd className="tnum mt-1 text-[14px] font-bold">{target.security.rateLimitedCount24h.toLocaleString('ko-KR')}건</dd></div>
                 </dl>
 
                 {target.access.changedAt ? (
-                  <div className="mt-4 rounded-xl bg-background px-4 py-3 text-[12px] leading-5 text-muted">
+                  <div className="mt-4 rounded-xl bg-background px-4 py-3 text-[13px] leading-5 text-muted">
                     최근 제어: {formatDateTime(target.access.changedAt)} · {target.access.reasonCode ? REASON_LABEL[target.access.reasonCode] ?? target.access.reasonCode : '-'} · {target.access.incidentReference}
                   </div>
                 ) : null}
@@ -277,13 +277,13 @@ export function PlatformIncidentControls({
                   });
                 }}
               >
-                <p className={`text-[12px] font-semibold ${target.access.held ? 'text-ok' : 'text-danger'}`}>
+                <p className={`text-[13px] font-semibold ${target.access.held ? 'text-ok' : 'text-danger'}`}>
                   {target.access.held ? '통제 해제' : '긴급 통제'}
                 </p>
                 <h3 className="mt-1 text-[18px] font-bold">
                   {target.access.held ? '회사 접근 복구' : '회사 전체 접근 중지'}
                 </h3>
-                <p className="mt-2 text-[12px] leading-5 text-muted">
+                <p className="mt-2 text-[13px] leading-5 text-muted">
                   {target.access.held
                     ? '복구해도 기존 세션은 차단된 상태입니다. 구성원은 다시 로그인해야 하며 개별 정지 계정은 자동으로 활성화되지 않습니다.'
                     : '모든 구성원의 서버 업무 요청을 차단합니다. 데이터는 삭제하거나 변경하지 않습니다.'}
@@ -297,7 +297,7 @@ export function PlatformIncidentControls({
                     </Select>
                   </Field>
                   <IncidentReferenceField defaultValue={incidentReference} />
-                  <label className="flex items-start gap-2 text-[12px] leading-5 text-muted">
+                  <label className="flex items-start gap-2 text-[13px] leading-5 text-muted">
                     <input name="confirmed" type="checkbox" required className="mt-1" />
                     <span>{target.access.held ? '복구 근거를 확인했고 감사기록이 남는 것에 동의합니다.' : '회사 전체 구성원이 즉시 차단되는 영향을 확인했습니다.'}</span>
                   </label>
@@ -312,9 +312,9 @@ export function PlatformIncidentControls({
               <div className="flex flex-wrap items-end justify-between gap-3">
                 <div>
                   <h3 className="text-[17px] font-bold">구성원 계정 제어</h3>
-                  <p className="mt-1 text-[12px] leading-5 text-muted">사고 대상 계정만 개별 중지합니다. 역할, 이름, 이메일은 수정할 수 없습니다.</p>
+                  <p className="mt-1 text-[13px] leading-5 text-muted">사고 대상 계정만 개별 중지합니다. 역할, 이름, 이메일은 수정할 수 없습니다.</p>
                 </div>
-                <span className="text-[12px] font-semibold text-muted">
+                <span className="text-[13px] font-semibold text-muted">
                   {target.membersTruncated
                     ? `${target.members.length.toLocaleString('ko-KR')}개 표시 / 전체 ${target.memberCount.toLocaleString('ko-KR')}개`
                     : `${target.memberCount.toLocaleString('ko-KR')}개 계정`}
@@ -336,14 +336,14 @@ export function PlatformIncidentControls({
                           <p className="font-bold">{member.name}</p>
                           <Badge tone={member.role === 'admin' ? 'accent' : 'neutral'}>{member.role === 'admin' ? '기업 관리자' : '업무 담당자'}</Badge>
                         </div>
-                        <p className="mt-1 truncate text-[12px] text-muted">{member.email}</p>
+                        <p className="mt-1 truncate text-[13px] text-muted">{member.email}</p>
                       </div>
                       <div className="flex items-center gap-2">
                         <Badge tone={!member.active ? 'danger' : target.access.held ? 'warn' : 'ok'}>
                           {!member.active ? '접근 중지' : target.access.held ? '개별 허용 · 회사 중지' : '접근 허용'}
                         </Badge>
-                        <span className="text-[12px] font-semibold text-accent group-open:hidden">제어</span>
-                        <span className="hidden text-[12px] font-semibold text-muted group-open:inline">닫기</span>
+                        <span className="text-[13px] font-semibold text-accent group-open:hidden">제어</span>
+                        <span className="hidden text-[13px] font-semibold text-muted group-open:inline">닫기</span>
                       </div>
                     </summary>
                     <form
@@ -412,7 +412,7 @@ export function PlatformIncidentControls({
                       </Field>
                       <IncidentReferenceField defaultValue={incidentReference} />
                       <div className="space-y-3 lg:min-w-52">
-                        <label className="flex items-start gap-2 text-[11px] leading-4 text-muted">
+                        <label className="flex items-start gap-2 text-[12px] leading-4 text-muted">
                           <input name="confirmed" type="checkbox" required className="mt-0.5" />
                           <span>{member.active ? '다음 요청부터 즉시 차단' : '본인 확인 및 복구 근거 확인'}</span>
                         </label>
@@ -420,7 +420,7 @@ export function PlatformIncidentControls({
                           {pending ? '처리 중…' : member.active ? '이 계정 중지' : '이 계정 복구'}
                         </Button>
                         {sessionResponseReady && member.active ? <Button type="submit" value="block-sessions" variant="secondary" size="sm" disabled={pending} className="w-full">기존 세션만 차단</Button> : null}
-                        <p className="text-[11px] leading-5 text-muted">기기에 저장된 자료는 회수하지 않습니다. 세션만 차단하면 새 로그인은 허용됩니다.</p>
+                        <p className="text-[12px] leading-5 text-muted">기기에 저장된 자료는 회수하지 않습니다. 세션만 차단하면 새 로그인은 허용됩니다.</p>
                       </div>
                     </form>
                   </details>
@@ -430,7 +430,7 @@ export function PlatformIncidentControls({
             {sessionResponseReady ? <IncidentHistory key={`${target.company.id}:${incidentReference}:${notice?.text ?? ''}`} target={target} incidentReference={incidentReference} /> : null}
           </div>
         ) : searched && !notice ? (
-          <div className="border-t border-line px-5 py-8 text-center text-[13px] text-muted">일치하는 회사를 찾지 못했습니다.</div>
+          <div className="border-t border-line px-5 py-8 text-center text-[14px] text-muted">일치하는 회사를 찾지 못했습니다.</div>
         ) : null}
       </div>
     </section>

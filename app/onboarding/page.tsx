@@ -19,7 +19,7 @@ export default async function OnboardingPage() {
 
   return (
     <main className="mx-auto w-full max-w-2xl flex-1 px-4 py-12">
-      <p className="text-[12px] font-semibold uppercase tracking-[0.12em] text-accent">
+      <p className="text-[13px] font-semibold uppercase tracking-[0.12em] text-accent">
         1단계 · 소속 정하기
       </p>
 

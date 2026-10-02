@@ -3,7 +3,7 @@
 import dynamic from 'next/dynamic';
 
 function LoadingPanel() {
-  return <div role="status" className="rounded-2xl border border-line bg-surface p-6 text-sm text-muted">업무 도구를 불러오는 중입니다…</div>;
+  return <div role="status" className="rounded-2xl border border-line bg-surface p-6 text-[15px] text-muted">업무 도구를 불러오는 중입니다…</div>;
 }
 const Vault = dynamic(() => import('./vault-panel').then(module => module.VaultPanel), { loading: LoadingPanel });
 const Ledger = dynamic(() => import('./ledger-panel').then(module => module.LedgerPanel), { loading: LoadingPanel });

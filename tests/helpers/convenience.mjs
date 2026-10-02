@@ -22,7 +22,7 @@ export async function checkMfaConvenience({ browser, appBase, email, productionB
     await page.goto(`${appBase}/login?next=%2Fitems`);
     await page.getByLabel('이메일', { exact: true }).fill(email);
     await page.getByLabel('비밀번호', { exact: true }).fill('TestPassword2026!');
-    await page.getByLabel('개인 기기에서 로그인 유지', { exact: true }).check();
+    await page.getByLabel('로그인 상태 유지', { exact: true }).check();
     await page.getByRole('button', { name: '로그인', exact: true }).click();
     await page.waitForURL('**/mfa?next=%2Fitems');
     await page.getByRole('button', { name: '인증 시작', exact: true }).click();
@@ -62,8 +62,8 @@ export async function checkLoginConvenience({ page, context, appBase, email }) {
   assert.equal(await password.getAttribute('type'), 'text');
   await page.getByRole('button', { name: '비밀번호 숨기기', exact: true }).click();
   assert.equal(await password.getAttribute('type'), 'password');
-  await page.getByLabel('이 기기에 이메일 기억하기', { exact: true }).check();
-  await page.getByLabel('개인 기기에서 로그인 유지', { exact: true }).check();
+  await page.getByLabel('이메일 기억하기', { exact: true }).check();
+  await page.getByLabel('로그인 상태 유지', { exact: true }).check();
   await page.getByRole('button', { name: '로그인', exact: true }).click();
   await page.waitForURL('**/dashboard');
   let auth = (await context.cookies()).filter(cookie => /^sb-.*-auth-token/.test(cookie.name));
@@ -72,7 +72,7 @@ export async function checkLoginConvenience({ page, context, appBase, email }) {
   await page.getByRole('button', { name: '로그아웃', exact: true }).click();
   await page.waitForURL('**/login');
   await page.waitForFunction(email => document.querySelector('input[name=email]')?.value === email, email);
-  await page.getByLabel('이 기기에 이메일 기억하기', { exact: true }).uncheck();
+  await page.getByLabel('이메일 기억하기', { exact: true }).uncheck();
   assert.equal(await page.evaluate(() => localStorage.getItem('moarc:remembered-email:v1')), null);
   assert.equal(await password.inputValue(), '');
   await page.goto(`${appBase}/inventory`);

@@ -218,20 +218,20 @@ export function VaultPanel({ companyId, userId, isAdmin, view }: { companyId:str
     downloadFile(new Blob([Uint8Array.from(bytes)],{type:'application/octet-stream'}),a.name);
     setNotice('등록 원본과 일치하는 파일을 내려받았습니다.');
   });}
-  if(!vault)return <Card title="이 기기의 암호화 보관함" description="품목·단가·수량·연락처·계약 조건·원본 파일은 암호화해 이 브라우저에 저장합니다.">
+  if(!vault)return <Card title="보관함 열기" description="품목·단가·연락처·원본 파일은 이 기기에만 암호화해 저장합니다. 암구문을 입력해 열어 주세요.">
     {/* No native network submission, including before hydration or without JS. */}
     <form method="dialog" onSubmit={unlock} className="max-w-xl space-y-4">
-      <Alert tone="warn">기기를 바꿔도 서버의 거래 요약은 남지만, 품목·단가·원본은 자동으로 옮겨지지 않습니다. 새 기기라면 먼저 백업을 복구해 주세요.</Alert>
-      {localPresence==='checking'?<p className="text-sm text-muted">이 기기의 보관함을 확인하는 중…</p>:localPresence==='error'?<Alert tone="danger">기기 저장소를 읽을 수 없습니다. 새 보관함을 만들거나 복구하기 전에 브라우저 저장소를 확인해 주세요.</Alert>:<fieldset className="space-y-2">
-        <legend className="mb-2 text-sm font-semibold">자료 열기 방법</legend>
-        <label className="flex min-h-11 items-center gap-3 rounded-xl border border-line px-3 text-sm"><input name="vault-open-mode" type="radio" checked={restoreMode==='open'} onChange={()=>setRestoreMode('open')}/>{localPresence==='present'?'이 기기의 보관함 열기':'새 빈 보관함 만들기'}</label>
-        <label className="flex min-h-11 items-center gap-3 rounded-xl border border-line px-3 text-sm"><input name="vault-open-mode" type="radio" checked={restoreMode==='file'} onChange={()=>setRestoreMode('file')}/>암호화 백업 파일로 복구</label>
-        <label className="flex min-h-11 items-center gap-3 rounded-xl border border-line px-3 text-sm"><input name="vault-open-mode" type="radio" checked={restoreMode==='folder'} onChange={()=>setRestoreMode('folder')}/>회사 폴더에서 복구</label>
+      {localPresence==='missing'?<Alert tone="info">다른 기기에서 쓰던 자료는 자동으로 옮겨지지 않습니다. 쓰던 자료가 있다면 아래에서 ‘백업 파일로 복구’를 선택해 주세요.</Alert>:null}
+      {localPresence==='checking'?<p className="text-[15px] text-muted">이 기기의 보관함을 확인하는 중…</p>:localPresence==='error'?<Alert tone="danger">기기 저장소를 읽을 수 없습니다. 새 보관함을 만들거나 복구하기 전에 브라우저 저장소를 확인해 주세요.</Alert>:<fieldset className="space-y-2">
+        <legend className="mb-2 text-[15px] font-semibold">열기 방법</legend>
+        <label className="flex min-h-12 cursor-pointer items-center gap-3 rounded-xl border border-line px-4 text-[16px] has-[:checked]:border-accent has-[:checked]:bg-accent-soft"><input className="size-5 accent-accent" name="vault-open-mode" type="radio" checked={restoreMode==='open'} onChange={()=>setRestoreMode('open')}/>{localPresence==='present'?'이 기기의 보관함 열기':'새 빈 보관함 만들기'}</label>
+        <label className="flex min-h-12 cursor-pointer items-center gap-3 rounded-xl border border-line px-4 text-[16px] has-[:checked]:border-accent has-[:checked]:bg-accent-soft"><input className="size-5 accent-accent" name="vault-open-mode" type="radio" checked={restoreMode==='file'} onChange={()=>setRestoreMode('file')}/>백업 파일로 복구</label>
+        <label className="flex min-h-12 cursor-pointer items-center gap-3 rounded-xl border border-line px-4 text-[16px] has-[:checked]:border-accent has-[:checked]:bg-accent-soft"><input className="size-5 accent-accent" name="vault-open-mode" type="radio" checked={restoreMode==='folder'} onChange={()=>setRestoreMode('folder')}/>회사 폴더에서 복구</label>
       </fieldset>}
-      <Field label="보관함 암구문" hint="처음 열 때 새 보관함을 만듭니다. 16자 이상을 사용하세요."><Input name="passphrase" type="password" minLength={16} maxLength={256} autoComplete="off" required /></Field>
+      <Field label="보관함 암구문" hint={localPresence==='present'?'보관함을 만들 때 정한 암구문을 입력하세요.':'처음이면 새 암구문을 정해 주세요. 16자 이상이며, 잊으면 자료를 열 수 없습니다.'}><Input name="passphrase" type="password" minLength={16} maxLength={256} autoComplete="off" required /></Field>
       {restoreMode==='file'?<Field label="암호화 백업 파일" hint="단일 백업 파일 하나 또는 회사 폴더의 목록·원본 JSON 파일을 함께 선택하세요."><Input type="file" accept=".json,application/json" multiple onChange={e=>setRestoreFiles(Array.from(e.target.files??[]))} required /></Field>:null}
-      {restoreMode==='folder'?<p className="text-[13px] leading-5 text-muted">브라우저가 폴더 선택을 지원해야 합니다. 지원하지 않으면 회사 폴더의 JSON 파일을 위 파일 복구에서 모두 선택하세요.</p>:null}
-      {restoreMode!=='open'&&localPresence==='present'?<label className="flex gap-2 text-sm"><input type="checkbox" checked={acknowledge} onChange={e=>setAcknowledge(e.target.checked)}/>현재 기기 자료를 별도 백업했으며, 복구한 자료로 교체합니다.</label>:null}
+      {restoreMode==='folder'?<p className="text-[14px] leading-5 text-muted">브라우저가 폴더 선택을 지원해야 합니다. 지원하지 않으면 회사 폴더의 JSON 파일을 위 파일 복구에서 모두 선택하세요.</p>:null}
+      {restoreMode!=='open'&&localPresence==='present'?<label className="flex gap-2 text-[15px]"><input type="checkbox" checked={acknowledge} onChange={e=>setAcknowledge(e.target.checked)}/>현재 기기 자료를 별도 백업했으며, 복구한 자료로 교체합니다.</label>:null}
       <Button disabled={pending||localPresence==='checking'||localPresence==='error'}>{pending?'확인 중…':restoreMode==='open'?(localPresence==='present'?'보관함 열기':'새 빈 보관함 만들기'):'백업 검증 후 복구'}</Button>
       {notice?<Alert tone="danger">{notice}</Alert>:null}
     </form>
@@ -268,7 +268,7 @@ export function VaultPanel({ companyId, userId, isAdmin, view }: { companyId:str
   const recentItemIds=[...new Set(data.transactions.toReversed().map(transaction=>transaction.itemId))].slice(0,5);
   const recentPartnerIds=[...new Set(data.transactions.toReversed().map(transaction=>transaction.partnerId).filter(Boolean))].slice(0,5);
   return <div className="space-y-5">
-    <div className="flex flex-wrap items-center gap-3"><span className="text-sm text-muted">이 기기에 암호화 저장 · 연결한 회사 폴더에는 암호문만 자동 백업 · 화면을 벗어나거나 5분간 미사용 시 잠금</span><Button variant="secondary" onClick={backup} disabled={pending}>암호화 백업</Button><Button variant="secondary" onClick={lock}>잠금</Button></div>
+    <div className="flex flex-wrap items-center gap-3"><span className="text-[15px] text-muted">이 기기에 암호화 저장 · 연결한 회사 폴더에는 암호문만 자동 백업 · 화면을 벗어나거나 5분간 미사용 시 잠금</span><Button variant="secondary" onClick={backup} disabled={pending}>암호화 백업</Button><Button variant="secondary" onClick={lock}>잠금</Button></div>
     {folderWarning?<Alert tone="warn">{folderWarning}</Alert>:null}
     {notice?<Alert>{notice}</Alert>:null}
     {view==='imports'?<ImportPanel data={data} save={saveImport} publish={publishImport} correct={correctImport} select={async(batchId,rowId,included)=>{const current=importVault();await persist({...current.data,imports:current.data.imports.map(b=>b.id===batchId?{...b,rows:b.rows.map(r=>r.id===rowId&&!r.issues.length&&['pending','held'].includes(r.status)?{...r,status:included?'pending':'held'}:r)}:b)},'import.selection_changed',rowId);}} existing={async()=>{importVault();const state=await workspaceRequest<WorkspaceState>('state');importVault();return state.events.filter(e=>e.supplier_id===companyId).map(e=>({id:e.id,buyerNumber:e.buyer_number,amount:e.amount,deliveredOn:e.delivered_on,dueOn:e.due_on,previousId:e.previous_id,reasonCode:e.reason_code,documentHash:e.document_hash,evidenceHashes:e.evidence_hashes}));}}/>:null}
@@ -278,7 +278,7 @@ export function VaultPanel({ companyId, userId, isAdmin, view }: { companyId:str
         {view==='items'?<DataTable storageKey={`moarc:table:v1:${namespace}:${view}`} head={<><th>품목</th><th>코드</th><th>단위</th><th>규격</th></>}>{data.items.map(i=><tr key={i.id}><td>{i.name}</td><td><span className="inline-flex items-center gap-1">{i.code}<CopyButton value={i.code} label="품목코드" compact /></span></td><td>{i.unit}</td><td>{i.spec}</td></tr>)}</DataTable>:null}
         {view==='partners'?<DataTable storageKey={`moarc:table:v1:${namespace}:${view}`} head={<><th>거래처</th><th>사업자번호</th><th>연락처</th><th>계약 조건</th></>}>{data.partners.map(p=><tr key={p.id}><td>{p.name}</td><td><span className="inline-flex items-center gap-1">{p.businessNumber}<CopyButton value={p.businessNumber} label="사업자번호" compact /></span></td><td>{p.contact}</td><td>{p.terms}</td></tr>)}</DataTable>:null}
         {view==='inventory'?<DataTable storageKey={`moarc:table:v1:${namespace}:${view}`} head={<><th>거래일·품목</th><th>수량·단가</th><th>상태</th><th>작업</th></>}>{data.transactions.toReversed().map(t=><tr key={t.id}>
-          <td>{t.date}<p>{data.items.find(i=>i.id===t.itemId)?.name}</p><p className="text-sm text-muted">{t.kind==='inbound'?'입고':t.kind==='adjustment'?'재고조정':'출고'} · {data.partners.find(p=>p.id===t.partnerId)?.name}</p></td>
+          <td>{t.date}<p>{data.items.find(i=>i.id===t.itemId)?.name}</p><p className="text-[15px] text-muted">{t.kind==='inbound'?'입고':t.kind==='adjustment'?'재고조정':'출고'} · {data.partners.find(p=>p.id===t.partnerId)?.name}</p></td>
           <td>{t.quantity} × {t.unitPrice}<p>{t.reason}</p></td><td>{superseded.has(t.id)?'정정 전 기록':t.reasonCode==='cancellation'?'취소':t.kind==='inbound'?'기기 보관':t.published?'최소정보 등록됨':'서버 등록 대기'}</td>
           <td><div className="flex flex-wrap gap-2">{!t.published&&t.kind==='outbound'?<Button size="sm" disabled={pending} onClick={()=>run(()=>publish(t))}>등록 재시도</Button>:null}
             {!superseded.has(t.id)&&t.reasonCode!=='cancellation'?<Button size="sm" variant="secondary" onClick={()=>chooseRecord(t.id)}>정정</Button>:null}
@@ -291,7 +291,7 @@ export function VaultPanel({ companyId, userId, isAdmin, view }: { companyId:str
         {view==='items'?<><Field label="품목명"><Input name="name" required maxLength={1000}/></Field><Field label="품목코드"><Input name="code" maxLength={1000}/></Field><Field label="단위"><Input name="unit" defaultValue="EA" maxLength={1000}/></Field><Field label="규격"><Input name="spec" maxLength={1000}/></Field></>:null}
         {view==='partners'?<><Field label="거래처명"><Input name="name" required maxLength={1000}/></Field><Field label="사업자등록번호"><Input name="number" inputMode="numeric" pattern="[0-9]{10}" maxLength={10} required/></Field><Field label="연락처"><Input name="contact" maxLength={1000}/></Field><Field label="계약 조건"><Input name="terms" maxLength={1000}/></Field></>:null}
         {view==='inventory'?<>
-          {copied?<><Alert>품목·거래처·수량·단가를 가져왔습니다. 날짜와 금액을 확인하고 원본 증빙을 다시 연결해 주세요.</Alert><label className="flex min-h-11 items-start gap-2 text-sm"><input name="copyReviewed" type="checkbox" required className="mt-1"/>새 거래의 날짜와 금액을 확인했습니다.</label><Button type="button" variant="secondary" onClick={()=>chooseRecord('')}>빈 양식으로 전환</Button></>:null}
+          {copied?<><Alert>품목·거래처·수량·단가를 가져왔습니다. 날짜와 금액을 확인하고 원본 증빙을 다시 연결해 주세요.</Alert><label className="flex min-h-11 items-start gap-2 text-[15px]"><input name="copyReviewed" type="checkbox" required className="mt-1"/>새 거래의 날짜와 금액을 확인했습니다.</label><Button type="button" variant="secondary" onClick={()=>chooseRecord('')}>빈 양식으로 전환</Button></>:null}
           {previous?<><Alert>기존 기록을 유지하고 새 기록을 추가합니다. 정정된 기록은 상대방의 새 확인을 받은 뒤 제출 자료에 포함됩니다.</Alert><Field label="변경 유형"><Select name="reasonCode"><option value="correction">정정</option><option value="cancellation">취소</option></Select></Field><Field label="변경 사유"><Input name="reason" required maxLength={1000}/></Field><Button type="button" variant="secondary" onClick={()=>chooseRecord('')}>새 거래로 전환</Button></>:<>
           <Field label="구분"><Select name="kind" defaultValue={copied?.kind}><option value="inbound">입고</option><option value="outbound">출고·납품</option></Select></Field>
           <Field label="품목"><Select name="itemId" defaultValue={copied?.itemId??''} required><option value="">선택</option>{recentItemIds.length?<optgroup label="최근 사용">{recentItemIds.map(id=>data.items.find(item=>item.id===id)).filter(Boolean).map(item=><option key={item!.id} value={item!.id}>{item!.name}</option>)}</optgroup>:null}<optgroup label="전체 품목">{data.items.filter(item=>!recentItemIds.includes(item.id)).map(i=><option key={i.id} value={i.id}>{i.name}</option>)}</optgroup></Select></Field>
@@ -299,15 +299,15 @@ export function VaultPanel({ companyId, userId, isAdmin, view }: { companyId:str
           <Field label="수량"><Input name="quantity" defaultValue={copied?.quantity} inputMode="decimal" pattern="[0-9]+(\.[0-9]{1,4})?" required/></Field><Field label="단가"><Input name="unitPrice" defaultValue={copied?.unitPrice} inputMode="decimal" pattern="[0-9]+(\.[0-9]{1,4})?" required/></Field>
           <Field label="거래일"><Input name="date" type="date" defaultValue={today} required/></Field><Field label="지급예정일"><Input name="dueDate" type="date" defaultValue={today} required/></Field>
           <Field label="기기 보관 메모"><Input name="memo" defaultValue={copied?.memo} maxLength={1000}/></Field><Field label="원본 증빙 (선택)" hint={DOCUMENT_HELP}><FilePicker name="file" multiple accept={DOCUMENT_ACCEPT}/></Field>
-          {data.documents.length?<details><summary className="cursor-pointer text-sm">이미 보관한 원본 연결</summary><div className="mt-2 max-h-40 space-y-2 overflow-y-auto">{data.documents.map(file=><label key={file.id} className="flex items-start gap-2 break-all text-sm"><input name="documentId" type="checkbox" value={file.id} className="mt-1"/>{file.name}</label>)}</div></details>:null}
-          <p className="text-xs text-muted">출고 시 서버로 보내는 정보: 거래 당사자, 합계금액, 거래일, 지급예정일, 정정 관계, 해시. 품목·수량·단가·메모·파일은 보내지 않습니다.</p>
+          {data.documents.length?<details><summary className="cursor-pointer text-[15px]">이미 보관한 원본 연결</summary><div className="mt-2 max-h-40 space-y-2 overflow-y-auto">{data.documents.map(file=><label key={file.id} className="flex items-start gap-2 break-all text-[15px]"><input name="documentId" type="checkbox" value={file.id} className="mt-1"/>{file.name}</label>)}</div></details>:null}
+          <p className="text-[13px] text-muted">출고 시 서버로 보내는 정보: 거래 당사자, 합계금액, 거래일, 지급예정일, 정정 관계, 해시. 품목·수량·단가·메모·파일은 보내지 않습니다.</p>
         </>:null}
-        {view==='tax-invoices'||view==='evidence'?<><Field label="기기에 보관할 원본" hint={DOCUMENT_HELP}><FilePicker name="file" multiple accept={DOCUMENT_ACCEPT} required/></Field><p className="text-sm text-muted">선택한 파일은 변환 없이 이 기기에만 암호화해 보관합니다. 파일 내용과 이름은 서버나 외부 뷰어로 전송하지 않습니다.</p><p className="text-sm text-muted">같은 이름의 수정본은 별도 원본으로 추가됩니다. 보관한 문서는 입출고에서 거래에 연결할 수 있습니다.</p></>:null}
+        {view==='tax-invoices'||view==='evidence'?<><Field label="기기에 보관할 원본" hint={DOCUMENT_HELP}><FilePicker name="file" multiple accept={DOCUMENT_ACCEPT} required/></Field><p className="text-[15px] text-muted">선택한 파일은 변환 없이 이 기기에만 암호화해 보관합니다. 파일 내용과 이름은 서버나 외부 뷰어로 전송하지 않습니다.</p><p className="text-[15px] text-muted">같은 이름의 수정본은 별도 원본으로 추가됩니다. 보관한 문서는 입출고에서 거래에 연결할 수 있습니다.</p></>:null}
         <Button disabled={pending}>{pending?'처리 중…':'암호화해 저장'}</Button>
       </DraftForm></Card>
     </div>:null}
     {isAdmin?<details className="rounded border border-line p-4"><summary className="cursor-pointer font-medium">기존 서버 자료 이관</summary><div className="mt-4 space-y-4">
-      <p className="text-sm text-muted">기존 ERP 자료를 읽기 전용으로 가져옵니다. 품목·거래처·입출고는 이 기기의 장부로 옮기고, 원래 이력도 백업에 보존합니다. 서버 증빙 재등록은 별도로 선택합니다. 서버 삭제 전 전체 기업의 이관 및 원본 복구 검증이 필요합니다.</p>
+      <p className="text-[15px] text-muted">기존 ERP 자료를 읽기 전용으로 가져옵니다. 품목·거래처·입출고는 이 기기의 장부로 옮기고, 원래 이력도 백업에 보존합니다. 서버 증빙 재등록은 별도로 선택합니다. 서버 삭제 전 전체 기업의 이관 및 원본 복구 검증이 필요합니다.</p>
       <Button disabled={pending} onClick={()=>run(migrate)}>기존 자료 가져오기</Button>
       <p>이 기기에 보관한 기존 자료 묶음: {data.legacy.length}개</p>
       <form method="dialog" onSubmit={verifyBackup} className="max-w-xl space-y-3"><Field label="저장한 암호화 백업 파일"><Input name="backup" type="file" accept=".json" required/></Field><Field label="백업 암구문"><Input name="password" type="password" autoComplete="off" required minLength={16}/></Field><Button disabled={pending}>다시 열어 복구 검증</Button></form>

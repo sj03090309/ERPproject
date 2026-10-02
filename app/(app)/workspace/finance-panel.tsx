@@ -42,10 +42,10 @@ function collectLineage(event: LedgerEvent, events: LedgerEvent[]): LedgerEvent[
 }
 
 const packageFiles = [
-  ['DOCX', '검토 요약', '사람이 바로 읽는 거래 요약과 확인 현황'],
-  ['CSV', '거래 목록', '은행 내부 시스템에 옮기기 쉬운 표준 행 데이터'],
-  ['JSON', '검증 자료', '상대방 확인·정정 이력·거래 해시'],
-  ['SHA-256', '파일 목록', '묶음 내 각 파일의 크기와 무결성 해시'],
+  ['문서', '검토 요약', '거래 내용과 상대방 확인 결과를 읽기 쉽게 정리'],
+  ['엑셀용', '거래 목록', '엑셀 같은 표 프로그램에서 열 수 있는 목록'],
+  ['확인 기록', '검증 자료', '상대방 확인과 정정 이력'],
+  ['위변조 확인', '파일 목록', '파일이 바뀌지 않았는지 확인하는 값'],
 ] as const;
 
 export function FinancePanel({ companyId, isAdmin }: { companyId: string; isAdmin: boolean }) {
@@ -153,19 +153,19 @@ export function FinancePanel({ companyId, isAdmin }: { companyId: string; isAdmi
             <h2 id="submission-title" className="text-[17px] font-bold tracking-[-0.025em]">
               제출 준비 현황
             </h2>
-            <p className="mt-2 max-w-2xl text-[14px] leading-6 text-muted">
-              거래 확인·원본 연결·지급예정일을 점검해 제출 가능한 자료를 정리합니다.
+            <p className="mt-2 max-w-2xl text-[15px] leading-6 text-muted">
+              상대방 확인, 원본 연결, 지급예정일을 점검해 제출할 수 있는 거래를 보여 줍니다.
             </p>
           </div>
-          <div className="rounded-xl border border-line bg-background px-4 py-3 text-[12px] leading-5 text-muted lg:max-w-[260px]">
+          <div className="rounded-xl border border-line bg-background px-4 py-3 text-[13px] leading-5 text-muted lg:max-w-[260px]">
             <p className="font-bold text-foreground">금융기관 제출은 회사가 직접</p>
             <p className="mt-1">파일을 내려받은 뒤 원하는 제출처에 전달하세요.</p>
           </div>
         </div>
         <div className="submission-summary-stats grid border-t border-line sm:grid-cols-3">
-          <Stat label="등록 매출채권" value={formatRecordAmount(sumRecordAmounts(supplierEvents.map((event) => event.amount)))} hint={`${supplierEvents.length}건 · 지급 여부는 별도 확인`} />
+          <Stat label="등록한 거래 금액" value={formatRecordAmount(sumRecordAmounts(supplierEvents.map((event) => event.amount)))} hint={`${supplierEvents.length}건 · 실제 입금 여부는 따로 확인`} />
           <Stat label="상대방 확인 완료" value={formatRecordAmount(sumRecordAmounts(confirmed.map((event) => event.amount)))} hint={`${confirmed.length}건`} />
-          <Stat label="제출 준비 완료" value={formatRecordAmount(sumRecordAmounts(ready.map((event) => event.amount)))} hint={`${ready.length}건 · 금융 승인 의미 아님`} tone="ok" />
+          <Stat label="제출할 수 있는 거래" value={formatRecordAmount(sumRecordAmounts(ready.map((event) => event.amount)))} hint={`${ready.length}건 · 금융 승인 의미 아님`} tone="ok" />
         </div>
       </section>
 
@@ -175,8 +175,8 @@ export function FinancePanel({ companyId, isAdmin }: { companyId: string; isAdmi
         if (selected.size) setNotice({ tone: 'ok', text: '기간을 변경하여 기존 제출 선택을 해제했습니다. 아래 목록에서 다시 선택해 주세요.' });
       }} />
 
-      <Card title="1. 제출할 거래 고르기" description="점검을 통과한 현재 매출채권만 선택할 수 있습니다.">
-        <p className="mb-3 text-[13px] text-muted" role="status">{activePeriod ? `${activePeriod.label} · ` : '모든 기간 · '}표시 {visibleEvents.length}건 / 조회 {supplierEvents.length}건</p>
+      <Card title="1. 제출할 거래 고르기" description="점검을 통과한 거래만 고를 수 있습니다.">
+        <p className="mb-3 text-[14px] text-muted" role="status">{activePeriod ? `${activePeriod.label} · ` : '모든 기간 · '}표시 {visibleEvents.length}건 / 조회 {supplierEvents.length}건</p>
         {Object.keys(blockerCounts).length ? (
           <div className="mb-4 flex flex-wrap gap-2" aria-label="보완 필요 요약">
             {Object.entries(blockerCounts).map(([code, row]) => (
@@ -194,30 +194,30 @@ export function FinancePanel({ companyId, isAdmin }: { companyId: string; isAdmi
             return (
               <tr key={event.id}>
                 <td><input type="checkbox" aria-label={`${event.id} 제출 선택`} checked={selected.has(event.id)} disabled={!readiness.ready || pending || !isAdmin} onChange={(change) => choose(event.id, change.target.checked)} /></td>
-                <td>{event.delivered_on}<p>{event.supplier_number} → {event.buyer_number}</p><p className="text-xs text-muted">원본 해시 {event.evidence_hashes.length}개</p></td>
-                <td>{formatRecordAmount(event.amount)}<p className="text-xs">{event.due_on}</p></td>
-                <td><Badge tone={readiness.ready ? 'ok' : readiness.code === 'disputed' ? 'danger' : 'warn'}>{readiness.label}</Badge><p className="mt-1 max-w-sm text-xs text-muted">{readiness.detail}</p></td>
+                <td>{event.delivered_on}<p>{event.supplier_number} → {event.buyer_number}</p><p className="text-[13px] text-muted">원본 해시 {event.evidence_hashes.length}개</p></td>
+                <td>{formatRecordAmount(event.amount)}<p className="text-[13px]">{event.due_on}</p></td>
+                <td><Badge tone={readiness.ready ? 'ok' : readiness.code === 'disputed' ? 'danger' : 'warn'}>{readiness.label}</Badge><p className="mt-1 max-w-sm text-[13px] text-muted">{readiness.detail}</p></td>
               </tr>
             );
           })}
         </Table>
-        {!visibleEvents.length ? <p className="py-6 text-center text-[13px] text-muted">{activePeriod ? '이 기간에 해당하는 거래가 없습니다.' : '등록된 매출 거래가 없습니다.'}</p> : null}
+        {!visibleEvents.length ? <p className="py-6 text-center text-[14px] text-muted">{activePeriod ? '이 기간에 해당하는 거래가 없습니다.' : '등록된 매출 거래가 없습니다.'}</p> : null}
       </Card>
 
-      <Card title="2. 제출 묶음 만들기" description="선택한 거래의 요약·표준 목록·검증 이력을 ZIP 파일 하나로 만듭니다.">
+      <Card title="2. 제출 파일 내려받기" description="고른 거래의 요약, 거래 목록, 확인 기록을 ZIP 파일 하나로 묶어 드립니다.">
         <div className="grid gap-px overflow-hidden rounded-xl border border-line bg-line sm:grid-cols-2 lg:grid-cols-4">
           {packageFiles.map(([format, title, description]) => (
             <div key={format} className="bg-surface px-4 py-4">
-              <p className="text-[11px] font-bold text-accent">{format}</p>
+              <p className="text-[12px] font-bold text-accent">{format}</p>
               <p className="mt-1 font-bold">{title}</p>
-              <p className="mt-1 text-[12px] leading-5 text-muted">{description}</p>
+              <p className="mt-1 text-[13px] leading-5 text-muted">{description}</p>
             </div>
           ))}
         </div>
         <div className="mt-5 flex flex-col gap-4 border-t border-line pt-5 sm:flex-row sm:items-end sm:justify-between">
           <div>
-            <p className="text-[14px] font-bold">선택 {selectedReady.length}건 · 합계 {formatRecordAmount(sumRecordAmounts(selectedReady.map((event) => event.amount)))}</p>
-            <p className="mt-1 text-[12px] leading-5 text-muted">생성된 묶음은 이 기기에만 저장됩니다. 제출처·보유기간·추가 서류는 해당 금융기관에 직접 확인해 주세요.</p>
+            <p className="text-[15px] font-bold">선택 {selectedReady.length}건 · 합계 {formatRecordAmount(sumRecordAmounts(selectedReady.map((event) => event.amount)))}</p>
+            <p className="mt-1 text-[13px] leading-5 text-muted">생성된 묶음은 이 기기에만 저장됩니다. 제출처·보유기간·추가 서류는 해당 금융기관에 직접 확인해 주세요.</p>
           </div>
           <Button disabled={pending || !isAdmin || selectedReady.length === 0} onClick={downloadSelected}>
             {pending ? '자료 묶는 중…' : '제출 ZIP 내려받기'}

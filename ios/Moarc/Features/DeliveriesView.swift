@@ -116,7 +116,7 @@ struct DeliveryDetailView: View {
                     AmountText(amount: current.amount, font: .largeTitle.weight(.bold))
                         .minimumScaleFactor(0.6)
                         .lineLimit(1)
-                    Text("납품 \(CalendarDay.display(current.deliveredOn)) · 만기 \(CalendarDay.display(current.dueOn))")
+                    Text("납품 \(CalendarDay.display(current.deliveredOn)) · 지급예정 \(CalendarDay.display(current.dueOn))")
                         .font(.subheadline).foregroundStyle(Color.moarcMuted)
                 }
                 .padding(.vertical, 6)
@@ -184,10 +184,10 @@ struct DeliveryDetailView: View {
                     ForEach(lineage) { item in
                         HStack {
                             Text(item.id == current.id ? "현재" : (item.reasonCode == .initial ? "최초" : "이전 정정"))
-                                .font(.caption.weight(.semibold)).foregroundStyle(Color.moarcMuted).frame(width: 56, alignment: .leading)
+                                .font(.footnote.weight(.semibold)).foregroundStyle(Color.moarcMuted).frame(width: 72, alignment: .leading)
                             VStack(alignment: .leading) {
                                 AmountText(amount: item.amount, font: .subheadline)
-                                Text("납품 \(item.deliveredOn) · 만기 \(item.dueOn)").font(.caption).foregroundStyle(Color.moarcMuted)
+                                Text("납품 \(item.deliveredOn) · 지급예정 \(item.dueOn)").font(.footnote).foregroundStyle(Color.moarcMuted)
                             }
                         }
                     }
@@ -261,9 +261,9 @@ struct HashRow: View {
                 HStack {
                     Text(label).font(.subheadline).foregroundStyle(Color.moarcInk)
                     Spacer()
-                    Text(copied ? "복사됨" : "복사").font(.caption.weight(.semibold)).foregroundStyle(Color.moarcAccent)
+                    Text(copied ? "복사됨" : "복사").font(.footnote.weight(.semibold)).foregroundStyle(Color.moarcAccent)
                 }
-                Text(value).font(.caption.monospaced()).foregroundStyle(Color.moarcMuted).lineLimit(2).truncationMode(.middle)
+                Text(value).font(.footnote.monospaced()).foregroundStyle(Color.moarcMuted).lineLimit(2).truncationMode(.middle)
             }
         }
         .buttonStyle(.plain)

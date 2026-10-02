@@ -101,17 +101,17 @@ export function StorageReadiness({ companyId, userId }: { companyId: string; use
 
   return (
     <Card
-      title="자료 보관 준비"
-      description="플랫폼이 원본을 대신 보관하지 않으므로, 이 기기에서 백업과 복구 가능성을 먼저 확인합니다."
+      title="백업 확인"
+      description="원본 파일은 이 기기에만 있습니다. 기기를 바꾸거나 잃어버려도 되찾을 수 있도록 백업을 확인해 주세요."
     >
       <div className="space-y-5">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <p className="text-[14px] font-semibold">복구 준비 {completeCount}/2</p>
+          <p className="text-[15px] font-semibold">백업 준비 {completeCount}/2</p>
           <Badge tone={completeCount === 2 ? 'ok' : 'warn'}>{completeCount === 2 ? '백업 검증 완료' : '백업 확인 필요'}</Badge>
         </div>
 
         <details className="readiness-details">
-        <summary className="cursor-pointer text-[13px] font-semibold text-accent">보관·백업 점검 항목 보기</summary>
+        <summary className="cursor-pointer text-[14px] font-semibold text-accent">확인 항목 보기</summary>
         <div className="mt-4 divide-y divide-line rounded-[16px] border border-line">
           {[
             ['브라우저 자동 정리 방지', readiness.persistent === true, readiness.persistent === null ? '지원 여부 확인 중 · 별도 백업은 계속 필요' : readiness.persistent ? '적용됨 · 별도 백업은 계속 필요' : '미지원 또는 미적용 · 별도 백업을 보관하세요'],
@@ -127,23 +127,23 @@ export function StorageReadiness({ companyId, userId }: { companyId: string; use
             ],
           ].map(([label, ready, detail]) => (
             <div key={String(label)} className="flex flex-wrap items-center justify-between gap-3 px-4 py-3.5">
-              <div><p className="text-[13px] font-semibold">{label}</p><p className="mt-0.5 text-[12px] text-muted">{detail}</p></div>
+              <div><p className="text-[14px] font-semibold">{label}</p><p className="mt-0.5 text-[13px] text-muted">{detail}</p></div>
               <Badge tone={ready ? 'ok' : 'warn'}>{ready ? '확인됨' : '필요'}</Badge>
             </div>
           ))}
         </div>
 
         <div className="flex flex-wrap gap-2">
-          <Link href="/items" className="inline-flex min-h-11 items-center rounded-xl border border-line-strong bg-surface px-4 text-[14px] font-semibold hover:bg-background">
+          <Link href="/items" className="inline-flex min-h-11 items-center rounded-xl border border-line-strong bg-surface px-4 text-[15px] font-semibold hover:bg-background">
             보관함에서 백업 만들기
           </Link>
-          <Link href="/settings" className="inline-flex min-h-11 items-center rounded-xl border border-line-strong bg-surface px-4 text-[14px] font-semibold hover:bg-background">
+          <Link href="/settings" className="inline-flex min-h-11 items-center rounded-xl border border-line-strong bg-surface px-4 text-[15px] font-semibold hover:bg-background">
             보관 설정 열기
           </Link>
         </div>
 
         <details className="rounded-[16px] border border-line bg-background/50 px-4 py-3">
-          <summary className="cursor-pointer text-[13px] font-semibold">백업 파일이 실제로 열리는지 확인</summary>
+          <summary className="cursor-pointer text-[14px] font-semibold">백업 파일이 실제로 열리는지 확인</summary>
           <form
             method="dialog"
             className="mt-4 max-w-xl space-y-3"
@@ -160,7 +160,7 @@ export function StorageReadiness({ companyId, userId }: { companyId: string; use
           >
             <Field label="암호화 백업 파일" required><Input name="backup" type="file" accept=".json,application/json" multiple required /></Field>
             <Field label="보관함 암구문" required><Input name="passphrase" type="password" autoComplete="off" minLength={16} required /></Field>
-            <p className="text-[12px] leading-5 text-muted">파일과 암구문은 이 브라우저에서만 확인하며 서버로 전송하지 않습니다.</p>
+            <p className="text-[13px] leading-5 text-muted">파일과 암구문은 이 브라우저에서만 확인하며 서버로 전송하지 않습니다.</p>
             <div className="flex flex-wrap gap-2"><Button disabled={pending}>{pending ? '검증 중…' : '백업 파일 검증'}</Button><Button type="button" variant="secondary" disabled={pending} onClick={(event) => {
               const form = event.currentTarget.form;
               if (!form) return;

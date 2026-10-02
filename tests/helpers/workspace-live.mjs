@@ -26,14 +26,14 @@ export async function checkWorkspaceLive(page, appBase, engine, confirmFromBuyer
   } finally { await page.unroute('**/api/workspace', failState); }
   await page.getByRole('button', { name: '현황 새로고침', exact: true }).click();
   await expect(alerts).toHaveCount(0);
-  await expect(page.getByText('30초마다 자동 갱신')).toBeVisible();
+  await expect(page.getByText('자동 업데이트 중')).toBeVisible();
   const lastReadAt = await page.locator('.live-status time').getAttribute('datetime');
   await page.context().setOffline(true);
   try {
     await expect(page.getByText('오프라인 · 갱신 대기')).toBeVisible();
     await expect(status.getByRole('link', { name: /확인 완료/ })).toContainText('2건');
   } finally { await page.context().setOffline(false); }
-  await expect(page.getByText('30초마다 자동 갱신')).toBeVisible();
+  await expect(page.getByText('자동 업데이트 중')).toBeVisible();
   await expect(page.locator('.live-status time')).not.toHaveAttribute('datetime', lastReadAt);
   await expect(page.getByRole('button', { name: '현황 새로고침', exact: true })).toBeEnabled();
   console.log(`Live workspace passed (${engine}): real buyer confirmation reached the open chart, chart controls preserved, stale/error and offline recovery verified.`);

@@ -72,8 +72,8 @@ export function LedgerPanel({ companyId, userId, view, companySide }: { companyI
               <tr key={log.id}>
                 <td>{formatDateTime(log.occurred_at)}</td>
                 <td>{log.action}</td>
-                <td className="break-all text-xs">{log.actor_id}</td>
-                <td className="max-w-60 break-all text-xs">{log.event_hash}</td>
+                <td className="break-all text-[13px]">{log.actor_id}</td>
+                <td className="max-w-60 break-all text-[13px]">{log.event_hash}</td>
               </tr>
             ))}
           </Table>
@@ -108,16 +108,16 @@ export function LedgerPanel({ companyId, userId, view, companySide }: { companyI
         <div className="ledger-summary"><ConfirmationChart events={dated} decisions={decisions} truncated={state.truncated} from={filter.from} to={filter.to} selected={filter.confirmation} /></div>
         <Card title="상대방 거래 확인" description="품목·수량·단가·원본 파일은 포함하지 않습니다. 금액과 날짜가 다르면 확인 대신 이의를 기록해 주세요.">
           <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
-            <p className="text-[13px] text-muted" role="status">{filter.from || filter.to ? `납품일 ${filter.from ?? '전체'} ~ ${filter.to ?? '전체'} · ` : ''}{filter.confirmation ? `${statusLabels[filter.confirmation]} · ` : ''}표시 {visible.length}건 / 조회 {current.length}건</p>
-            {filtered ? <Link prefetch={false} className="inline-flex min-h-11 items-center text-[13px] text-accent" href="/deliveries" onClick={() => writePreference(filterKey, null)}>필터 해제</Link> : null}
+            <p className="text-[14px] text-muted" role="status">{filter.from || filter.to ? `납품일 ${filter.from ?? '전체'} ~ ${filter.to ?? '전체'} · ` : ''}{filter.confirmation ? `${statusLabels[filter.confirmation]} · ` : ''}표시 {visible.length}건 / 조회 {current.length}건</p>
+            {filtered ? <Link prefetch={false} className="inline-flex min-h-11 items-center text-[14px] text-accent" href="/deliveries" onClick={() => writePreference(filterKey, null)}>필터 해제</Link> : null}
           </div>
           <DataTable storageKey={`moarc:table:v1:${companyId}:${userId}:deliveries`} head={<><th>거래일·당사자</th><th>금액·만기</th><th>확인</th><th>작업</th></>}>
             {visible.map((event) => {
               const decision = decisions.get(event.id);
               return (
                 <tr key={event.id}>
-                  <td>{event.delivered_on}<p className="text-xs">{event.supplier_number} → {event.buyer_number}</p><CopyButton value={event.id} label="거래번호" />{event.previous_id ? <p className="text-xs text-muted">이전 기록의 {event.reason_code === 'cancellation' ? '취소' : '정정'}</p> : null}</td>
-                  <td><span className="inline-flex items-center gap-1">{formatRecordAmount(event.amount)}<CopyButton value={event.amount} label="금액" compact /></span><p className="text-xs">{event.due_on}</p></td>
+                  <td>{event.delivered_on}<p className="text-[13px]">{event.supplier_number} → {event.buyer_number}</p><CopyButton value={event.id} label="거래번호" />{event.previous_id ? <p className="text-[13px] text-muted">이전 기록의 {event.reason_code === 'cancellation' ? '취소' : '정정'}</p> : null}</td>
+                  <td><span className="inline-flex items-center gap-1">{formatRecordAmount(event.amount)}<CopyButton value={event.amount} label="금액" compact /></span><p className="text-[13px]">{event.due_on}</p></td>
                   <td>{decision?.decision === 'confirmed' ? '확인 완료' : decision?.decision === 'disputed' ? '이의 제기' : '확인 대기'}</td>
                   <td>{!decision && event.buyer_id === companyId ? (
                     <form onSubmit={(submitEvent) => {
@@ -147,7 +147,7 @@ export function LedgerPanel({ companyId, userId, view, companySide }: { companyI
               );
             })}
           </DataTable>
-          {!visible.length ? <p className="py-6 text-center text-[13px] text-muted">{filtered ? '조건에 맞는 거래가 없습니다. 필터를 해제하면 다른 거래를 볼 수 있습니다.' : '확인할 거래가 없습니다.'}</p> : null}
+          {!visible.length ? <p className="py-6 text-center text-[14px] text-muted">{filtered ? '조건에 맞는 거래가 없습니다. 필터를 해제하면 다른 거래를 볼 수 있습니다.' : '확인할 거래가 없습니다.'}</p> : null}
         </Card>
         </>
       ) : null}

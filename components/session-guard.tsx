@@ -98,18 +98,18 @@ export function SessionGuard() {
   return (
     <div role="alert" aria-labelledby="session-warning-title"
       aria-describedby="session-warning-description"
-      className="fixed inset-x-4 bottom-4 z-[100] mx-auto max-w-sm rounded-xl border border-line bg-surface p-5 text-foreground shadow-2xl sm:bottom-6">
+      className="fixed inset-x-4 bottom-[calc(5rem+env(safe-area-inset-bottom))] z-[100] mx-auto max-w-sm rounded-xl border border-line bg-surface p-5 text-foreground shadow-2xl lg:bottom-6">
       <h2 id="session-warning-title" className="text-[16px] font-bold">곧 자동으로 로그아웃됩니다</h2>
-      <p id="session-warning-description" className="mt-2 text-[13px] leading-5 text-muted">
+      <p id="session-warning-description" className="mt-2 text-[14px] leading-5 text-muted">
         계정을 안전하게 보호하기 위해 세션이 만료됩니다. 작업을 계속하려면 아래 버튼을 눌러 주세요.
       </p>
       <div className="mt-4 flex gap-2">
         <button type="button" onClick={() => void touch(true)}
-          className="min-h-11 flex-1 rounded-lg bg-accent px-4 text-[13px] font-semibold text-accent-foreground">
+          className="min-h-11 flex-1 rounded-lg bg-accent px-4 text-[14px] font-semibold text-accent-foreground">
           계속 작업
         </button>
         <button type="button" onClick={() => void expire()}
-          className="min-h-11 rounded-lg border border-line px-4 text-[13px] font-semibold">
+          className="min-h-11 rounded-lg border border-line px-4 text-[14px] font-semibold">
           로그아웃
         </button>
       </div>

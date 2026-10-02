@@ -36,6 +36,13 @@ final class EndToEndTests: XCTestCase {
         let field = element(app, identifier)
         waitFor(field, "\(identifier) 입력란")
         field.tap()
+        // 화면 전환 직후의 첫 탭은 시뮬레이터에서 포커스를 놓칠 수 있다. 입력 포커스를 확인하고 다시 누른다.
+        var attempts = 0
+        while !((field.value(forKey: "hasKeyboardFocus") as? Bool) ?? true), attempts < 3 {
+            Thread.sleep(forTimeInterval: 0.5)
+            field.tap()
+            attempts += 1
+        }
         field.typeText(value)
     }
 
@@ -49,10 +56,33 @@ final class EndToEndTests: XCTestCase {
         submit.tap()
     }
 
+    /// 탭을 누르고 실제로 선택될 때까지 확인한다. 화면이 바뀌는 중의 탭은 시뮬레이터에서 무시될 수 있다.
+    private func selectTab(_ app: XCUIApplication, _ name: String) {
+        let tab = app.tabBars.buttons[name]
+        waitFor(tab, "\(name) 탭")
+        var attempts = 0
+        while !tab.isSelected, attempts < 3 {
+            tab.tap()
+            attempts += 1
+            let deadline = Date().addingTimeInterval(5)
+            while !tab.isSelected, Date() < deadline { Thread.sleep(forTimeInterval: 0.25) }
+        }
+        XCTAssertTrue(tab.isSelected, "\(name) 탭 선택")
+    }
+
+    /// 화면 아래쪽 요소가 나타날 때까지 내린다. 글자 크기(다이내믹 타입)에 따라 여러 번 내려야 할 수 있다.
+    private func reveal(_ app: XCUIApplication, _ target: XCUIElement) {
+        var swipes = 0
+        while !target.waitForExistence(timeout: 5), swipes < 6 {
+            app.swipeUp()
+            swipes += 1
+        }
+    }
+
     private func signOut(_ app: XCUIApplication) {
-        app.tabBars.buttons["설정"].tap()
+        selectTab(app, "설정")
         let button = element(app, "settings.signout")
-        if !button.waitForExistence(timeout: 10) { app.swipeUp() }
+        reveal(app, button)
         waitFor(button, "로그아웃 버튼")
         button.tap()
         let confirm = app.buttons.matching(NSPredicate(format: "label == '로그아웃' AND identifier != 'settings.signout'")).firstMatch
@@ -76,7 +106,7 @@ final class EndToEndTests: XCTestCase {
         // 1. 협력사: 로그인 → 새 보관함
         login(app, "supplier@test.local")
         waitFor(app.staticTexts["업무 현황"], "협력사 홈")
-        app.tabBars.buttons["장부"].tap()
+        selectTab(app, "장부")
         type(app, into: "vault.passphrase", passphrase)
         type(app, into: "vault.passphrase.confirm", passphrase)
         element(app, "vault.submit").tap()
@@ -107,7 +137,7 @@ final class EndToEndTests: XCTestCase {
         type(app, into: "tx.quantity", "10")
         type(app, into: "tx.price", "1500")
         let sample = element(app, "test-file.add")
-        if !sample.waitForExistence(timeout: 10) { app.swipeUp() }
+        reveal(app, sample)
         waitFor(sample, "시험 PDF 버튼")
         sample.tap()
         waitFor(text(app, containing: "시험-"), "원본 추가됨")
@@ -119,7 +149,7 @@ final class EndToEndTests: XCTestCase {
         // 4. 구매기업: 거래 사실 확인
         login(app, "buyer@test.local")
         waitFor(app.staticTexts["업무 현황"], "구매기업 홈")
-        app.tabBars.buttons["거래 확인"].tap()
+        selectTab(app, "거래 확인")
         let row = text(app, containing: "888-11-12222")
         waitFor(row, "확인할 거래")
         row.tap()
@@ -139,7 +169,7 @@ final class EndToEndTests: XCTestCase {
         app = launch(reset: false)
         login(app, "supplier@test.local")
         waitFor(app.staticTexts["업무 현황"], "협력사 홈(재로그인)")
-        app.tabBars.buttons["거래 확인"].tap()
+        selectTab(app, "거래 확인")
         let submission = app.buttons["제출 자료"]
         waitFor(submission, "제출 자료 버튼")
         submission.tap()
@@ -148,10 +178,12 @@ final class EndToEndTests: XCTestCase {
         select.tap()
         element(app, "submission.generate").tap()
         waitFor(text(app, containing: "묶음으로 만들었습니다"), "제출 ZIP 생성")
-        XCTAssertTrue(app.buttons["ZIP 저장·공유"].waitForExistence(timeout: 10))
+        let share = app.buttons["ZIP 저장·공유"]
+        reveal(app, share)
+        XCTAssertTrue(share.waitForExistence(timeout: 10), "ZIP 저장·공유 버튼")
 
         app.navigationBars.buttons.element(boundBy: 0).tap()
-        app.tabBars.buttons["장부"].tap()
+        selectTab(app, "장부")
         type(app, into: "vault.passphrase", passphrase)
         element(app, "vault.submit").tap()
         waitFor(app.staticTexts["알루미늄 브래킷"].exists ? app.staticTexts["알루미늄 브래킷"] : element(app, "ledger.add"), "기존 보관함 다시 열림")

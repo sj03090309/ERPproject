@@ -19,7 +19,7 @@ export default async function InstitutionReviewPage() {
       <div className="mb-8 flex items-center justify-between gap-3">
         <div className="flex items-center gap-3">
           <span className="grid size-10 place-items-center rounded-[10px] bg-accent text-[16px] font-bold text-accent-foreground" aria-hidden>매</span>
-          <div><p className="font-bold">매출채권 증빙</p><p className="text-[12px] text-muted">기업용 제출 자료 서비스</p></div>
+          <div><p className="font-bold">매출채권 증빙</p><p className="text-[13px] text-muted">기업용 제출 자료 서비스</p></div>
         </div>
       </div>
 
@@ -32,16 +32,16 @@ export default async function InstitutionReviewPage() {
       <Card>
         <div className="space-y-5">
           <div className="grid gap-4 rounded-[16px] bg-background px-4 py-4 sm:grid-cols-2">
-            <div><p className="text-[12px] font-semibold text-muted">등록 법인</p><p className="mt-1 font-bold">{session.profile.company.name}</p></div>
-            <div><p className="text-[12px] font-semibold text-muted">사업자등록번호</p><p className="mono mt-1 font-bold">{formatBusinessNumber(session.profile.company.business_registration_number)}</p></div>
+            <div><p className="text-[13px] font-semibold text-muted">등록 법인</p><p className="mt-1 font-bold">{session.profile.company.name}</p></div>
+            <div><p className="text-[13px] font-semibold text-muted">사업자등록번호</p><p className="mono mt-1 font-bold">{formatBusinessNumber(session.profile.company.business_registration_number)}</p></div>
           </div>
-          <div className="rounded-[16px] border border-line bg-background px-4 py-4 text-[14px] leading-6 text-muted">
+          <div className="rounded-[16px] border border-line bg-background px-4 py-4 text-[15px] leading-6 text-muted">
             <p className="font-bold text-foreground">이 계정으로는 고객사 자료에 접근할 수 없습니다.</p>
             <p className="mt-2">은행 API 연결, 수신함, 심사용 계정과 자동 전송 기능을 제품 범위에서 제외했습니다. 필요한 자료는 기업이 자신의 제출 묶음을 생성해 금융기관에 직접 전달합니다.</p>
           </div>
           <div className="flex flex-wrap gap-2 border-t border-line pt-5">
             <form action={signOut}><Button variant="secondary">로그아웃</Button></form>
-            <Link href="/trust" className="inline-flex min-h-11 items-center rounded-xl px-4 text-[14px] font-semibold text-accent hover:bg-accent-soft">데이터 보호 방식 확인</Link>
+            <Link href="/trust" className="inline-flex min-h-11 items-center rounded-xl px-4 text-[15px] font-semibold text-accent hover:bg-accent-soft">데이터 보호 방식 확인</Link>
           </div>
         </div>
       </Card>

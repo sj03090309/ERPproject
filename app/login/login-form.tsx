@@ -143,7 +143,7 @@ export function LoginForm({
         mode === 'reset' ? (
           <button
             type="button"
-            className="text-[13px] font-medium text-accent hover:underline"
+            className="text-[14px] font-medium text-accent hover:underline"
             onClick={() => switchMode('signin')}
           >
             로그인 화면으로 돌아가기
@@ -152,7 +152,7 @@ export function LoginForm({
           <div className="flex flex-wrap items-center justify-between gap-2">
             <button
               type="button"
-              className="text-[13px] font-medium text-accent hover:underline"
+              className="text-[14px] font-medium text-accent hover:underline"
               onClick={() => switchMode(mode === 'signin' ? 'signup' : 'signin')}
             >
               {mode === 'signin' ? '계정이 없으신가요? 계정 만들기' : '이미 계정이 있으신가요? 로그인'}
@@ -160,7 +160,7 @@ export function LoginForm({
             {mode === 'signin' ? (
               <button
                 type="button"
-                className="text-[13px] text-muted hover:underline"
+                className="text-[14px] text-muted hover:underline"
                 onClick={() => switchMode('reset')}
               >
                 비밀번호를 잊으셨나요?
@@ -205,7 +205,7 @@ export function LoginForm({
         </Field>
         )}
 
-        {mode === 'signin' ? <div className="space-y-1"><label className="flex min-h-11 items-center gap-2 text-[13px] text-muted"><input type="checkbox" checked={rememberEmail} onChange={event => { setEmail(email); setRememberEmail(event.target.checked); if (!event.target.checked) writePreference(EMAIL_KEY, null); }} className="size-4 accent-accent" />이 기기에 이메일 기억하기</label><label className="flex min-h-11 items-center gap-2 text-[13px] text-muted"><input type="checkbox" checked={rememberLogin} onChange={event => setRememberLogin(event.target.checked)} className="size-4 accent-accent" />개인 기기에서 로그인 유지</label><p className="text-[11px] leading-5 text-muted">로그인 유지는 서버의 자동 로그아웃 시간 안에서만 적용됩니다.</p></div> : null}
+        {mode === 'signin' ? <div className="space-y-1"><label className="flex min-h-11 items-center gap-2.5 text-[15px]"><input type="checkbox" checked={rememberEmail} onChange={event => { setEmail(email); setRememberEmail(event.target.checked); if (!event.target.checked) writePreference(EMAIL_KEY, null); }} className="size-5 accent-accent" />이메일 기억하기</label><label className="flex min-h-11 items-center gap-2.5 text-[15px]"><input type="checkbox" checked={rememberLogin} onChange={event => setRememberLogin(event.target.checked)} className="size-5 accent-accent" />로그인 상태 유지</label><p className="text-[13px] leading-5 text-muted">여러 사람이 쓰는 컴퓨터에서는 선택하지 마세요.</p></div> : null}
 
         {message ? <Alert tone={message.tone}>{message.text}</Alert> : null}
 

@@ -253,7 +253,7 @@ try{
   await page.screenshot({path:'/tmp/erp-dashboard-company-admin.png',fullPage:true});
   await page.setViewportSize({width:390,height:844});
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth),'Mobile dashboard overflows');
-  await page.getByText('업무 메뉴',{exact:true}).click();
+  await page.getByText('전체 메뉴',{exact:true}).click();
   await page.getByRole('navigation',{name:'주요 메뉴'}).filter({visible:true}).getByRole('link',{name:'품목',exact:true}).waitFor();
   await page.screenshot({path:'/tmp/erp-dashboard-mobile.png',fullPage:true});
   await page.setViewportSize({width:1280,height:900});
@@ -286,7 +286,7 @@ try{
   await page.locator('.workspace-company').getByText('협력사 · 담당자',{exact:true}).waitFor();
   await page.screenshot({path:'/tmp/erp-dashboard-company-staff.png',fullPage:true});
   await page.goto(`${appBase}/settings`);
-  await page.getByRole('heading',{name:'보관 및 설정',exact:true}).waitFor();
+  await page.getByRole('heading',{name:'설정',exact:true}).waitFor();
   await page.getByText('기업 구성원 관리는 관리자 권한입니다',{exact:true}).waitFor();
   assert.equal(await page.getByText('구성원 접근권한',{exact:true}).count(),0);
   await page.getByRole('button',{name:'로그아웃',exact:true}).click();await page.waitForURL('**/login');

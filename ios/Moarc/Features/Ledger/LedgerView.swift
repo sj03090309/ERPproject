@@ -128,15 +128,15 @@ private struct TransactionList: View {
                             .font(.subheadline.weight(.semibold).monospacedDigit())
                     }
                     Text("\(kindLabel(transaction.kind)) · \(manifest.partner(transaction.partnerId)?.name ?? "거래처 없음") · \(transaction.quantity) × \(Money.format(transaction.unitPrice))")
-                        .font(.caption).foregroundStyle(Color.moarcMuted)
+                        .font(.footnote).foregroundStyle(Color.moarcMuted)
                     HStack(spacing: 6) {
-                        Text(CalendarDay.display(transaction.date)).font(.caption).foregroundStyle(Color.moarcMuted)
+                        Text(CalendarDay.display(transaction.date)).font(.footnote).foregroundStyle(Color.moarcMuted)
                         if transaction.reasonCode != .initial {
                             StatusBadge(text: transaction.reasonCode == .cancellation ? "취소" : "정정", tone: .neutral)
                         }
                         if !current { StatusBadge(text: "정정됨", tone: .neutral) }
                         if !transaction.attachments.isEmpty {
-                            Label("\(transaction.attachments.count)", systemImage: "paperclip").font(.caption).foregroundStyle(Color.moarcMuted)
+                            Label("\(transaction.attachments.count)", systemImage: "paperclip").font(.footnote).foregroundStyle(Color.moarcMuted)
                         }
                         Spacer()
                         if transaction.kind == .outbound {
@@ -148,7 +148,7 @@ private struct TransactionList: View {
                                 } label: {
                                     if retrying == transaction.id { ProgressView() } else { Text("등록 재시도") }
                                 }
-                                .font(.caption.weight(.semibold))
+                                .font(.footnote.weight(.semibold))
                                 .buttonStyle(.borderless)
                                 .disabled(retrying != nil)
                             }
@@ -225,10 +225,10 @@ private struct ItemList: View {
                     HStack {
                         Text(item.name).font(.subheadline.weight(.semibold))
                         Spacer()
-                        Text("재고 \(stock(item.id))").font(.caption.monospacedDigit()).foregroundStyle(Color.moarcMuted)
+                        Text("재고 \(stock(item.id))").font(.footnote.monospacedDigit()).foregroundStyle(Color.moarcMuted)
                     }
                     Text([item.code, item.spec, item.unit].filter { !$0.isEmpty }.joined(separator: " · "))
-                        .font(.caption).foregroundStyle(Color.moarcMuted)
+                        .font(.footnote).foregroundStyle(Color.moarcMuted)
                 }
             }
         } header: {
@@ -259,11 +259,11 @@ private struct PartnerList: View {
                 VStack(alignment: .leading, spacing: 3) {
                     Text(partner.name).font(.subheadline.weight(.semibold))
                     Text(partner.businessNumber.isEmpty ? "사업자등록번호 없음 · 출고 등록 불가" : Analytics.formatBusinessNumber(partner.businessNumber))
-                        .font(.caption.monospacedDigit())
+                        .font(.footnote.monospacedDigit())
                         .foregroundStyle(partner.businessNumber.isEmpty ? Color.moarcWarn : Color.moarcMuted)
                     if !partner.contact.isEmpty || !partner.terms.isEmpty {
                         Text([partner.contact, partner.terms].filter { !$0.isEmpty }.joined(separator: " · "))
-                            .font(.caption).foregroundStyle(Color.moarcMuted)
+                            .font(.footnote).foregroundStyle(Color.moarcMuted)
                     }
                 }
             }

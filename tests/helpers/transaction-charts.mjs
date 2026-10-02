@@ -63,7 +63,7 @@ export async function checkTransactionCharts(page, appBase, engine) {
     await expect(status.getByText(/전체 실적 아님/)).toBeVisible();
     empty = true;
     await page.reload();
-    await expect(page.getByText('현재 확인 대기 중인 업무가 없습니다')).toBeVisible();
+    await expect(page.getByText('지금 처리할 일이 없습니다')).toBeVisible();
     await expect(trend.getByText('이 기간에 등록된 납품 거래가 없습니다.')).toBeVisible();
     await expect(status.getByText('집계할 거래가 없습니다.')).toBeVisible();
     await expect(status.getByRole('link', { name: /확인 완료/ })).toContainText('0건');

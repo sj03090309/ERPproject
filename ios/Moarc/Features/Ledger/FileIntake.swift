@@ -43,7 +43,7 @@ struct FileIntakeButtons: View {
             }
             .buttonStyle(.bordered)
             .font(.footnote.weight(.semibold))
-            Text(DocumentInspector.help).font(.caption2).foregroundStyle(Color.moarcMuted)
+            Text(DocumentInspector.help).font(.caption).foregroundStyle(Color.moarcMuted)
         }
         .fileImporter(isPresented: $importing, allowedContentTypes: Self.allowedTypes, allowsMultipleSelection: true) { result in
             guard case .success(let urls) = result else { return }
@@ -113,7 +113,7 @@ struct PendingFileList: View {
                     .foregroundStyle(Color.moarcAccent)
                 VStack(alignment: .leading) {
                     Text(file.name).font(.subheadline).lineLimit(1)
-                    Text("\(file.format) · \(DocumentInspector.formatSize(file.bytes.count))").font(.caption).foregroundStyle(Color.moarcMuted)
+                    Text("\(file.format) · \(DocumentInspector.formatSize(file.bytes.count))").font(.footnote).foregroundStyle(Color.moarcMuted)
                 }
                 Spacer()
                 Button(role: .destructive) { files.removeAll { $0.id == file.id } } label: { Image(systemName: "xmark.circle.fill") }
@@ -225,7 +225,7 @@ struct DocumentList: View {
                         VStack(alignment: .leading, spacing: 2) {
                             Text(reference.name).font(.subheadline).foregroundStyle(Color.moarcInk).lineLimit(1)
                             Text("\(reference.format ?? "-") · \(reference.size.map(DocumentInspector.formatSize) ?? "-") · 거래 \(linked[reference.hash]?.count ?? 0)건 연결")
-                                .font(.caption).foregroundStyle(Color.moarcMuted)
+                                .font(.footnote).foregroundStyle(Color.moarcMuted)
                         }
                         Spacer()
                         if opening == reference.id { ProgressView() }

@@ -16,7 +16,7 @@
   --surface-raised: #f8f9fc;
   --surface-muted: #eaf0f6;
   --foreground: #233247;
-  --muted: #617087;
+  --muted: #536276;
   --subtle: #607087;
   --border: #dfe5ed;
   --border-strong: #c5cedb;
@@ -157,10 +157,10 @@ body {
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   text-rendering: optimizeLegibility;
-  font-size: 15px;
+  font-size: 16px;
   -webkit-text-size-adjust: 100%;
   text-size-adjust: 100%;
-  line-height: 1.55;
+  line-height: 1.6;
   transition:
     background-color var(--motion-base) var(--ease-standard),
     color var(--motion-fast) var(--ease-standard);
@@ -183,9 +183,6 @@ body {
 }
 
 .readiness-details > summary { min-height: 36px; padding-block: 7px; }
-.mobile-navigation[open] > summary { margin-bottom: 4px; }
-.mobile-navigation > summary { min-height: 44px; padding-block: 10px; }
-.mobile-navigation .nav-link { min-height: 44px; }
 
 /* Same-page navigation, not tabs: keep native links, history and keyboard use. */
 html:has(.platform-admin) { scroll-behavior: auto; }

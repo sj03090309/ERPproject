@@ -31,6 +31,9 @@ test('company submission package preserves exact money and rejects cross-company
   assert.throws(()=>financingPackage([packet,packet],'2026-09-21T00:00:00.000Z',supplier),/중복/);
   assert.throws(()=>financingPackage([{...packet,event:{...event,event_hash:'broken'}}],'2026-09-21T00:00:00.000Z',supplier),/해시/);
   assert.throws(()=>financingPackage([{...packet,event:{...event,delivered_on:'2026-09-22'}}],'2026-09-21T00:00:00.000Z',supplier),/미래 납품/);
+  // 2026-09-21T16:30Z 는 서울 2026-09-22 01:30 이다. 한국 날짜로 오늘 납품한 거래는 미래가 아니다.
+  const today={...event,delivered_on:'2026-09-22'};
+  assert.equal(financingPackage([{event:today,confirmation:decision,lineage:[today]}],'2026-09-21T16:30:00.000Z',supplier).summary.transactionCount,1);
 });
 
 test('direct-submission ZIP contains a readable summary, CSV, verifiable JSON and file manifest',async()=>{

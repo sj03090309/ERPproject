@@ -23,9 +23,9 @@ export function FilePicker({ onChange, ...props }: InputHTMLAttributes<HTMLInput
   }
   return <div onDragOver={event => { if (!props.disabled) { event.preventDefault(); setDragging(true); } }} onDragLeave={() => setDragging(false)} onDrop={drop}
     className={`rounded-xl border border-dashed p-3 ${dragging ? 'border-accent bg-accent-soft' : 'border-line-strong bg-background'}`}>
-    <p className="mb-2 text-[12px] text-muted">파일을 여기에 끌어놓거나 선택하세요.</p>
+    <p className="mb-2 text-[13px] text-muted">파일을 여기에 끌어놓거나 선택하세요.</p>
     <Input {...props} ref={input} type="file" onChange={event => { setError(''); setNames(Array.from(event.target.files ?? []).map(file => file.name)); onChange?.(event); }} />
-    {names.length ? <p className="mt-2 break-all text-[12px] text-muted" role="status">{names.length}개 선택: {names.join(', ')}</p> : null}
-    {error ? <p className="mt-2 text-[12px] text-danger" role="alert">{error}</p> : null}
+    {names.length ? <p className="mt-2 break-all text-[13px] text-muted" role="status">{names.length}개 선택: {names.join(', ')}</p> : null}
+    {error ? <p className="mt-2 text-[13px] text-danger" role="alert">{error}</p> : null}
   </div>;
 }

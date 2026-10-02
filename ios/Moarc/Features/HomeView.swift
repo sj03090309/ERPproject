@@ -33,12 +33,12 @@ struct HomeView: View {
     private var header: some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack {
-                Text("업무 현황").font(.title.weight(.bold)).foregroundStyle(Color.moarcInk)
+                Text("업무 현황").font(.largeTitle.weight(.bold)).foregroundStyle(Color.moarcInk)
                 Spacer()
                 EnvironmentRibbon(environment: model.environment, mfaBypassed: model.mfaBypassedForTest)
             }
-            Text("\(profile.name)님, \(profile.company.name)의 거래 흐름을 확인하세요.")
-                .font(.subheadline).foregroundStyle(Color.moarcMuted)
+            Text("\(profile.name)님, 오늘 할 일부터 확인하세요.")
+                .font(.body).foregroundStyle(Color.moarcMuted)
             SyncStatusLine().padding(.top, 2)
         }
     }
@@ -51,42 +51,40 @@ struct HomeView: View {
         let disputed = related.filter { decisions[$0.id]?.decision == .disputed }
         let today = CalendarDay.today(store.readAt ?? Date())
         let ready = related.filter { Analytics.readiness($0, decision: decisions[$0.id], today: today).ready }
-        let needsEvidence = related.filter { $0.evidenceHashes.isEmpty }
+        let needsEvidence = related.filter { $0.reasonCode != .cancellation && $0.evidenceHashes.isEmpty }
 
         if store.phase == .error, let error = store.error { NoticeBox(text: "\(error) 이전 조회 결과를 표시하고 있습니다.", tone: .danger) }
         if state.truncated == true {
             NoticeBox(text: "최근 1,000건 기준 요약입니다. 이전 거래는 이 화면의 합계에 포함되지 않습니다.", tone: .warn)
         }
 
-        LazyVGrid(columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)], spacing: 10) {
-            if profile.isBuyer {
-                MetricTile(label: "확인할 매입 거래", value: "\(related.count)건", hint: "우리 회사가 구매자로 지정된 거래", icon: "tray.full")
-                MetricTile(label: "확인 대기", value: "\(waiting.count)건", hint: "금액·날짜를 확인해야 함", icon: "clock", tone: waiting.isEmpty ? .neutral : .accent)
-                MetricTile(label: "이의 확인", value: "\(disputed.count)건", hint: "공급기업의 정정 필요", icon: "exclamationmark.bubble", tone: disputed.isEmpty ? .neutral : .danger)
-                MetricTile(label: "7일 내 지급예정", value: "\(Analytics.dueSoon(related, today: today).count)건", hint: "실제 지급 여부는 별도 확인", icon: "calendar")
-            } else {
-                MetricTile(label: "등록 매출채권", value: Money.format(Money.sum(related.map(\.amount))), hint: "\(related.count)건 · 지급 여부는 별도 확인", icon: "wonsign.circle")
-                MetricTile(label: "상대방 확인 대기", value: "\(waiting.count)건", hint: disputed.isEmpty ? "최신 거래 기록 기준" : "이의 확인 \(disputed.count)건 별도", icon: "clock", tone: waiting.isEmpty ? .neutral : .accent)
-                MetricTile(label: "제출 준비 완료", value: "\(ready.count)건", hint: "상대방 확인·원본 해시·만기 점검", icon: "checkmark.seal", tone: ready.isEmpty ? .neutral : .ok)
-                MetricTile(label: "원본 연결 필요", value: "\(needsEvidence.count)건", hint: "증빙 해시가 없는 거래", icon: "paperclip", tone: needsEvidence.isEmpty ? .neutral : .warn)
-            }
-        }
-
+        // 웹 홈과 같은 순서: 지금 할 일 → 숫자 세 가지 → 그래프 → 최근 거래
         TaskListCard(tasks: tasks(waiting: waiting.count, disputed: disputed.count, needsEvidence: needsEvidence.count, ready: ready.count),
+                     emptyAction: profile.isBuyer ? (label: "거래 확인 열기", tab: MainView.Tab.deliveries) : (label: "장부에 기록하기", tab: MainView.Tab.ledger),
                      selection: $selection)
 
-        SectionCard(title: "최근 8주 납품 추이", subtitle: "납품일 기준 · 현재 유효한 거래만") {
+        SummaryCard(rows: profile.isBuyer ? [
+            SummaryRow(label: "받은 거래", hint: "우리 회사가 구매자로 지정된 거래", value: "\(related.count)건", icon: "tray.full"),
+            SummaryRow(label: "확인할 거래", hint: "금액과 날짜를 확인해 주세요", value: "\(waiting.count)건", icon: "clock", tone: waiting.isEmpty ? .neutral : .accent),
+            SummaryRow(label: "이의를 남긴 거래", hint: "공급기업의 정정을 기다리는 중", value: "\(disputed.count)건", icon: "exclamationmark.bubble", tone: disputed.isEmpty ? .neutral : .danger),
+        ] : [
+            SummaryRow(label: "등록한 거래 금액", hint: "\(related.count)건 · 실제 입금 여부는 따로 확인", value: Money.format(Money.sum(related.map(\.amount))), icon: "wonsign.circle", tone: .accent),
+            SummaryRow(label: "상대방 확인 대기", hint: disputed.isEmpty ? "구매기업이 확인하면 바뀝니다" : "이의 \(disputed.count)건은 따로 표시", value: "\(waiting.count)건", icon: "clock"),
+            SummaryRow(label: "제출할 수 있는 거래", hint: "상대방 확인·원본·지급예정일 점검 완료", value: "\(ready.count)건", icon: "checkmark.seal", tone: ready.isEmpty ? .neutral : .ok),
+        ])
+
+        SectionCard(title: "납품 추이", subtitle: "최근 8주 · 납품일 기준") {
             WeeklyTrendChart(buckets: Analytics.weeklyTrend(related, today: today))
         }
 
-        SectionCard(title: "확인 상태", subtitle: "상대방 거래 확인 결과") {
+        SectionCard(title: "거래 확인 현황", subtitle: "상대방이 확인한 결과") {
             ConfirmationBreakdown(events: related, decisions: decisions)
         }
 
-        SectionCard(title: "최근 등록 거래") {
+        SectionCard(title: "최근 거래") {
             if related.isEmpty {
                 Text(profile.isBuyer ? "공급기업이 거래를 등록하면 여기에서 확인할 수 있습니다." : "장부 탭에서 출고를 기록하면 첫 거래가 등록됩니다.")
-                    .font(.footnote).foregroundStyle(Color.moarcMuted)
+                    .font(.subheadline).foregroundStyle(Color.moarcMuted)
             } else {
                 VStack(spacing: 0) {
                     ForEach(related.prefix(6)) { event in
@@ -104,16 +102,16 @@ struct HomeView: View {
     private func tasks(waiting: Int, disputed: Int, needsEvidence: Int, ready: Int) -> [HomeTask] {
         if profile.isBuyer {
             return [
-                HomeTask(title: "거래 사실 확인", detail: "금액·날짜가 다르면 확인 대신 이의를 기록합니다.", count: waiting, tone: .accent, tab: .deliveries),
-                HomeTask(title: "이의가 기록된 거래", detail: "공급기업의 정정 기록이 필요한 거래입니다.", count: disputed, tone: .danger, tab: .deliveries),
+                HomeTask(title: "확인할 거래", detail: "금액과 날짜가 맞으면 확인, 다르면 이의를 남겨 주세요.", count: waiting, tone: .accent, tab: .deliveries),
+                HomeTask(title: "이의를 남긴 거래", detail: "공급기업이 정정 기록을 올리면 다시 확인합니다.", count: disputed, tone: .danger, tab: .deliveries),
             ]
         }
         return [
-            HomeTask(title: "상대방 확인을 기다리는 거래", detail: "구매기업의 거래 사실 확인이 필요합니다.", count: waiting, tone: .accent, tab: .deliveries),
-            HomeTask(title: "이의가 기록된 거래", detail: "장부에서 정정 기록을 등록해 주세요.", count: disputed, tone: .danger, tab: .ledger),
-            HomeTask(title: "원본 연결이 필요한 거래", detail: "제출 자료에 증빙 해시가 포함되도록 준비합니다.", count: needsEvidence, tone: .warn, tab: .ledger),
-            HomeTask(title: profile.isAdmin ? "제출 묶음 생성 가능" : "관리자 내려받기 대기",
-                     detail: "거래 확인 탭의 ‘제출 자료’에서 ZIP 묶음을 만듭니다.", count: ready, tone: .ok, tab: .deliveries),
+            HomeTask(title: "이의가 남은 거래", detail: "내용을 확인하고 장부에서 정정 기록을 등록해 주세요.", count: disputed, tone: .danger, tab: .ledger),
+            HomeTask(title: "원본 파일을 연결할 거래", detail: "거래명세서 같은 원본을 연결해야 제출 자료가 완성됩니다.", count: needsEvidence, tone: .warn, tab: .ledger),
+            HomeTask(title: profile.isAdmin ? "제출할 수 있는 거래" : "관리자 내려받기를 기다리는 거래",
+                     detail: profile.isAdmin ? "거래 확인 탭의 ‘제출 자료’에서 파일로 만듭니다." : "제출 파일은 관리자가 만들 수 있습니다.",
+                     count: ready, tone: .ok, tab: .deliveries),
         ]
     }
 }
@@ -127,40 +125,62 @@ struct HomeTask: Identifiable {
     var id: String { title }
 }
 
+/// 홈의 첫 구획. 지금 손이 가야 하는 일만 보여 주고, 없으면 없다고 분명히 말한다.
 struct TaskListCard: View {
     let tasks: [HomeTask]
+    let emptyAction: (label: String, tab: MainView.Tab)
     @Binding var selection: MainView.Tab
 
     var body: some View {
         let active = tasks.filter { $0.count > 0 }
-        SectionCard(title: "확인할 업무", subtitle: "지금 처리할 일") {
+        SectionCard(title: "지금 할 일") {
             if active.isEmpty {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text("현재 확인 대기 중인 업무가 없습니다").font(.subheadline.weight(.semibold))
-                    Text("새 거래가 등록되면 이곳에 필요한 확인 작업이 표시됩니다.").font(.footnote).foregroundStyle(Color.moarcMuted)
+                HStack(alignment: .top, spacing: 14) {
+                    Image(systemName: "checkmark")
+                        .font(.title3.weight(.bold))
+                        .foregroundStyle(Color.moarcSurface)
+                        .frame(width: 44, height: 44)
+                        .background(Color.moarcOk, in: Circle())
+                        .accessibilityHidden(true)
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text("지금 처리할 일이 없습니다").font(.headline).foregroundStyle(Color.moarcInk)
+                        Text("새 거래가 생기면 여기에 바로 표시됩니다.").font(.subheadline).foregroundStyle(Color.moarcMuted)
+                        Button("\(emptyAction.label) ›") { selection = emptyAction.tab }
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(Color.moarcAccent)
+                            .padding(.top, 4)
+                    }
+                    Spacer(minLength: 0)
                 }
+                .padding(16)
+                .background(Color.moarcOkSoft, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
             } else {
-                VStack(spacing: 0) {
+                VStack(spacing: 10) {
                     ForEach(active) { task in
                         Button { selection = task.tab } label: {
-                            HStack(spacing: 12) {
+                            HStack(spacing: 14) {
                                 Text("\(task.count)")
-                                    .font(.headline.monospacedDigit())
+                                    .font(.title3.weight(.bold).monospacedDigit())
                                     .foregroundStyle(task.tone.foreground)
-                                    .frame(minWidth: 36, minHeight: 36)
-                                    .background(task.tone.background, in: RoundedRectangle(cornerRadius: 10))
-                                VStack(alignment: .leading, spacing: 2) {
-                                    Text(task.title).font(.subheadline.weight(.semibold)).foregroundStyle(Color.moarcInk)
-                                    Text(task.detail).font(.caption).foregroundStyle(Color.moarcMuted)
+                                    .frame(minWidth: 48, minHeight: 48)
+                                    .background(task.tone.background, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                                VStack(alignment: .leading, spacing: 3) {
+                                    Text(task.title).font(.headline).foregroundStyle(Color.moarcInk)
+                                    Text(task.detail).font(.subheadline).foregroundStyle(Color.moarcMuted)
+                                        .fixedSize(horizontal: false, vertical: true)
                                 }
-                                Spacer()
-                                Image(systemName: "chevron.right").font(.caption).foregroundStyle(Color.moarcMuted)
+                                Spacer(minLength: 0)
+                                Image(systemName: "chevron.right").font(.subheadline.weight(.semibold)).foregroundStyle(Color.moarcMuted)
                             }
-                            .padding(.vertical, 8)
+                            .padding(14)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .background(Color.moarcSurface, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                            .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).stroke(Color.moarcLine))
                             .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
-                        if task.id != active.last?.id { Divider() }
+                        .accessibilityElement(children: .combine)
+                        .accessibilityHint("눌러서 해당 화면으로 이동")
                     }
                 }
             }
@@ -168,30 +188,45 @@ struct TaskListCard: View {
     }
 }
 
-struct MetricTile: View {
+struct SummaryRow: Identifiable {
     let label: String
-    let value: String
     let hint: String
+    let value: String
     let icon: String
     var tone: Tone = .neutral
+    var id: String { label }
+}
+
+/// 핵심 숫자 세 가지. 한 줄에 하나씩: 왼쪽 설명, 오른쪽 숫자.
+struct SummaryCard: View {
+    let rows: [SummaryRow]
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Label(label, systemImage: icon)
-                .font(.caption.weight(.semibold))
-                .foregroundStyle(tone == .neutral ? Color.moarcMuted : tone.foreground)
-            Text(value)
-                .font(.title3.weight(.bold).monospacedDigit())
-                .foregroundStyle(Color.moarcInk)
-                .minimumScaleFactor(0.5)
-                .lineLimit(1)
-            Text(hint).font(.caption2).foregroundStyle(Color.moarcMuted).lineLimit(2)
+        VStack(spacing: 0) {
+            ForEach(rows) { row in
+                HStack(alignment: .center, spacing: 12) {
+                    VStack(alignment: .leading, spacing: 3) {
+                        Label(row.label, systemImage: row.icon)
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(Color.moarcMuted)
+                        Text(row.hint).font(.footnote).foregroundStyle(Color.moarcMuted)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    Spacer(minLength: 8)
+                    Text(row.value)
+                        .font(.title2.weight(.bold).monospacedDigit())
+                        .foregroundStyle(row.tone == .neutral ? Color.moarcInk : row.tone.foreground)
+                        .minimumScaleFactor(0.6)
+                        .lineLimit(1)
+                }
+                .padding(.horizontal, 18)
+                .padding(.vertical, 16)
+                .accessibilityElement(children: .combine)
+                if row.id != rows.last?.id { Divider().padding(.leading, 18) }
+            }
         }
-        .padding(14)
-        .frame(maxWidth: .infinity, minHeight: 104, alignment: .topLeading)
-        .background(Color.moarcSurface, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).stroke(Color.moarcLine))
-        .accessibilityElement(children: .combine)
+        .background(Color.moarcSurface, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).stroke(Color.moarcLine, lineWidth: 1))
     }
 }
 
@@ -207,7 +242,7 @@ struct WeeklyTrendChart: View {
                     .foregroundStyle(Color.moarcAccent.gradient)
                     .cornerRadius(4)
                     .annotation(position: .top) {
-                        if bucket.count > 0 { Text("\(bucket.count)").font(.caption2).foregroundStyle(Color.moarcMuted) }
+                        if bucket.count > 0 { Text("\(bucket.count)").font(.caption).foregroundStyle(Color.moarcMuted) }
                     }
             }
             .chartYAxis { AxisMarks(position: .leading, values: .automatic(desiredCount: 3)) }
@@ -263,8 +298,8 @@ struct EventRow: View {
             VStack(alignment: .leading, spacing: 4) {
                 Text(Analytics.formatBusinessNumber(buyerView ? event.supplierNumber : event.buyerNumber))
                     .font(.subheadline.weight(.semibold)).foregroundStyle(Color.moarcInk)
-                Text("납품 \(CalendarDay.display(event.deliveredOn)) · 만기 \(CalendarDay.display(event.dueOn))")
-                    .font(.caption).foregroundStyle(Color.moarcMuted)
+                Text("납품 \(CalendarDay.display(event.deliveredOn)) · 지급예정 \(CalendarDay.display(event.dueOn))")
+                    .font(.footnote).foregroundStyle(Color.moarcMuted)
                 if event.reasonCode == .correction { StatusBadge(text: "정정 기록", tone: .neutral) }
             }
             Spacer()
