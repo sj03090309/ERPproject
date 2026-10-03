@@ -275,6 +275,7 @@ try{
   await page.goto(`${appBase}/settings`);
   await page.getByText('무설치 웹 사용',{exact:true}).waitFor();
   await page.getByText('회사 폴더 자동 백업',{exact:true}).waitFor();
+  await page.getByRole('button',{name:'회사 폴더 자동 백업 설명 보기',exact:true}).click();
   await page.getByText(/여러 직원의 실시간 공동편집이나 기존 ERP DB 연결 기능은 아닙니다/).waitFor();
   assert.equal(requests.filter(request=>request.name==='platform_admin_session').length-sessionReadsBeforeSettings.admin,1);
   assert.equal(requests.filter(request=>request.name==='security_session').length-sessionReadsBeforeSettings.access,1);

@@ -114,18 +114,34 @@ struct NoticeBox: View {
     }
 }
 
-/// 카드 형태의 구획
+/// 카드 형태의 구획. 부제(설명)는 제목 옆 ⓘ 를 눌렀을 때만 펼친다.
 struct SectionCard<Content: View>: View {
     var title: String?
     var subtitle: String?
     @ViewBuilder var content: Content
+    @State private var showsHelp = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             if title != nil || subtitle != nil {
-                VStack(alignment: .leading, spacing: 4) {
-                    if let title { Text(title).font(.title3.weight(.bold)).foregroundStyle(Color.moarcInk) }
-                    if let subtitle { Text(subtitle).font(.subheadline).foregroundStyle(Color.moarcMuted) }
+                VStack(alignment: .leading, spacing: 6) {
+                    HStack(spacing: 6) {
+                        if let title { Text(title).font(.title3.weight(.bold)).foregroundStyle(Color.moarcInk) }
+                        if subtitle != nil {
+                            Button { withAnimation(.easeOut(duration: 0.15)) { showsHelp.toggle() } } label: {
+                                Image(systemName: showsHelp ? "xmark.circle" : "questionmark.circle")
+                                    .font(.body)
+                                    .foregroundStyle(showsHelp ? Color.moarcAccent : Color.moarcMuted)
+                                    .frame(minWidth: 44, minHeight: 32)
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityLabel("\(title ?? "") 설명 \(showsHelp ? "닫기" : "보기")")
+                        }
+                    }
+                    if showsHelp, let subtitle {
+                        Text(subtitle).font(.subheadline).foregroundStyle(Color.moarcMuted)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
                 }
             }
             content
@@ -134,6 +150,31 @@ struct SectionCard<Content: View>: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(Color.moarcSurface, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).stroke(Color.moarcLine, lineWidth: 1))
+    }
+}
+
+/// 부가 설명은 미리 펼치지 않는다. '설명 보기'를 눌렀을 때만 보인다.
+struct HelpDisclosure: View {
+    let text: String
+    var label = "설명 보기"
+    @State private var open = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Button { withAnimation(.easeOut(duration: 0.15)) { open.toggle() } } label: {
+                Label(open ? "설명 닫기" : label, systemImage: open ? "xmark.circle" : "questionmark.circle")
+                    .font(.subheadline)
+                    .frame(minHeight: 32, alignment: .leading)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .foregroundStyle(open ? Color.moarcAccent : Color.moarcMuted)
+            if open {
+                Text(text).font(.footnote).foregroundStyle(Color.moarcMuted)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
 

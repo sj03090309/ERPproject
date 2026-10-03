@@ -54,7 +54,7 @@ struct DeliveriesView: View {
             } header: {
                 Text("표시 \(visible.count)건 / 조회 \(events.count)건")
             } footer: {
-                Text("품목·수량·단가·원본 파일은 서버에 없습니다. 금액과 날짜가 다르면 확인 대신 이의를 기록해 주세요.")
+                HelpDisclosure(text: "품목·수량·단가·원본 파일은 서버에 없습니다. 금액과 날짜가 다르면 확인 대신 이의를 기록해 주세요.")
             }
         }
         .listStyle(.insetGrouped)
@@ -140,7 +140,7 @@ struct DeliveryDetailView: View {
                 } header: {
                     Text("상대방 확인")
                 } footer: {
-                    Text("기록한 확인·이의는 수정할 수 없고 감사 체인에 남습니다. 금액과 날짜가 다르면 확인 대신 이의를 기록해 주세요.")
+                    HelpDisclosure(text: "기록한 확인·이의는 수정할 수 없고 감사 체인에 남습니다. 금액과 날짜가 다르면 확인 대신 이의를 기록해 주세요.")
                 }
             } else if let decision {
                 Section("상대방 확인") {
@@ -176,7 +176,7 @@ struct DeliveryDetailView: View {
             } header: {
                 Text("검증 정보")
             } footer: {
-                Text("해시는 원본 내용의 지문입니다. 서버는 원본 파일·품목·단가를 보관하지 않습니다.")
+                HelpDisclosure(text: "해시는 원본 내용의 지문입니다. 서버는 원본 파일·품목·단가를 보관하지 않습니다.")
             }
 
             if lineage.count > 1 {
@@ -241,7 +241,7 @@ private struct LocalDetailSection: View {
             }
         } else if vault.isOpen == false {
             Section {
-                Text("장부 탭에서 보관함을 열면 품목·수량·단가를 함께 볼 수 있습니다.").font(.footnote).foregroundStyle(Color.moarcMuted)
+                HelpDisclosure(text: "장부 탭에서 보관함을 열면 품목·수량·단가를 함께 볼 수 있습니다.").font(.footnote).foregroundStyle(Color.moarcMuted)
             }
         }
     }

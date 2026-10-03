@@ -90,6 +90,7 @@ export function DraftForm({ scope, encryptionKey, onSubmit, children, onValuesCh
     {available ? <div className="rounded-xl border border-accent/20 bg-accent-soft p-3 text-[14px]"><p>이전에 작성하던 내용이 있습니다.</p><div className="mt-2 flex gap-2"><Button type="button" size="sm" onClick={restore}>이어서 작성</Button><Button type="button" size="sm" variant="secondary" onClick={() => { void removeDraft(scope).then(() => setAvailable(null)).catch(() => setStatus('임시 내용을 삭제하지 못했습니다.')); }}>임시 내용 삭제</Button></div></div> : null}
     <fieldset disabled={busy} className="min-w-0 space-y-3">{children}</fieldset>
     <Button type="reset" disabled={busy} size="sm" variant="ghost" onClick={event => { if (dirty && !window.confirm('입력한 내용과 임시 저장을 초기화할까요?')) event.preventDefault(); }}>입력 초기화</Button>
-    <p role="status" className="text-[12px] leading-5 text-muted">{status || '입력한 내용은 이 기기에만 임시 저장됩니다.'} 파일은 다시 선택해야 합니다.</p>
+    {/* 안내는 미리 띄우지 않고, 입력을 시작해 임시 저장이 일어날 때 알린다. */}
+    <p role="status" className="text-[13px] leading-5 text-muted">{status ? `${status.trim()} 파일은 다시 선택해야 합니다.` : null}</p>
   </form>;
 }

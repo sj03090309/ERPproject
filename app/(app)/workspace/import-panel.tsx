@@ -7,6 +7,7 @@ import { readImport, prepareImport, suggestMapping, type correctImportedRow, typ
 import type { ImportBatch, ImportMapping } from '@/lib/local/import-schema';
 import type { Attachment, VaultData } from '@/lib/local/vault';
 import type { PublicRecord } from '@/lib/security/workspace';
+import { HelpNote } from '@/components/help-text';
 
 type Props={data:VaultData; existing:()=>Promise<PublicRecord[]>; save:(batch:ImportBatch,file:Attachment)=>Promise<void>; publish:(batchId:string,rowId:string)=>Promise<void>; correct:(batchId:string,rowId:string,input:Parameters<typeof correctImportedRow>[3])=>Promise<void>; select:(batchId:string,rowId:string,included:boolean)=>Promise<void>};
 export function ImportPanel({data,existing,save,publish,select,correct}:Props){
@@ -38,9 +39,8 @@ export function ImportPanel({data,existing,save,publish,select,correct}:Props){
 
   const columns:[keyof Pick<ImportMapping,'invoice'|'buyer'|'date'|'due'|'amount'|'vat'>,string][]=[['invoice','거래번호'],['buyer','사업자등록번호'],['date','거래일'],['due','지급예정일'],['amount',mapping?.amountMode==='supply_vat'?'공급가액':'합계금액'],...(mapping?.amountMode==='supply_vat'?[['vat','부가세'] as ['vat',string]]:[])];
   return <div className="space-y-5">
-    <Card title="기존 ERP·엑셀에서 거래 가져오기" description="파일을 기기에서 읽습니다. 같은 항목 이름의 이전 연결 설정을 재사용하며, 다른 구조는 다시 연결합니다.">
+    <Card title="기존 ERP·엑셀에서 거래 가져오기" description="파일을 기기에서 읽습니다. 첫 행은 항목 이름, 거래 한 건은 한 행이어야 합니다. 품목·단가·원본은 기기에만 보관하고, 원화 거래만 지원하며 재고 수량은 자동으로 바꾸지 않습니다. 같은 항목 이름의 이전 연결 설정은 다시 씁니다.">
       <div className="space-y-4">
-        <Alert>첫 행은 항목 이름, 거래 한 건은 한 행이어야 합니다. 품목·단가·원본은 기기에만 보관합니다. 원화 거래만 지원하며 재고 수량은 자동으로 변경하지 않습니다.</Alert>
         <Field label="거래 파일 선택" hint="UTF-8 CSV 또는 XLSX · 10MB · 최대 5,000건. 수식·매크로·외부 연결·병합 셀은 지원하지 않습니다."><FilePicker accept=".csv,.xlsx" disabled={busy} onChange={e=>{const file=e.target.files?.[0];if(!file)return;void run(async()=>{setSource(null);setPreview(null);const result=await readImport(file);if(alive.current){setSource(result);setSheet(0);setMapping(mappingFor(result.sheets[0].rows[0]));setPage(0);}});}}/></Field>
         {source&&current&&mapping?<>
           <p className="text-[15px]">{source.file.name} · {current.rows.length-1}건 · 원본 해시 <span className="break-all font-mono">{source.file.hash}</span></p>
@@ -50,7 +50,7 @@ export function ImportPanel({data,existing,save,publish,select,correct}:Props){
             <Field label="날짜 형식"><Select value={mapping.dateMode} disabled={busy} onChange={e=>change({...mapping,dateMode:e.target.value as ImportMapping['dateMode']})}><option value="iso">YYYY-MM-DD</option><option value="excel">엑셀 날짜 번호 ({current.date1904?'1904':'1900'} 기준) 또는 YYYY-MM-DD</option></Select></Field>
             {columns.map(([key,label])=><Field key={key} label={`${label} 연결`}><Select value={mapping[key]} disabled={busy} onChange={e=>change({...mapping,[key]:Number(e.target.value)})}><option value={-1}>열을 선택하세요</option>{current.rows[0].map((header,index)=><option key={index} value={index}>{header}</option>)}</Select></Field>)}
           </div>
-          <p className="text-[15px] text-muted">중복 검사는 이 기기의 가져오기 이력과 서버가 보여주는 최근 거래(최대 1,000건)를 비교합니다. 회사의 담당자를 정해 중복 제출을 관리해 주세요.</p><Button disabled={busy} onClick={()=>void run(async()=>{const records=await existing();const result=await prepareImport(source,sheet,mapping,data.companyId,data.imports,records);if(alive.current){setPreview(result);setPage(0);}})}>오류·중복 검사</Button>
+          <HelpNote label="중복 검사 방식">이 기기의 가져오기 이력과 서버가 보여주는 최근 거래(최대 1,000건)를 비교합니다. 회사의 담당자를 정해 중복 제출을 관리해 주세요.</HelpNote><Button disabled={busy} onClick={()=>void run(async()=>{const records=await existing();const result=await prepareImport(source,sheet,mapping,data.companyId,data.imports,records);if(alive.current){setPreview(result);setPage(0);}})}>오류·중복 검사</Button>
         </>:null}
         {notice?<Alert>{notice}</Alert>:null}
       </div>

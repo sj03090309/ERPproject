@@ -120,10 +120,6 @@ export function StorageHealth() {
           <Button variant="secondary" disabled={busy} onClick={() => void refresh()}>용량 다시 확인</Button>
         </div>
 
-        <div className="rounded-2xl border border-line px-4 py-3 text-[14px] leading-6 text-muted">
-          <p className="font-semibold text-foreground">Google Drive · OneDrive</p>
-          <p>현재는 연결되지 않았습니다. OAuth 연결 단계에서는 앱 전용 폴더 권한만 요청하고, 연결 직후 실제 잔여 용량을 확인한 뒤 백업을 시작합니다.</p>
-        </div>
         {notice ? <div aria-live="polite"><Alert>{notice}</Alert></div> : null}
       </div>
     </Card>

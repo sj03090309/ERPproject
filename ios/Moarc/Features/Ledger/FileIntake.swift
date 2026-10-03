@@ -174,7 +174,7 @@ struct DocumentIntakeView: View {
                 Section {
                     FileIntakeButtons(files: $files, error: $error)
                 } footer: {
-                    Text("거래명세서·세금계산서·계약서 등 원본을 변환 없이 암호화해 이 기기에 보관합니다. 서버에는 보내지 않습니다.")
+                    HelpDisclosure(text: "거래명세서·세금계산서·계약서 등 원본을 변환 없이 암호화해 이 기기에 보관합니다. 서버에는 보내지 않습니다.")
                 }
                 if !files.isEmpty { Section("추가할 파일 \(files.count)개") { PendingFileList(files: $files) } }
                 if let error { Section { NoticeBox(text: error, tone: .danger) } }
@@ -236,7 +236,7 @@ struct DocumentList: View {
         } header: {
             Text("원본 \(all.count)개")
         } footer: {
-            Text("열람할 때마다 복호화한 뒤 등록 해시와 일치하는지 확인합니다. 열람은 감사 기록에 기기 보고로 남습니다.")
+            HelpDisclosure(text: "열람할 때마다 복호화한 뒤 등록 해시와 일치하는지 확인합니다. 열람은 감사 기록에 기기 보고로 남습니다.")
         }
         .quickLookPreview($preview)
         .onChange(of: preview) { _, url in

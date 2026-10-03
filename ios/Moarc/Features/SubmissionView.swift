@@ -36,12 +36,12 @@ struct SubmissionView: View {
             } header: {
                 Text("제출 준비 현황")
             } footer: {
-                Text("거래 확인·원본 연결·지급예정일을 점검합니다. ‘제출 준비 완료’는 금융 승인을 뜻하지 않습니다.")
+                HelpDisclosure(text: "거래 확인·원본 연결·지급예정일을 점검합니다. ‘제출 준비 완료’는 금융 승인을 뜻하지 않습니다.")
             }
 
             if let notice { Section { NoticeBox(text: notice.0, tone: notice.1).accessibilityIdentifier("submission.notice") }.listRowBackground(Color.clear) }
             if !profile.isAdmin {
-                Section { NoticeBox(text: "기업 관리자만 제출 묶음을 만들 수 있습니다. 준비 상태를 확인하고 관리자에게 생성을 요청하세요.", tone: .warn) }
+                Section { Text("제출 파일은 관리자만 만들 수 있습니다.").font(.subheadline).foregroundStyle(Color.moarcMuted) }
                     .listRowBackground(Color.clear)
             }
             if store.state?.truncated == true {
@@ -92,6 +92,7 @@ struct SubmissionView: View {
 
             Section {
                 // 웹 제출 자료 화면과 같은 설명 (파일 형식 자체는 바꾸지 않음)
+                DisclosureGroup("ZIP에 들어가는 파일 보기") {
                 ForEach([("문서", "검토 요약", "거래 내용과 상대방 확인 결과를 읽기 쉽게 정리"), ("엑셀용", "거래 목록", "엑셀 같은 표 프로그램에서 열 수 있는 목록"),
                          ("확인 기록", "검증 자료", "상대방 확인과 정정 이력"), ("위변조 확인", "파일 목록", "파일이 바뀌지 않았는지 확인하는 값")], id: \.0) { kind, title, detail in
                     HStack(alignment: .top) {
@@ -102,6 +103,8 @@ struct SubmissionView: View {
                         }
                     }
                 }
+                }
+                .font(.subheadline)
                 Button(action: generate) {
                     HStack { Text("제출 묶음(ZIP) 만들기"); Spacer(); if pending { ProgressView() } }
                 }
@@ -113,7 +116,7 @@ struct SubmissionView: View {
             } header: {
                 Text("2. 제출 묶음 만들기")
             } footer: {
-                Text("파일은 이 기기에서 만들어지며 은행으로 자동 전송되지 않습니다. 저장한 뒤 원하는 제출처에 직접 전달하세요. 품목·단가·원본 파일은 포함되지 않습니다.")
+                HelpDisclosure(text: "파일은 이 기기에서 만들어지며 은행으로 자동 전송되지 않습니다. 저장한 뒤 원하는 제출처에 직접 전달하세요. 품목·단가·원본 파일은 포함되지 않습니다.")
             }
         }
         .listStyle(.insetGrouped)

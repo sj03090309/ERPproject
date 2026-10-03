@@ -65,8 +65,10 @@ struct LoginView: View {
                     Toggle(isOn: $remember) {
                         VStack(alignment: .leading, spacing: 2) {
                             Text("로그인 상태 유지").font(.body)
-                            Text("여러 사람이 쓰는 기기에서는 켜지 마세요. 30분 동안 쓰지 않거나 8시간이 지나면 다시 로그인합니다.")
-                                .font(.footnote).foregroundStyle(Color.moarcMuted)
+                            if remember {
+                                Text("여러 사람이 쓰는 기기라면 꺼 주세요. 30분 동안 쓰지 않거나 8시간이 지나면 다시 로그인합니다.")
+                                    .font(.footnote).foregroundStyle(Color.moarcMuted)
+                            }
                         }
                     }
                     .tint(.moarcAccent)
@@ -91,12 +93,6 @@ struct LoginView: View {
                 .padding(20)
                 .background(Color.moarcSurface, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
                 .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).stroke(Color.moarcLine))
-
-                Text("처음이라면 웹에서 계정을 만들고 회사 정보를 등록해 주세요. 원본 파일과 품목·단가는 이 기기에만 암호화해 보관합니다.")
-                    .font(.footnote)
-                    .foregroundStyle(Color.moarcMuted)
-                    .multilineTextAlignment(.center)
-                    .padding(.horizontal, 8)
 
                 #if DEBUG
                 TestAccountsPanel(environment: model.environment) { account in
@@ -156,7 +152,7 @@ struct PasswordResetSheet: View {
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
                 } footer: {
-                    Text("가입한 이메일로 재설정 링크를 보냅니다. 링크는 웹 화면에서 새 비밀번호를 지정합니다.")
+                    HelpDisclosure(text: "가입한 이메일로 재설정 링크를 보냅니다. 링크는 웹 화면에서 새 비밀번호를 지정합니다.")
                 }
                 if let result {
                     Section { NoticeBox(text: result.0, tone: result.1) }

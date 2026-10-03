@@ -50,7 +50,7 @@ struct SettingsView: View {
             } header: {
                 Text("기기 보관함")
             } footer: {
-                Text("백업 파일은 암구문 없이 열 수 없는 암호문입니다. 회사 NAS·별도 저장장치 등 이 기기 밖에 보관하고, 정기적으로 다시 열어 확인해 주세요. 앱은 보관함을 iCloud·기기 백업에 포함하지 않습니다.")
+                HelpDisclosure(text: "백업 파일은 암구문 없이 열 수 없는 암호문입니다. 회사 NAS·별도 저장장치 등 이 기기 밖에 보관하고, 정기적으로 다시 열어 확인해 주세요. 앱은 보관함을 iCloud·기기 백업에 포함하지 않습니다.")
             }
 
             Section("업무") {
@@ -71,14 +71,14 @@ struct SettingsView: View {
             } header: {
                 Text("보안")
             } footer: {
-                Text("접근 차단은 서버(DB)가 판정합니다. 앱은 만료 2분 전에 안내합니다.")
+                HelpDisclosure(text: "접근 차단은 서버(DB)가 판정합니다. 앱은 만료 2분 전에 안내합니다.")
             }
 
             if vault.presence == .present || vault.presence == .presentLegacy {
                 Section {
                     Button("이 기기의 보관함 삭제", role: .destructive) { confirmDelete = true }
                 } footer: {
-                    Text("기기를 반납·초기화하기 전에 사용하세요. 암호화 백업이 없으면 플랫폼도 되돌릴 수 없습니다. 서버의 거래 기록은 지워지지 않습니다.")
+                    HelpDisclosure(text: "기기를 반납·초기화하기 전에 사용하세요. 암호화 백업이 없으면 플랫폼도 되돌릴 수 없습니다. 서버의 거래 기록은 지워지지 않습니다.")
                 }
             }
 
@@ -183,7 +183,7 @@ struct AuditLogView: View {
                     Button("이전 이력 더 보기") { Task { await load(before: logs.last?.id) } }
                 }
             } footer: {
-                Text("서버가 검증한 행위와 기기가 보고한 행위를 구분해 기록합니다. 기기 보관함 열람은 기기 보고이며 독립적으로 증명한 사실이 아닙니다.")
+                HelpDisclosure(text: "서버가 검증한 행위와 기기가 보고한 행위를 구분해 기록합니다. 기기 보관함 열람은 기기 보고이며 독립적으로 증명한 사실이 아닙니다.")
             }
         }
         .navigationTitle("이용 기록")
@@ -260,7 +260,7 @@ struct MembersView: View {
                     }
                 }
             } footer: {
-                Text("왼쪽으로 밀어 권한을 바꿉니다. 새 구성원 초대는 웹의 기업 관리 화면에서 진행합니다. 접근을 중지해도 그 사람의 기기에 이미 저장된 자료는 회사의 기기 관리 절차로 회수해야 합니다.")
+                HelpDisclosure(text: "왼쪽으로 밀어 권한을 바꿉니다. 새 구성원 초대는 웹의 기업 관리 화면에서 진행합니다. 접근을 중지해도 그 사람의 기기에 이미 저장된 자료는 회사의 기기 관리 절차로 회수해야 합니다.")
             }
         }
         .navigationTitle("구성원 관리")

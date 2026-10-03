@@ -30,7 +30,6 @@ type Props = {
 
 type Task = {
   title: string;
-  detail: string;
   count: number;
   href: string;
   tone: 'accent' | 'warn' | 'danger' | 'neutral';
@@ -47,11 +46,11 @@ function decisionLabel(decision: WorkspaceState['decisions'][number] | undefined
   return <Badge tone="warn">확인 대기</Badge>;
 }
 
-function Metric({ label, value, hint, icon }: { label: string; value: string; hint: string; icon: string }) {
+function Metric({ label, value, hint, icon }: { label: string; value: string; hint?: string; icon: string }) {
   return <div className="dashboard-metric">
     <p className="dashboard-metric-label"><NavigationIcon name={icon} />{label}</p>
     <p className="dashboard-metric-value tnum">{value}</p>
-    <p className="dashboard-metric-hint">{hint}</p>
+    {hint ? <p className="dashboard-metric-hint">{hint}</p> : null}
   </div>;
 }
 
@@ -74,10 +73,7 @@ function TodoList({ tasks, emptyHref, emptyLabel }: { tasks: Task[]; emptyHref: 
                     : task.tone === 'accent' ? 'bg-accent-soft text-accent'
                       : 'bg-background text-muted'
               }`}>{task.count.toLocaleString('ko-KR')}</span>
-              <span className="min-w-0 flex-1">
-                <span className="dashboard-task-title">{task.title}</span>
-                <span className="dashboard-task-detail">{task.detail}</span>
-              </span>
+              <span className="dashboard-task-title min-w-0 flex-1">{task.title}</span>
               <span className="dashboard-task-go" aria-hidden="true">열기 ›</span>
             </Link>
           </li>
@@ -86,7 +82,6 @@ function TodoList({ tasks, emptyHref, emptyLabel }: { tasks: Task[]; emptyHref: 
         <span className="dashboard-done-icon" aria-hidden="true">✓</span>
         <div className="min-w-0">
           <strong>지금 처리할 일이 없습니다</strong>
-          <p>새 거래가 생기면 여기에 바로 표시됩니다.</p>
           <Link href={emptyHref} prefetch={false}>{emptyLabel} ›</Link>
         </div>
       </div>}
@@ -116,30 +111,30 @@ export function RoleDashboard({ companyId, companyName, companyType, role, userN
   const count = (value: number) => `${value.toLocaleString('ko-KR')}건`;
   const metrics = isBuyer
     ? [
-        { label: '받은 거래', value: count(related.length), hint: '우리 회사가 구매자로 지정된 거래' },
-        { label: '확인할 거래', value: count(waiting.length), hint: '금액과 날짜를 확인해 주세요' },
-        { label: '이의를 남긴 거래', value: count(disputed.length), hint: '공급기업의 정정을 기다리는 중' },
+        { label: '받은 거래', value: count(related.length) },
+        { label: '확인할 거래', value: count(waiting.length) },
+        { label: '이의를 남긴 거래', value: count(disputed.length) },
       ]
     : [
-        { label: '등록한 거래 금액', value: formatRecordAmount(sumRecordAmounts(related.map((event) => event.amount))), hint: `${count(related.length)} · 실제 입금 여부는 따로 확인` },
-        { label: '상대방 확인 대기', value: count(waiting.length), hint: disputed.length ? `이의 ${count(disputed.length)}은 따로 표시` : '구매기업이 확인하면 바뀝니다' },
-        { label: '제출할 수 있는 거래', value: count(readyForSubmission.length), hint: '상대방 확인·원본·지급예정일 점검 완료' },
+        { label: '등록한 거래 금액', value: formatRecordAmount(sumRecordAmounts(related.map((event) => event.amount))), hint: count(related.length) },
+        { label: '상대방 확인 대기', value: count(waiting.length) },
+        { label: '제출할 수 있는 거래', value: count(readyForSubmission.length) },
       ];
   const tasks: Task[] = isBuyer
     ? [
-        { title: '확인할 거래', detail: '금액과 날짜가 맞으면 확인, 다르면 이의를 남겨 주세요.', count: waiting.length, href: '/deliveries?confirmation=pending', tone: 'accent' },
-        { title: '이의를 남긴 거래', detail: '공급기업이 정정 기록을 올리면 다시 확인합니다.', count: disputed.length, href: '/deliveries?confirmation=disputed', tone: 'danger' },
+        { title: '확인할 거래', count: waiting.length, href: '/deliveries?confirmation=pending', tone: 'accent' },
+        { title: '이의를 남긴 거래', count: disputed.length, href: '/deliveries?confirmation=disputed', tone: 'danger' },
       ]
     : [
-        { title: '이의가 남은 거래', detail: '내용을 확인하고 정정 기록을 등록해 주세요.', count: disputed.length, href: '/deliveries?confirmation=disputed', tone: 'danger' },
-        { title: '원본 파일을 연결할 거래', detail: '거래명세서 같은 원본을 연결해야 제출 자료가 완성됩니다.', count: needsEvidence.length, href: '/inventory', tone: 'warn' },
-        { title: isAdmin ? '제출할 수 있는 거래' : '관리자 내려받기를 기다리는 거래', detail: isAdmin ? '골라서 제출 파일로 내려받을 수 있습니다.' : '제출 파일은 관리자가 만들 수 있습니다.', count: readyForSubmission.length, href: '/financing', tone: 'accent' },
+        { title: '이의가 남은 거래', count: disputed.length, href: '/deliveries?confirmation=disputed', tone: 'danger' },
+        { title: '원본 파일을 연결할 거래', count: needsEvidence.length, href: '/inventory', tone: 'warn' },
+        { title: isAdmin ? '제출할 수 있는 거래' : '관리자 내려받기를 기다리는 거래', count: readyForSubmission.length, href: '/financing', tone: 'accent' },
       ];
 
   return (
     <div className="dashboard">
       <header className="dashboard-heading" aria-labelledby="role-dashboard-title">
-        <div><h1 id="role-dashboard-title">업무 현황</h1><p>{userName}님, {companyName}의 오늘 할 일부터 확인하세요.</p></div>
+        <div><h1 id="role-dashboard-title">업무 현황</h1><p>{userName}님 · {companyName}</p></div>
         <div className="dashboard-heading-actions">
           <Link href="/imports" prefetch={false} className={actionLinkClass}>파일 가져오기</Link>
           <Link href={isBuyer ? '/deliveries' : '/inventory'} prefetch={false} className={primaryActionLinkClass}><NavigationIcon name={isBuyer ? 'deliveries' : 'inventory'} />{isBuyer ? '거래 확인하기' : '입출고 기록하기'}</Link>

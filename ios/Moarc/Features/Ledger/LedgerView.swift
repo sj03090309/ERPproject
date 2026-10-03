@@ -173,7 +173,7 @@ private struct TransactionList: View {
         } header: {
             Text("입출고 \(transactions.count)건")
         } footer: {
-            Text("출고는 기기에 저장한 뒤 거래 당사자·금액·날짜·해시만 서버에 등록합니다. 기존 기록은 바꾸지 않고, 정정·취소는 새 기록으로 남깁니다. 왼쪽으로 밀어 정정할 수 있습니다.")
+            HelpDisclosure(text: "출고는 기기에 저장한 뒤 거래 당사자·금액·날짜·해시만 서버에 등록합니다. 기존 기록은 바꾸지 않고, 정정·취소는 새 기록으로 남깁니다. 왼쪽으로 밀어 정정할 수 있습니다.")
         }
     }
 
@@ -270,7 +270,7 @@ private struct PartnerList: View {
         } header: {
             Text("거래처 \(manifest.partners.count)곳")
         } footer: {
-            Text("연락처·결제 조건은 이 기기에만 저장합니다. 서버에는 출고 시 구매기업 사업자등록번호만 등록됩니다.")
+            HelpDisclosure(text: "연락처·결제 조건은 이 기기에만 저장합니다. 서버에는 출고 시 구매기업 사업자등록번호만 등록됩니다.")
         }
     }
 }
@@ -345,7 +345,7 @@ struct PartnerFormView: View {
                             if digits != value { number = digits }
                         }
                 } footer: {
-                    Text("출고를 서버에 등록하려면 구매기업의 사업자등록번호가 필요합니다. 상대 기업도 플랫폼에 등록·진위확인되어 있어야 합니다.")
+                    HelpDisclosure(text: "출고를 서버에 등록하려면 구매기업의 사업자등록번호가 필요합니다. 상대 기업도 플랫폼에 등록·진위확인되어 있어야 합니다.")
                 }
                 Section {
                     TextField("담당자 연락처", text: $contact)

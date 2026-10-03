@@ -35,6 +35,7 @@ export async function checkTransactionCharts(page, appBase, engine) {
   await page.waitForLoadState('networkidle');
   await page.goto(`${appBase}/financing`);
   const due = page.getByRole('region', { name: '지급예정일별 등록 금액', exact: true });
+  await due.getByRole('button', { name: '지급예정일별 등록 금액 설명 보기', exact: true }).click();
   await expect(due.getByText(/미수금·연체·실제 잔액을 뜻하지 않습니다/)).toBeVisible();
   await page.getByLabel(/제출 선택$/).filter({ visible: true }).first().waitFor();
   const selectable = page.locator('input[type="checkbox"]:enabled');

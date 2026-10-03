@@ -35,7 +35,7 @@ struct TransactionFormView: View {
                 } header: {
                     Text(draft.cancel ? "취소 기록" : "정정 기록")
                 } footer: {
-                    Text("기존 기록은 바꾸지 않습니다. 이전 기록을 참조하는 새 기록을 남기고, 출고라면 서버에도 정정 이벤트로 등록합니다.")
+                    HelpDisclosure(text: "기존 기록은 바꾸지 않습니다. 이전 기록을 참조하는 새 기록을 남기고, 출고라면 서버에도 정정 이벤트로 등록합니다.")
                 }
             } else {
                 Section {
@@ -56,7 +56,7 @@ struct TransactionFormView: View {
                     }
                 } footer: {
                     if draft.kind == .outbound {
-                        Text("출고는 구매기업 사업자등록번호와 금액·날짜·해시만 서버에 등록합니다. 품목·수량·단가는 이 기기에만 남습니다.")
+                        HelpDisclosure(text: "출고는 구매기업 사업자등록번호와 금액·날짜·해시만 서버에 등록합니다. 품목·수량·단가는 이 기기에만 남습니다.")
                     }
                 }
             }
@@ -69,7 +69,7 @@ struct TransactionFormView: View {
                         .monospacedDigit().fontWeight(.semibold)
                 }
             } footer: {
-                Text("소수점 4자리까지 입력할 수 있습니다. 금액은 수량 × 단가를 반올림해 계산합니다.")
+                HelpDisclosure(text: "소수점 4자리까지 입력할 수 있습니다. 금액은 수량 × 단가를 반올림해 계산합니다.")
             }
 
             Section {
@@ -112,7 +112,7 @@ struct TransactionFormView: View {
             } header: {
                 Text("원본 증빙")
             } footer: {
-                Text("연결한 원본의 해시가 서버 기록에 포함되어 제출 자료의 원본 점검에 쓰입니다. 원본 파일 자체는 보내지 않습니다.")
+                HelpDisclosure(text: "연결한 원본의 해시가 서버 기록에 포함되어 제출 자료의 원본 점검에 쓰입니다. 원본 파일 자체는 보내지 않습니다.")
             }
 
             if let error { Section { NoticeBox(text: error, tone: .danger) } }

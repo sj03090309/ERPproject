@@ -2,6 +2,7 @@
 import { useEffect, useState } from 'react';
 import { Alert, Button, Card } from '@/components/ui';
 import { mirrorStoredVault } from '@/lib/local/vault';
+import { HelpNote } from '@/components/help-text';
 import {
   authorizeCompanyFolder, connectCompanyFolder,
   disconnectCompanyFolder, getCompanyFolderStatus,
@@ -37,10 +38,9 @@ export function CompanyFolderSettings({companyId,userId}:{companyId:string;userI
   });}
   function disconnect(){void run(async()=>{await disconnectCompanyFolder(namespace);setStatus(await getCompanyFolderStatus(namespace));setNotice('브라우저의 폴더 연결정보를 지웠습니다. 회사 폴더의 암호화 백업 파일은 그대로 남아 있습니다.');});}
   const last=status.lastBackupAt?new Intl.DateTimeFormat('ko-KR',{dateStyle:'medium',timeStyle:'short'}).format(new Date(status.lastBackupAt)):'아직 없음';
-  return <Card title="회사 폴더 자동 백업" description="설치 없이 암호화된 보관함 파일을 회사가 선택한 폴더에 저장합니다.">
+  return <Card title="회사 폴더 자동 백업" description="설치 없이 암호화된 보관함 파일을 회사가 선택한 폴더에 저장합니다. 이 기능은 회사 폴더에 암호화 백업을 한 벌 더 두는 기능입니다. 여러 직원의 실시간 공동편집이나 기존 ERP DB 연결 기능은 아닙니다.">
     <div className="space-y-3">
-      <Alert tone="info">이 기능은 회사 폴더에 암호화 백업을 한 벌 더 두는 기능입니다. 여러 직원의 실시간 공동편집이나 기존 ERP DB 연결 기능은 아닙니다.</Alert>
-      <p className="text-[14px] leading-5 text-muted">기기를 바꿀 때는 새 기기의 보관함 화면에서 ‘회사 폴더에서 복구’를 선택하세요. 폴더 선택을 지원하지 않는 브라우저에서는 목록 파일과 암호화 원본 JSON 파일을 함께 선택하거나, 기존 기기에서 단일 암호화 백업 파일을 내려받아 복구하세요. 복구 후 자동 백업을 다시 쓰려면 새 빈 폴더를 연결하세요. 암구문은 별도로 보관해야 합니다.</p>
+      <HelpNote label="기기를 바꿀 때는?">기기를 바꿀 때는 새 기기의 보관함 화면에서 ‘회사 폴더에서 복구’를 선택하세요. 폴더 선택을 지원하지 않는 브라우저에서는 목록 파일과 암호화 원본 JSON 파일을 함께 선택하거나, 기존 기기에서 단일 암호화 백업 파일을 내려받아 복구하세요. 복구 후 자동 백업을 다시 쓰려면 새 빈 폴더를 연결하세요. 암구문은 별도로 보관해야 합니다.</HelpNote>
       {!ready?<p className="text-[15px] text-muted">브라우저의 회사 폴더 지원 여부를 확인하고 있습니다.</p>:!status.supported?<Alert tone="warn">현재 브라우저는 폴더 자동 백업을 지원하지 않습니다. 장부 화면의 ‘암호화 백업’으로 파일을 내려받아 회사 폴더에 보관해 주세요.</Alert>:status.connected?<>
         <p>연결 폴더 <strong>{status.folderName}</strong></p>
         <p className="text-[15px] text-muted">백업 목록 파일 {status.filename}<br/>마지막 확인 저장 {last}{status.lastRevision!==undefined?` · 변경번호 ${status.lastRevision}`:''}</p>

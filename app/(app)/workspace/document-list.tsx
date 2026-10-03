@@ -1,9 +1,10 @@
 'use client';
 import { useState } from 'react';
 import { CopyButton } from '@/components/copy-button';
-import { Alert, Button, Input, Table, formatDateTime } from '@/components/ui';
+import { Button, Input, Table, formatDateTime } from '@/components/ui';
 import { matchesOriginal, verifiedAttachmentBytes, type Attachment } from '@/lib/local/vault';
 import { formatFileSize } from '@/lib/local/documents';
+import { HelpNote } from '@/components/help-text';
 
 type Result = { integrity?:'checked'; comparison?:'same'|'different'; error?:string };
 export function DocumentList({files,pending,onDownload}:{files:Attachment[];pending:boolean;onDownload:(file:Attachment)=>void}) {
@@ -19,9 +20,9 @@ export function DocumentList({files,pending,onDownload}:{files:Attachment[];pend
       setResults(old=>({...old,[file.id]:{error:'검사를 완료하지 못했습니다. 검증된 백업과 원본을 확인해 주세요.'}}));
     } finally {setChecking(null);}
   }
-  if(!files.length)return <Alert>보관한 원본이 없습니다. 파일을 추가하면 이곳에서 원본을 확인하고 내려받을 수 있습니다.</Alert>;
+  if(!files.length)return <p className="rounded-xl border border-dashed border-line px-4 py-8 text-center text-[15px] text-muted">아직 보관한 원본이 없습니다.</p>;
   return <div className="space-y-3">
-    <p className="text-[15px] text-muted">원본 일치는 등록 당시의 파일과 같다는 뜻입니다. 악성코드 검사나 문서 내용의 진위 확인 결과는 아닙니다.</p>
+    <HelpNote label="‘원본 일치’의 뜻">등록 당시의 파일과 같다는 뜻입니다. 악성코드 검사나 문서 내용의 진위 확인 결과는 아닙니다.</HelpNote>
     <Table head={<><th>파일</th><th>등록·검사</th><th>작업</th></>}>
       {files.toReversed().map(file=>{
         const result=results[file.id];

@@ -1,13 +1,17 @@
 'use client';
 
 import Link from 'next/link';
+import { TitleWithHelp } from './help-text';
 import { useLayoutEffect, useRef, useState } from 'react';
 import { aggregatePeriods, confirmationBuckets, relativeSizes, trendPeriods, type Bucket } from '@/lib/security/analytics';
 import { formatRecordAmount, type Decision, type LedgerEvent } from '@/lib/security/workspace';
 import { sumRecordAmounts } from '@/lib/security/finance';
 
+const SCOPE_NOTE = '조회된 우리 회사 거래 기준 · 정정 반영, 취소 제외';
+
+/** 집계 범위는 평소엔 '?' 설명에 두고, 결과가 잘린 경우에만 경고로 바로 보여 준다. */
 export function ChartScope({ truncated }: { truncated?: boolean }) {
-  return <p className="chart-scope">{truncated ? '최근 1,000건 조회 결과 안에서 집계 · 전체 실적 아님' : '조회된 우리 회사 거래 기준'} · 정정 반영, 취소 제외</p>;
+  return truncated ? <p className="chart-scope">최근 1,000건 조회 결과 안에서 집계 · 전체 실적 아님 · 정정 반영, 취소 제외</p> : null;
 }
 
 const chartClass = 'transaction-chart';
@@ -22,7 +26,7 @@ export function ConfirmationChart({ events, decisions, truncated, from, to, sele
   const confirmed = buckets.find(bucket => bucket.key === 'confirmed')!.count;
   const portions = buckets.map(bucket => events.length ? bucket.count / events.length * 100 : 0);
   return <section className={`${chartClass} chart-confirmation`} aria-label="거래 확인 현황">
-    <div><h2>거래 확인 현황</h2><p className="chart-description">등록 {events.length.toLocaleString('ko-KR')}건 · 상태별 거래 보기</p></div>
+    <TitleWithHelp title="거래 확인 현황" help={<><p>등록 {events.length.toLocaleString('ko-KR')}건을 상대방 확인 상태별로 나눴습니다. 항목을 누르면 해당 거래를 봅니다.</p><p>{SCOPE_NOTE}</p></>} />
     <div className="chart-ring-wrap" aria-hidden="true">
       <svg className="chart-ring" viewBox="0 0 160 160" fill="none">
         <circle cx="80" cy="80" r="66" stroke="var(--surface-muted)" strokeWidth="15" />
@@ -59,7 +63,7 @@ export function DeliveryTrend({ events, today, truncated }: { events: LedgerEven
   const sizes = relativeSizes(buckets.map(bucket => metric === 'amount' ? bucket.amount : String(bucket.count)));
   return <section className={chartClass} aria-label="납품 추이">
     <div className="chart-heading">
-      <div><h2>납품 추이</h2><p className="chart-description">납품일 기준 · 막대를 눌러 거래 확인</p></div>
+      <TitleWithHelp title="납품 추이" help={<><p>납품일 기준으로 모았습니다. 막대를 누르면 그 기간의 거래를 봅니다.</p><p>{SCOPE_NOTE}</p></>} />
       <div className="chart-switch" role="group" aria-label="납품 집계 간격">
         {([['week', '주별'], ['month', '월별']] as const).map(([key, label]) => <button key={key} type="button" aria-pressed={interval === key} onClick={() => setInterval(key)}>{label}</button>)}
       </div>
@@ -81,7 +85,6 @@ export function DeliveryTrend({ events, today, truncated }: { events: LedgerEven
         </li>)}
       </ul>
     </div>
-    <p className="mt-1 text-[12px] text-muted sm:hidden">가로로 밀어 이전 기간을 확인할 수 있습니다.</p>
     {!buckets.some(bucket => bucket.count) ? <p className="mt-2 text-[14px] text-muted">이 기간에 등록된 납품 거래가 없습니다.</p> : null}
     {events.some(event => event.delivered_on > today) ? <p className="mt-2 text-[13px] text-warn">미래 납품일로 등록된 거래는 추이에서 제외했습니다.</p> : null}
     <ChartScope truncated={truncated} />
@@ -95,7 +98,7 @@ export function DueChart({ buckets, selected, onSelect, today, truncated, disabl
   const sizes = relativeSizes(buckets.map(bucket => bucket.amount));
   return <section className={chartClass} aria-label="지급예정일별 등록 금액">
     <div className="flex flex-wrap items-start justify-between gap-2">
-      <div><h2 className="text-[18px] font-bold">지급예정일별 등록 금액</h2><p className="tnum mt-1 text-[13px] text-muted">기준일 {today} · 기간을 누르면 아래 목록을 좁힙니다.</p></div>
+      <TitleWithHelp title="지급예정일별 등록 금액" titleClassName="text-[18px] font-bold" help={<><p>기준일 {today}. 기간을 누르면 아래 목록을 좁힙니다.</p><p>거래에 기록된 지급예정일과 금액입니다. 입금 여부를 수집하지 않으므로 미수금·연체·실제 잔액을 뜻하지 않습니다.</p><p>{SCOPE_NOTE}</p></>} />
       <button type="button" className="chart-reset" disabled={disabled || !selected} onClick={() => onSelect(null)}>모든 기간 보기</button>
     </div>
     <ul className="mt-4 grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
@@ -105,7 +108,6 @@ export function DueChart({ buckets, selected, onSelect, today, truncated, disabl
         <span aria-hidden className="mt-3 block h-1.5 overflow-hidden rounded-full bg-background"><span className="block h-full bg-accent" style={{ width: `${sizes[index]}%` }} /></span>
       </button></li>)}
     </ul>
-    <p className="mt-3 text-[13px] leading-5 text-muted">거래에 기록된 지급예정일과 금액입니다. 입금 여부를 수집하지 않으므로 미수금·연체·실제 잔액을 뜻하지 않습니다.</p>
     <ChartScope truncated={truncated} />
   </section>;
 }

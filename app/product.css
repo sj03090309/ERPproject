@@ -72,6 +72,22 @@
 .ui-table th { color: var(--muted); }
 .ui-badge { border-radius: 6px; padding: 3px 8px; }
 
+/* Explanations stay closed until asked for: a small '?' beside the title, or a '설명 보기' link. */
+.help-title-row { display: flex; align-items: center; gap: 6px; }
+.help-toggle { display: inline-grid; flex: none; width: 32px; height: 32px; place-items: center; border-radius: 50%; color: var(--muted); font-size: 15px; font-weight: 700; line-height: 1; }
+.help-toggle > span { display: grid; width: 22px; height: 22px; place-items: center; border: 1.5px solid currentColor; border-radius: 50%; font-size: 13px; }
+.help-toggle:hover, .help-toggle[aria-expanded='true'] { color: var(--accent); }
+.help-panel { margin-top: 8px; max-width: 48rem; border-radius: 10px; padding: 10px 12px; background: var(--surface-raised); color: var(--muted); font-size: 14px; font-weight: 400; line-height: 1.65; letter-spacing: 0; }
+.help-panel[hidden] { display: none; }
+.help-panel > * + * { margin-top: 6px; }
+.help-note { margin-top: 4px; }
+.help-note-toggle { display: inline-flex; min-height: 36px; align-items: center; gap: 6px; color: var(--muted); font-size: 14px; font-weight: 500; }
+.help-note-toggle:hover, .help-note-toggle[aria-expanded='true'] { color: var(--accent); }
+.help-note-icon { display: grid; width: 18px; height: 18px; place-items: center; border: 1.5px solid currentColor; border-radius: 50%; font-size: 11px; font-weight: 700; }
+/* Field hints appear once the field is first used and then stay, so nothing below jumps on blur. */
+.ui-field .field-hint { display: none; }
+.ui-field:focus-within .field-hint, .ui-field[data-touched] .field-hint { display: block; }
+
 /* Phone and tablet: a short header and the same bottom tabs as the iOS app. */
 .mobile-header { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 16px; border-bottom: 1px solid var(--border); background: var(--surface); }
 .mobile-header .brand { gap: 8px; }
@@ -279,6 +295,8 @@
 @media (prefers-reduced-motion: reduce) { .test-account { transition: none; } }
 
 @media (pointer: coarse) {
+  .help-toggle { width: 44px; height: 44px; margin-block: -6px; }
+  .help-note-toggle { min-height: 44px; }
   .chart-switch button, .live-status button, .dashboard-heading-actions a, .workspace-user button { min-height: 44px; min-width: 44px; }
   .workspace-sidebar .nav-link { min-height: 48px; }
   .chart-status-link { min-height: 48px; }

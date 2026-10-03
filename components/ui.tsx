@@ -1,4 +1,5 @@
 import type { ButtonHTMLAttributes, InputHTMLAttributes, Ref, ReactNode, SelectHTMLAttributes } from 'react';
+import { TitleWithHelp } from './help-text';
 
 function cx(...values: Array<string | false | null | undefined>): string {
   return values.filter(Boolean).join(' ');
@@ -17,14 +18,8 @@ export function PageHeader({
   return (
     <header className="ui-page-header mb-8 flex flex-wrap items-start justify-between gap-5">
       <div className="min-w-0">
-        <h1 className="text-[28px] font-bold leading-tight tracking-[-0.03em] sm:text-[32px]">
-          {title}
-        </h1>
-        {description ? (
-          <p className="mt-2 max-w-3xl text-[16px] leading-7 text-muted">
-            {description}
-          </p>
-        ) : null}
+        {/* 설명은 제목 옆 '?' 를 눌렀을 때만 보인다. */}
+        <TitleWithHelp as="h1" title={title} help={description} titleClassName="text-[28px] font-bold leading-tight tracking-[-0.03em] sm:text-[32px]" />
       </div>
       {actions}
     </header>
@@ -46,8 +41,7 @@ export function Card({
     <section className="ui-card overflow-hidden rounded-xl border border-line bg-surface shadow-[var(--shadow-card)]">
       {title ? (
         <div className="border-b border-line px-5 py-4 sm:px-6">
-          <h2 className="text-[18px] font-bold tracking-[-0.015em]">{title}</h2>
-          {description ? <p className="mt-1 max-w-3xl text-[15px] leading-6 text-muted">{description}</p> : null}
+          <TitleWithHelp title={title} help={description} titleClassName="text-[18px] font-bold tracking-[-0.015em]" />
         </div>
       ) : null}
       <div className="px-5 py-5 sm:px-6">{children}</div>

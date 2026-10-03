@@ -111,7 +111,7 @@ export function LoginForm({
   };
 
   const DESCRIPTION: Record<Mode, string> = {
-    signin: '우리 회사의 거래와 업무를 이어서 확인하세요.',
+    signin: '',
     signup: '계정을 만든 뒤 기업 정보를 등록합니다.',
     reset: '가입한 이메일 주소를 입력하면 재설정 링크를 보냅니다.',
   };
@@ -205,7 +205,7 @@ export function LoginForm({
         </Field>
         )}
 
-        {mode === 'signin' ? <div className="space-y-1"><label className="flex min-h-11 items-center gap-2.5 text-[15px]"><input type="checkbox" checked={rememberEmail} onChange={event => { setEmail(email); setRememberEmail(event.target.checked); if (!event.target.checked) writePreference(EMAIL_KEY, null); }} className="size-5 accent-accent" />이메일 기억하기</label><label className="flex min-h-11 items-center gap-2.5 text-[15px]"><input type="checkbox" checked={rememberLogin} onChange={event => setRememberLogin(event.target.checked)} className="size-5 accent-accent" />로그인 상태 유지</label><p className="text-[13px] leading-5 text-muted">여러 사람이 쓰는 컴퓨터에서는 선택하지 마세요.</p></div> : null}
+        {mode === 'signin' ? <div className="space-y-1"><label className="flex min-h-11 items-center gap-2.5 text-[15px]"><input type="checkbox" checked={rememberEmail} onChange={event => { setEmail(email); setRememberEmail(event.target.checked); if (!event.target.checked) writePreference(EMAIL_KEY, null); }} className="size-5 accent-accent" />이메일 기억하기</label><label className="flex min-h-11 items-center gap-2.5 text-[15px]"><input type="checkbox" checked={rememberLogin} onChange={event => setRememberLogin(event.target.checked)} className="size-5 accent-accent" />로그인 상태 유지</label>{rememberLogin ? <p className="text-[13px] leading-5 text-muted">여러 사람이 쓰는 컴퓨터라면 선택을 풀어 주세요.</p> : null}</div> : null}
 
         {message ? <Alert tone={message.tone}>{message.text}</Alert> : null}
 

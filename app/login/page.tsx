@@ -68,7 +68,6 @@ export default async function LoginPage({
             // 로컬 테스트 서버에서만 채워진다. 운영에서는 빈 배열이라 비밀번호가 브라우저로 가지 않는다.
             testAccounts={localTestAccounts()}
           />
-          <p className="auth-help">처음 이용하시나요? 계정을 만든 뒤 회사 정보를 등록해 주세요.</p>
         </div>
         <footer className="auth-footer"><span>© {BRAND.englishName}</span><Link href="/trust">데이터 보호 방식</Link></footer>
       </section>

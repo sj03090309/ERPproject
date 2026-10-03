@@ -21,7 +21,7 @@ struct VaultGateView: View {
             VStack(alignment: .leading, spacing: 16) {
                 SectionCard(title: "보관함 열기", subtitle: "품목·단가·연락처·원본 파일은 이 기기에만 암호화해 저장합니다. 암구문을 입력해 열어 주세요.") {
                     if vault.presence == .missing {
-                        NoticeBox(text: "다른 기기에서 쓰던 자료는 자동으로 옮겨지지 않습니다. 쓰던 자료가 있다면 ‘백업 파일로 복구’를 선택해 주세요.", tone: .accent)
+                        HelpDisclosure(text: "다른 기기의 자료는 자동으로 옮겨지지 않습니다. 아래의 ‘백업 파일로 복구’를 선택해 주세요.", label: "다른 기기에서 쓰던 자료가 있나요?")
                     }
                 }
 

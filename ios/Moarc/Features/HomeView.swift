@@ -37,7 +37,7 @@ struct HomeView: View {
                 Spacer()
                 EnvironmentRibbon(environment: model.environment, mfaBypassed: model.mfaBypassedForTest)
             }
-            Text("\(profile.name)님, 오늘 할 일부터 확인하세요.")
+            Text("\(profile.name)님 · \(profile.company.name)")
                 .font(.body).foregroundStyle(Color.moarcMuted)
             SyncStatusLine().padding(.top, 2)
         }
@@ -64,13 +64,13 @@ struct HomeView: View {
                      selection: $selection)
 
         SummaryCard(rows: profile.isBuyer ? [
-            SummaryRow(label: "받은 거래", hint: "우리 회사가 구매자로 지정된 거래", value: "\(related.count)건", icon: "tray.full"),
-            SummaryRow(label: "확인할 거래", hint: "금액과 날짜를 확인해 주세요", value: "\(waiting.count)건", icon: "clock", tone: waiting.isEmpty ? .neutral : .accent),
-            SummaryRow(label: "이의를 남긴 거래", hint: "공급기업의 정정을 기다리는 중", value: "\(disputed.count)건", icon: "exclamationmark.bubble", tone: disputed.isEmpty ? .neutral : .danger),
+            SummaryRow(label: "받은 거래", value: "\(related.count)건", icon: "tray.full"),
+            SummaryRow(label: "확인할 거래", value: "\(waiting.count)건", icon: "clock", tone: waiting.isEmpty ? .neutral : .accent),
+            SummaryRow(label: "이의를 남긴 거래", value: "\(disputed.count)건", icon: "exclamationmark.bubble", tone: disputed.isEmpty ? .neutral : .danger),
         ] : [
-            SummaryRow(label: "등록한 거래 금액", hint: "\(related.count)건 · 실제 입금 여부는 따로 확인", value: Money.format(Money.sum(related.map(\.amount))), icon: "wonsign.circle", tone: .accent),
-            SummaryRow(label: "상대방 확인 대기", hint: disputed.isEmpty ? "구매기업이 확인하면 바뀝니다" : "이의 \(disputed.count)건은 따로 표시", value: "\(waiting.count)건", icon: "clock"),
-            SummaryRow(label: "제출할 수 있는 거래", hint: "상대방 확인·원본·지급예정일 점검 완료", value: "\(ready.count)건", icon: "checkmark.seal", tone: ready.isEmpty ? .neutral : .ok),
+            SummaryRow(label: "등록한 거래 금액", hint: "\(related.count)건", value: Money.format(Money.sum(related.map(\.amount))), icon: "wonsign.circle", tone: .accent),
+            SummaryRow(label: "상대방 확인 대기", value: "\(waiting.count)건", icon: "clock"),
+            SummaryRow(label: "제출할 수 있는 거래", value: "\(ready.count)건", icon: "checkmark.seal", tone: ready.isEmpty ? .neutral : .ok),
         ])
 
         SectionCard(title: "납품 추이", subtitle: "최근 8주 · 납품일 기준") {
@@ -102,15 +102,14 @@ struct HomeView: View {
     private func tasks(waiting: Int, disputed: Int, needsEvidence: Int, ready: Int) -> [HomeTask] {
         if profile.isBuyer {
             return [
-                HomeTask(title: "확인할 거래", detail: "금액과 날짜가 맞으면 확인, 다르면 이의를 남겨 주세요.", count: waiting, tone: .accent, tab: .deliveries),
-                HomeTask(title: "이의를 남긴 거래", detail: "공급기업이 정정 기록을 올리면 다시 확인합니다.", count: disputed, tone: .danger, tab: .deliveries),
+                HomeTask(title: "확인할 거래", count: waiting, tone: .accent, tab: .deliveries),
+                HomeTask(title: "이의를 남긴 거래", count: disputed, tone: .danger, tab: .deliveries),
             ]
         }
         return [
-            HomeTask(title: "이의가 남은 거래", detail: "내용을 확인하고 장부에서 정정 기록을 등록해 주세요.", count: disputed, tone: .danger, tab: .ledger),
-            HomeTask(title: "원본 파일을 연결할 거래", detail: "거래명세서 같은 원본을 연결해야 제출 자료가 완성됩니다.", count: needsEvidence, tone: .warn, tab: .ledger),
+            HomeTask(title: "이의가 남은 거래", count: disputed, tone: .danger, tab: .ledger),
+            HomeTask(title: "원본 파일을 연결할 거래", count: needsEvidence, tone: .warn, tab: .ledger),
             HomeTask(title: profile.isAdmin ? "제출할 수 있는 거래" : "관리자 내려받기를 기다리는 거래",
-                     detail: profile.isAdmin ? "거래 확인 탭의 ‘제출 자료’에서 파일로 만듭니다." : "제출 파일은 관리자가 만들 수 있습니다.",
                      count: ready, tone: .ok, tab: .deliveries),
         ]
     }
@@ -118,7 +117,6 @@ struct HomeView: View {
 
 struct HomeTask: Identifiable {
     let title: String
-    let detail: String
     let count: Int
     let tone: Tone
     let tab: MainView.Tab
@@ -144,7 +142,6 @@ struct TaskListCard: View {
                         .accessibilityHidden(true)
                     VStack(alignment: .leading, spacing: 4) {
                         Text("지금 처리할 일이 없습니다").font(.headline).foregroundStyle(Color.moarcInk)
-                        Text("새 거래가 생기면 여기에 바로 표시됩니다.").font(.subheadline).foregroundStyle(Color.moarcMuted)
                         Button("\(emptyAction.label) ›") { selection = emptyAction.tab }
                             .font(.subheadline.weight(.semibold))
                             .foregroundStyle(Color.moarcAccent)
@@ -164,11 +161,8 @@ struct TaskListCard: View {
                                     .foregroundStyle(task.tone.foreground)
                                     .frame(minWidth: 48, minHeight: 48)
                                     .background(task.tone.background, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-                                VStack(alignment: .leading, spacing: 3) {
-                                    Text(task.title).font(.headline).foregroundStyle(Color.moarcInk)
-                                    Text(task.detail).font(.subheadline).foregroundStyle(Color.moarcMuted)
-                                        .fixedSize(horizontal: false, vertical: true)
-                                }
+                                Text(task.title).font(.headline).foregroundStyle(Color.moarcInk)
+                                    .fixedSize(horizontal: false, vertical: true)
                                 Spacer(minLength: 0)
                                 Image(systemName: "chevron.right").font(.subheadline.weight(.semibold)).foregroundStyle(Color.moarcMuted)
                             }
@@ -190,7 +184,7 @@ struct TaskListCard: View {
 
 struct SummaryRow: Identifiable {
     let label: String
-    let hint: String
+    var hint: String? = nil
     let value: String
     let icon: String
     var tone: Tone = .neutral
@@ -209,8 +203,7 @@ struct SummaryCard: View {
                         Label(row.label, systemImage: row.icon)
                             .font(.subheadline.weight(.semibold))
                             .foregroundStyle(Color.moarcMuted)
-                        Text(row.hint).font(.footnote).foregroundStyle(Color.moarcMuted)
-                            .fixedSize(horizontal: false, vertical: true)
+                        if let hint = row.hint { Text(hint).font(.footnote).foregroundStyle(Color.moarcMuted) }
                     }
                     Spacer(minLength: 8)
                     Text(row.value)
