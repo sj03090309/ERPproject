@@ -15,12 +15,11 @@ export function PageHeader({
   description?: string;
   actions?: ReactNode;
 }) {
+  // 화면 제목은 메뉴 이름과 같아 설명을 덧붙이지 않는다. description 은 호출부 호환을 위해 받기만 한다.
+  void description;
   return (
-    <header className="ui-page-header mb-8 flex flex-wrap items-start justify-between gap-5">
-      <div className="min-w-0">
-        {/* 설명은 제목 옆 '?' 를 눌렀을 때만 보인다. */}
-        <TitleWithHelp as="h1" title={title} help={description} titleClassName="text-[28px] font-bold leading-tight tracking-[-0.03em] sm:text-[32px]" />
-      </div>
+    <header className="ui-page-header mb-6 flex flex-wrap items-center justify-between gap-4">
+      <h1 className="min-w-0 text-[26px] font-bold leading-tight tracking-[-0.03em] sm:text-[28px]">{title}</h1>
       {actions}
     </header>
   );
@@ -38,10 +37,10 @@ export function Card({
   footer?: ReactNode;
 }) {
   return (
-    <section className="ui-card overflow-hidden rounded-xl border border-line bg-surface shadow-[var(--shadow-card)]">
+    <section className="ui-card overflow-hidden bg-surface">
       {title ? (
-        <div className="border-b border-line px-5 py-4 sm:px-6">
-          <TitleWithHelp title={title} help={description} titleClassName="text-[18px] font-bold tracking-[-0.015em]" />
+        <div className="ui-card-head px-5 pt-5 sm:px-6">
+          <TitleWithHelp title={title} help={description} titleClassName="text-[18px] font-bold tracking-[-0.02em]" />
         </div>
       ) : null}
       <div className="px-5 py-5 sm:px-6">{children}</div>
@@ -125,10 +124,13 @@ export function Alert({
   tone = 'info',
   title,
   children,
+  onDismiss,
 }: {
   tone?: 'info' | 'ok' | 'warn' | 'danger';
   title?: string;
   children?: ReactNode;
+  /** 한 번 읽으면 되는 안내에만 준다. 위험·오류 경고는 닫지 못하게 둔다. */
+  onDismiss?: () => void;
 }) {
   const tones: Record<string, string> = {
     info: 'border-accent/20 bg-accent-soft text-accent',
@@ -140,10 +142,13 @@ export function Alert({
     <div
       role={tone === 'danger' ? 'alert' : undefined}
       data-tone={tone}
-      className={cx('ui-alert rounded-xl border px-4 py-3.5 text-[15px] leading-6', tones[tone])}
+      className={cx('ui-alert flex items-start gap-3 rounded-xl border px-4 py-3.5 text-[15px] leading-6', tones[tone])}
     >
-      {title ? <p className="font-semibold">{title}</p> : null}
-      {children ? <div className={title ? 'mt-0.5' : undefined}>{children}</div> : null}
+      <div className="min-w-0 flex-1">
+        {title ? <p className="font-semibold">{title}</p> : null}
+        {children ? <div className={title ? 'mt-0.5' : undefined}>{children}</div> : null}
+      </div>
+      {onDismiss ? <button type="button" onClick={onDismiss} className="-my-1.5 -mr-2 min-h-9 shrink-0 rounded-lg px-2.5 text-[14px] font-semibold opacity-80 hover:opacity-100">닫기</button> : null}
     </div>
   );
 }

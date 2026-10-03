@@ -16,6 +16,20 @@ import { WorkspaceSyncStatus } from '@/components/workspace-sync-status';
 import type { SecurityEvent } from '@/lib/security/workspace';
 import { formatRecordAmount } from '@/lib/security/workspace';
 
+/** 서버 감사 기록의 행위 코드를 사람이 읽는 말로. 모르는 코드는 그대로 보여 준다. */
+const AUDIT_ACTION_LABEL: Record<string, string> = {
+  'audit.read': '이용 기록 조회',
+  'workspace.read': '업무 현황 조회',
+  'client.reported': '기기 활동 보고(보관함 열기·백업 등)',
+  'company.business_verified': '사업자 진위 확인',
+  'company.lookup': '거래처 사업자 조회',
+  'company.registered': '기업 등록',
+  'ledger.decided': '거래 확인·이의 기록',
+  'ledger.recorded': '거래 등록',
+  'ledger.replayed': '거래 등록(같은 요청 재전송)',
+  'member.access_changed': '구성원 권한 변경',
+};
+
 export function LedgerPanel({ companyId, userId, view, companySide }: { companyId: string; userId: string; view: string; companySide: 'supplier' | 'buyer' }) {
   const params = useSearchParams();
   const filterQuery = params.toString();
@@ -67,13 +81,13 @@ export function LedgerPanel({ companyId, userId, view, companySide }: { companyI
       <div className="space-y-5">
         {notice ? <Alert tone="danger">{notice}</Alert> : null}
         <Card title="접근과 변경 이력" description="서버가 검증한 행위와 기기가 보고한 행위를 구분해 기록합니다. 로컬 파일 열람은 기기 보고이며 독립적으로 증명한 사실이 아닙니다.">
-          <Table head={<><th>시각</th><th>행위</th><th>행위자</th><th>기록 해시</th></>}>
+          <Table head={<><th>시각</th><th>한 일</th><th>누가</th><th>검증값</th></>}>
             {logs.map((log) => (
               <tr key={log.id}>
-                <td>{formatDateTime(log.occurred_at)}</td>
-                <td>{log.action}</td>
-                <td className="break-all text-[13px]">{log.actor_id}</td>
-                <td className="max-w-60 break-all text-[13px]">{log.event_hash}</td>
+                <td className="tnum whitespace-nowrap">{formatDateTime(log.occurred_at)}</td>
+                <td>{AUDIT_ACTION_LABEL[log.action] ?? log.action}</td>
+                <td className="text-[14px]" title={log.actor_id}>{log.actor_id === userId ? '나' : `구성원 ${log.actor_id.slice(0, 8)}`}</td>
+                <td className="tnum text-[13px] text-muted" title={log.event_hash}>{log.event_hash.slice(0, 12)}…</td>
               </tr>
             ))}
           </Table>

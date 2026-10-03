@@ -5,7 +5,6 @@ import { getSessionProfile } from '@/app/actions/auth';
 import { AppearanceSetting } from '@/components/appearance-setting';
 import { Brand, BrandMark } from '@/components/brand';
 import { BRAND } from '@/lib/brand';
-import { NavigationIcon } from '@/components/navigation-icon';
 import { localTestAccounts } from '@/lib/security/test-accounts';
 import { LoginForm } from './login-form';
 
@@ -42,19 +41,7 @@ export default async function LoginPage({
         <div className="auth-story-content">
           <BrandMark hero />
           <h1>거래부터 증빙까지,<br />한 흐름으로.</h1>
-          <p className="auth-intro">입출고와 거래 확인, 제출할 자료까지.<br />우리 회사의 업무를 모아크에서 이어가세요.</p>
-          <ol className="auth-workflow" aria-label="기업 거래 업무 흐름">
-            {[
-              { icon: 'inventory', title: '거래 기록' },
-              { icon: 'deliveries', title: '상대방 확인' },
-              { icon: 'financing', title: '증빙 준비' },
-            ].map((step) => <li key={step.icon}>
-              <span className="auth-step-icon"><NavigationIcon name={step.icon} /></span>
-              <span>{step.title}</span>
-            </li>)}
-          </ol>
         </div>
-        <p className="auth-story-note">원본은 회사에. 확인에 필요한 정보만 플랫폼에.</p>
       </section>
       <section className="auth-entry" aria-label="계정 접속">
         <nav className="auth-entry-nav" aria-label="로그인 화면 메뉴">

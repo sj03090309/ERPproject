@@ -46,12 +46,28 @@ function decisionLabel(decision: WorkspaceState['decisions'][number] | undefined
   return <Badge tone="warn">확인 대기</Badge>;
 }
 
-function Metric({ label, value, hint, icon }: { label: string; value: string; hint?: string; icon: string }) {
-  return <div className="dashboard-metric">
-    <p className="dashboard-metric-label"><NavigationIcon name={icon} />{label}</p>
-    <p className="dashboard-metric-value tnum">{value}</p>
-    {hint ? <p className="dashboard-metric-hint">{hint}</p> : null}
-  </div>;
+type Figure = { label: string; value: string; hint?: string };
+
+/**
+ * 장부의 합계처럼: 첫 숫자는 크게 쓰고 아래에 이중 밑줄(회계에서 최종 합계를 뜻하는 표시)을 긋는다.
+ * 나머지 숫자는 아이콘 없이 이름과 값만 한 줄씩.
+ */
+function LedgerStatement({ figures }: { figures: Figure[] }) {
+  const [total, ...rest] = figures;
+  return <section aria-label="거래 요약" className="ledger-statement">
+    <div className="ledger-total">
+      <p className="ledger-total-label">{total.label}</p>
+      <p className="ledger-total-value tnum">{total.value}</p>
+      {total.hint ? <p className="ledger-total-hint">{total.hint}</p> : null}
+    </div>
+    <dl className="ledger-figures">
+      {rest.map((figure) => <div key={figure.label}><dt>{figure.label}</dt><dd className="tnum">{figure.value}</dd></div>)}
+    </dl>
+  </section>;
+}
+
+function Chevron() {
+  return <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className="size-5 shrink-0"><path d="m8 5 5 5-5 5" /></svg>;
 }
 
 /** 홈의 첫 구획. 지금 손이 가야 하는 일만 보여 주고, 없으면 없다고 분명히 말한다. */
@@ -61,35 +77,31 @@ function TodoList({ tasks, emptyHref, emptyLabel }: { tasks: Task[]; emptyHref: 
     <section className="dashboard-section dashboard-todo" aria-labelledby="tasks-title">
       <div className="dashboard-section-heading">
         <h2 id="tasks-title">지금 할 일</h2>
-        {activeTasks.length ? <span>{activeTasks.length}가지</span> : null}
       </div>
       {activeTasks.length ? <ul>
         {activeTasks.map((task) => (
           <li key={task.title}>
-            <Link href={task.href} prefetch={false} className="dashboard-task interactive-row">
+            <Link href={task.href} prefetch={false} className="dashboard-task">
               <span className={`dashboard-task-count tnum ${
-                task.tone === 'danger' ? 'bg-danger-soft text-danger'
-                  : task.tone === 'warn' ? 'bg-warn-soft text-warn'
-                    : task.tone === 'accent' ? 'bg-accent-soft text-accent'
-                      : 'bg-background text-muted'
-              }`}>{task.count.toLocaleString('ko-KR')}</span>
+                task.tone === 'danger' ? 'text-danger'
+                  : task.tone === 'warn' ? 'text-warn'
+                    : task.tone === 'accent' ? 'text-accent'
+                      : 'text-muted'
+              }`}>{task.count.toLocaleString('ko-KR')}건</span>
               <span className="dashboard-task-title min-w-0 flex-1">{task.title}</span>
-              <span className="dashboard-task-go" aria-hidden="true">열기 ›</span>
+              <Chevron />
             </Link>
           </li>
         ))}
       </ul> : <div className="dashboard-done" role="status">
-        <span className="dashboard-done-icon" aria-hidden="true">✓</span>
-        <div className="min-w-0">
-          <strong>지금 처리할 일이 없습니다</strong>
-          <Link href={emptyHref} prefetch={false}>{emptyLabel} ›</Link>
-        </div>
+        <p><span className="dashboard-done-icon" aria-hidden="true">✓</span>지금 처리할 일이 없습니다</p>
+        <Link href={emptyHref} prefetch={false}>{emptyLabel}</Link>
       </div>}
     </section>
   );
 }
 
-export function RoleDashboard({ companyId, companyName, companyType, role, userName }: Props) {
+export function RoleDashboard({ companyId, companyType, role }: Props) {
   const { state, readAt, error, phase, refresh } = useWorkspaceState(companyId);
   const isAdmin = role === 'admin';
   const isBuyer = companyType === 'buyer';
@@ -134,7 +146,7 @@ export function RoleDashboard({ companyId, companyName, companyType, role, userN
   return (
     <div className="dashboard">
       <header className="dashboard-heading" aria-labelledby="role-dashboard-title">
-        <div><h1 id="role-dashboard-title">업무 현황</h1><p>{userName}님 · {companyName}</p></div>
+        <div className="min-w-0"><h1 id="role-dashboard-title">업무 현황</h1><WorkspaceSyncStatus readAt={readAt} phase={phase} refresh={refresh} /></div>
         <div className="dashboard-heading-actions">
           <Link href="/imports" prefetch={false} className={actionLinkClass}>파일 가져오기</Link>
           <Link href={isBuyer ? '/deliveries' : '/inventory'} prefetch={false} className={primaryActionLinkClass}><NavigationIcon name={isBuyer ? 'deliveries' : 'inventory'} />{isBuyer ? '거래 확인하기' : '입출고 기록하기'}</Link>
@@ -142,11 +154,10 @@ export function RoleDashboard({ companyId, companyName, companyType, role, userN
       </header>
       {error ? <Alert tone="danger">{error} 이전 조회 결과를 표시하고 있습니다.</Alert> : null}
       {state.truncated ? <Alert tone="warn">최근 1,000건 기준 요약입니다. 이전 거래는 이 화면의 합계에 포함되지 않으며, 과거 정정 이력이 필요한 제출은 제한될 수 있습니다.</Alert> : null}
-      <TodoList tasks={tasks} emptyHref={isBuyer ? '/deliveries' : '/inventory'} emptyLabel={isBuyer ? '거래 확인 화면 열기' : '입출고 기록하기'} />
-      <section aria-label="거래 요약" className="dashboard-metrics">
-        {metrics.map((metric, index) => <Metric key={metric.label} {...metric} icon={['inventory', 'deliveries', 'financing'][index]} />)}
-      </section>
-      <WorkspaceSyncStatus readAt={readAt} phase={phase} refresh={refresh} />
+      <div className="dashboard-top">
+        <LedgerStatement figures={metrics} />
+        <TodoList tasks={tasks} emptyHref={isBuyer ? '/deliveries' : '/inventory'} emptyLabel={isBuyer ? '거래 확인 화면 열기' : '입출고 기록하기'} />
+      </div>
       <div className="dashboard-analytics">
         <DeliveryTrend events={related} today={today} truncated={state.truncated} />
         <ConfirmationChart events={related} decisions={decisions} truncated={state.truncated} />
@@ -154,9 +165,9 @@ export function RoleDashboard({ companyId, companyName, companyType, role, userN
       <section className="dashboard-section dashboard-recent" aria-labelledby="recent-work-title">
         <div className="dashboard-section-heading">
           <h2 id="recent-work-title">최근 거래</h2>
-          <Link href="/deliveries" prefetch={false}>전체 보기 ›</Link>
+          <Link href="/deliveries" prefetch={false}>전체 보기</Link>
         </div>
-        {recentEvents.length ? <Table head={<><th>납품일</th><th>거래 상대방</th><th className="text-right">금액·지급예정일</th><th>확인 상태</th></>}>
+        {recentEvents.length ? <Table head={<><th>납품일</th><th>거래 상대방</th><th className="text-right">금액</th><th>확인 상태</th></>}>
           {recentEvents.map((event) => (
             <tr key={event.id}>
               <td className="tnum whitespace-nowrap">{event.delivered_on}</td>

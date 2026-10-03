@@ -270,8 +270,8 @@ export function VaultPanel({ companyId, userId, isAdmin, view }: { companyId:str
   const recentPartnerIds=[...new Set(data.transactions.toReversed().map(transaction=>transaction.partnerId).filter(Boolean))].slice(0,5);
   return <div className="space-y-5">
     <div className="flex flex-wrap items-center gap-3"><Button variant="secondary" onClick={backup} disabled={pending}>암호화 백업</Button><Button variant="secondary" onClick={lock}>잠금</Button><HelpNote label="보관 방식">이 기기에 암호화해 저장합니다. 연결한 회사 폴더에는 암호문만 자동으로 백업합니다. 화면을 벗어나거나 5분 동안 쓰지 않으면 잠깁니다.</HelpNote></div>
-    {folderWarning?<Alert tone="warn">{folderWarning}</Alert>:null}
-    {notice?<Alert>{notice}</Alert>:null}
+    {folderWarning?<Alert tone="warn" onDismiss={folderWarning.startsWith('새 보관함은 이 기기에만')?()=>setFolderWarning(''):undefined}>{folderWarning}</Alert>:null}
+    {notice?<Alert onDismiss={()=>setNotice('')}>{notice}</Alert>:null}
     {view==='imports'?<ImportPanel data={data} save={saveImport} publish={publishImport} correct={correctImport} select={async(batchId,rowId,included)=>{const current=importVault();await persist({...current.data,imports:current.data.imports.map(b=>b.id===batchId?{...b,rows:b.rows.map(r=>r.id===rowId&&!r.issues.length&&['pending','held'].includes(r.status)?{...r,status:included?'pending':'held'}:r)}:b)},'import.selection_changed',rowId);}} existing={async()=>{importVault();const state=await workspaceRequest<WorkspaceState>('state');importVault();return state.events.filter(e=>e.supplier_id===companyId).map(e=>({id:e.id,buyerNumber:e.buyer_number,amount:e.amount,deliveredOn:e.delivered_on,dueOn:e.due_on,previousId:e.previous_id,reasonCode:e.reason_code,documentHash:e.document_hash,evidenceHashes:e.evidence_hashes}));}}/>:null}
     {view==='dashboard'?<Card title="기기 자료"><p>품목 {data.items.length}개 · 거래처 {data.partners.length}개 · 입출고 이력 {data.transactions.length}건 · 별도 증빙 {data.documents.length}개</p><p className="mt-2 text-muted">기업의 모든 기기를 합친 수치가 아닙니다. 자료를 옮길 때는 암호화 백업을 사용하세요.</p></Card>:null}
     {view!=='dashboard'&&view!=='imports'?<div className="grid grid-cols-1 gap-5 lg:grid-cols-[minmax(0,1fr)_360px]">

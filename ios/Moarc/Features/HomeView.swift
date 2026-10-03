@@ -58,11 +58,7 @@ struct HomeView: View {
             NoticeBox(text: "최근 1,000건 기준 요약입니다. 이전 거래는 이 화면의 합계에 포함되지 않습니다.", tone: .warn)
         }
 
-        // 웹 홈과 같은 순서: 지금 할 일 → 숫자 세 가지 → 그래프 → 최근 거래
-        TaskListCard(tasks: tasks(waiting: waiting.count, disputed: disputed.count, needsEvidence: needsEvidence.count, ready: ready.count),
-                     emptyAction: profile.isBuyer ? (label: "거래 확인 열기", tab: MainView.Tab.deliveries) : (label: "장부에 기록하기", tab: MainView.Tab.ledger),
-                     selection: $selection)
-
+        // 웹 홈과 같은 순서: 합계(장부) → 지금 할 일 → 그래프 → 최근 거래
         SummaryCard(rows: profile.isBuyer ? [
             SummaryRow(label: "받은 거래", value: "\(related.count)건", icon: "tray.full"),
             SummaryRow(label: "확인할 거래", value: "\(waiting.count)건", icon: "clock", tone: waiting.isEmpty ? .neutral : .accent),
@@ -72,6 +68,11 @@ struct HomeView: View {
             SummaryRow(label: "상대방 확인 대기", value: "\(waiting.count)건", icon: "clock"),
             SummaryRow(label: "제출할 수 있는 거래", value: "\(ready.count)건", icon: "checkmark.seal", tone: ready.isEmpty ? .neutral : .ok),
         ])
+
+        
+        TaskListCard(tasks: tasks(waiting: waiting.count, disputed: disputed.count, needsEvidence: needsEvidence.count, ready: ready.count),
+                     emptyAction: profile.isBuyer ? (label: "거래 확인 열기", tab: MainView.Tab.deliveries) : (label: "장부에 기록하기", tab: MainView.Tab.ledger),
+                     selection: $selection)
 
         SectionCard(title: "납품 추이", subtitle: "최근 8주 · 납품일 기준") {
             WeeklyTrendChart(buckets: Analytics.weeklyTrend(related, today: today))
@@ -133,48 +134,38 @@ struct TaskListCard: View {
         let active = tasks.filter { $0.count > 0 }
         SectionCard(title: "지금 할 일") {
             if active.isEmpty {
-                HStack(alignment: .top, spacing: 14) {
-                    Image(systemName: "checkmark")
-                        .font(.title3.weight(.bold))
-                        .foregroundStyle(Color.moarcSurface)
-                        .frame(width: 44, height: 44)
-                        .background(Color.moarcOk, in: Circle())
-                        .accessibilityHidden(true)
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text("지금 처리할 일이 없습니다").font(.headline).foregroundStyle(Color.moarcInk)
-                        Button("\(emptyAction.label) ›") { selection = emptyAction.tab }
-                            .font(.subheadline.weight(.semibold))
-                            .foregroundStyle(Color.moarcAccent)
-                            .padding(.top, 4)
-                    }
-                    Spacer(minLength: 0)
+                VStack(alignment: .leading, spacing: 6) {
+                    Label("지금 처리할 일이 없습니다", systemImage: "checkmark")
+                        .font(.body.weight(.semibold))
+                        .foregroundStyle(Color.moarcInk)
+                        .labelStyle(OkLabelStyle())
+                    Button(emptyAction.label) { selection = emptyAction.tab }
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(Color.moarcAccent)
                 }
-                .padding(16)
-                .background(Color.moarcOkSoft, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
             } else {
-                VStack(spacing: 10) {
+                // 상자 대신 줄 목록: 건수 · 할 일 · ›
+                VStack(spacing: 0) {
                     ForEach(active) { task in
                         Button { selection = task.tab } label: {
                             HStack(spacing: 14) {
-                                Text("\(task.count)")
-                                    .font(.title3.weight(.bold).monospacedDigit())
+                                Text("\(task.count)건")
+                                    .font(.headline.weight(.bold).monospacedDigit())
                                     .foregroundStyle(task.tone.foreground)
-                                    .frame(minWidth: 48, minHeight: 48)
-                                    .background(task.tone.background, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-                                Text(task.title).font(.headline).foregroundStyle(Color.moarcInk)
+                                    .frame(minWidth: 52, alignment: .leading)
+                                Text(task.title).font(.body.weight(.semibold)).foregroundStyle(Color.moarcInk)
                                     .fixedSize(horizontal: false, vertical: true)
                                 Spacer(minLength: 0)
                                 Image(systemName: "chevron.right").font(.subheadline.weight(.semibold)).foregroundStyle(Color.moarcMuted)
                             }
-                            .padding(14)
+                            .padding(.vertical, 14)
                             .frame(maxWidth: .infinity, alignment: .leading)
-                            .background(Color.moarcSurface, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-                            .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).stroke(Color.moarcLine))
                             .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
                         .accessibilityElement(children: .combine)
                         .accessibilityHint("눌러서 해당 화면으로 이동")
+                        if task.id != active.last?.id { Divider() }
                     }
                 }
             }
@@ -191,35 +182,60 @@ struct SummaryRow: Identifiable {
     var id: String { label }
 }
 
-/// 핵심 숫자 세 가지. 한 줄에 하나씩: 왼쪽 설명, 오른쪽 숫자.
+/// 장부의 합계처럼: 첫 숫자는 크게, 아래에 이중 밑줄(회계에서 최종 합계 표시). 나머지는 이름과 값만 한 줄씩.
 struct SummaryCard: View {
     let rows: [SummaryRow]
 
     var body: some View {
-        VStack(spacing: 0) {
-            ForEach(rows) { row in
-                HStack(alignment: .center, spacing: 12) {
-                    VStack(alignment: .leading, spacing: 3) {
-                        Label(row.label, systemImage: row.icon)
-                            .font(.subheadline.weight(.semibold))
-                            .foregroundStyle(Color.moarcMuted)
-                        if let hint = row.hint { Text(hint).font(.footnote).foregroundStyle(Color.moarcMuted) }
-                    }
+        VStack(alignment: .leading, spacing: 0) {
+            if let total = rows.first {
+                VStack(alignment: .leading, spacing: 6) {
+                    Text(total.label).font(.subheadline.weight(.semibold)).foregroundStyle(Color.moarcMuted)
+                    Text(total.value)
+                        .font(.largeTitle.weight(.bold).monospacedDigit())
+                        .foregroundStyle(Color.moarcInk)
+                        .minimumScaleFactor(0.5)
+                        .lineLimit(1)
+                        .padding(.bottom, 4)
+                        .overlay(alignment: .bottom) {
+                            VStack(spacing: 2) {
+                                Rectangle().frame(height: 1.2)
+                                Rectangle().frame(height: 1.2)
+                            }
+                            .foregroundStyle(Color.moarcInk)
+                            .offset(y: 2)
+                        }
+                    if let hint = total.hint { Text(hint).font(.footnote).foregroundStyle(Color.moarcMuted).padding(.top, 4) }
+                }
+                .padding(.bottom, 14)
+                .accessibilityElement(children: .combine)
+            }
+            ForEach(rows.dropFirst()) { row in
+                Divider()
+                HStack(alignment: .firstTextBaseline) {
+                    Text(row.label).font(.subheadline).foregroundStyle(Color.moarcMuted)
                     Spacer(minLength: 8)
                     Text(row.value)
-                        .font(.title2.weight(.bold).monospacedDigit())
+                        .font(.title3.weight(.bold).monospacedDigit())
                         .foregroundStyle(row.tone == .neutral ? Color.moarcInk : row.tone.foreground)
-                        .minimumScaleFactor(0.6)
-                        .lineLimit(1)
                 }
-                .padding(.horizontal, 18)
-                .padding(.vertical, 16)
+                .padding(.vertical, 12)
                 .accessibilityElement(children: .combine)
-                if row.id != rows.last?.id { Divider().padding(.leading, 18) }
             }
         }
-        .background(Color.moarcSurface, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).stroke(Color.moarcLine, lineWidth: 1))
+        .padding(18)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Color.moarcSurface, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+    }
+}
+
+/// 체크 표시만 초록으로
+struct OkLabelStyle: LabelStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        HStack(spacing: 8) {
+            configuration.icon.foregroundStyle(Color.moarcOk).fontWeight(.bold)
+            configuration.title
+        }
     }
 }
 

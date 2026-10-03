@@ -71,6 +71,7 @@ export default async function AppLayout({ children }: LayoutProps<'/'>) {
         <div className="workspace-company">
           <p className="workspace-company-name truncate" title={profile.company.name}>{profile.company.name}</p>
           <p className="workspace-company-meta">{COMPANY_TYPE_LABEL[profile.company.company_type]}{profile.company.tier ? ` · ${profile.company.tier}차` : ''} · {roleLabel}</p>
+          <p className="workspace-company-number tnum">{formatBusinessNumber(profile.company.business_registration_number)}</p>
         </div>
 
         <nav className="min-h-0 flex-1 overflow-y-auto overscroll-contain" aria-label="주요 메뉴">
@@ -83,11 +84,17 @@ export default async function AppLayout({ children }: LayoutProps<'/'>) {
           </ul>
         </nav>
 
+        <div className="workspace-sidebar-tools">
+          <WorkspaceShortcuts scope={`${profile.company.id}:${profile.userId}`} menus={ALL_MENU} placement="up" />
+          <AppearanceSetting />
+          <Link href="/trust" prefetch={false}>서비스 안내</Link>
+        </div>
+
         <div className="workspace-user">
           <span className="workspace-avatar" aria-hidden="true">{profile.name.slice(0, 1)}</span>
           <div className="min-w-0 flex-1">
             <p className="truncate text-[15px] font-semibold">{profile.name}</p>
-            <p className="mt-0.5 text-[13px] text-muted">{roleLabel}</p>
+            <p className="workspace-user-role">{roleLabel}</p>
           </div>
           <form action={signOut}>
             <button type="submit">로그아웃</button>
@@ -96,10 +103,6 @@ export default async function AppLayout({ children }: LayoutProps<'/'>) {
       </aside>
 
       <div className="flex min-h-dvh min-w-0 flex-col">
-        <div className="workspace-toolbar">
-          <div className="workspace-toolbar-start"><strong>{profile.company.name}</strong><span className="tnum">{formatBusinessNumber(profile.company.business_registration_number)}</span></div>
-          <div className="workspace-toolbar-end"><WorkspaceShortcuts scope={`${profile.company.id}:${profile.userId}`} menus={ALL_MENU} /><Link href="/trust">서비스 안내</Link><AppearanceSetting /></div>
-        </div>
         <header className="mobile-header lg:hidden">
           <div className="min-w-0 flex-1">
             <Link href="/dashboard" prefetch={false} aria-label={`${BRAND.name} 홈`}><Brand compact /></Link>
@@ -115,10 +118,6 @@ export default async function AppLayout({ children }: LayoutProps<'/'>) {
           <RouteMotion>{children}</RouteMotion>
         </main>
 
-        <footer className="workspace-footer">
-          <span>© {BRAND.englishName} · {BRAND.description}</span>
-          <nav aria-label="서비스 정보"><Link href="/audit" prefetch={false}>이용 기록</Link><Link href="/trust" prefetch={false}>데이터 보호 방식</Link></nav>
-        </footer>
       </div>
 
       <div className="mobile-tabbar lg:hidden">

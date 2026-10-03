@@ -148,8 +148,8 @@ struct SectionCard<Content: View>: View {
         }
         .padding(18)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Color.moarcSurface, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).stroke(Color.moarcLine, lineWidth: 1))
+        // 테두리 없이 흰 면만: 상자를 겹쳐 그리지 않는다.
+        .background(Color.moarcSurface, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
     }
 }
 

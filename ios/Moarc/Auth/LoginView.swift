@@ -92,7 +92,6 @@ struct LoginView: View {
                 }
                 .padding(20)
                 .background(Color.moarcSurface, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
-                .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).stroke(Color.moarcLine))
 
                 #if DEBUG
                 TestAccountsPanel(environment: model.environment) { account in
