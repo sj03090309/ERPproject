@@ -184,7 +184,7 @@ export function FinancePanel({ companyId, isAdmin }: { companyId: string; isAdmi
             return (
               <tr key={event.id}>
                 <td><input type="checkbox" aria-label={`${event.id} 제출 선택`} checked={selected.has(event.id)} disabled={!readiness.ready || pending || !isAdmin} onChange={(change) => choose(event.id, change.target.checked)} /></td>
-                <td>{event.delivered_on}<p>{event.supplier_number} → {event.buyer_number}</p><p className="text-[13px] text-muted">원본 해시 {event.evidence_hashes.length}개</p></td>
+                <td>{event.delivered_on}<p>{event.supplier_number} → {event.buyer_number}</p><p className="text-[13px] text-muted">원본 {event.evidence_hashes.length}개</p></td>
                 <td>{formatRecordAmount(event.amount)}<p className="text-[13px]">{event.due_on}</p></td>
                 <td><Badge tone={readiness.ready ? 'ok' : readiness.code === 'disputed' ? 'danger' : 'warn'}>{readiness.label}</Badge>{readiness.ready ? null : <p className="mt-1 max-w-sm text-[13px] text-muted">{readiness.detail}</p>}</td>
               </tr>

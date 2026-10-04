@@ -230,6 +230,7 @@ struct MembersView: View {
     @State private var loading = true
     @State private var notice: (String, Tone)?
     @State private var updating: String?
+    @State private var suspending: Member?
 
     var body: some View {
         List {
@@ -249,7 +250,8 @@ struct MembersView: View {
                     .swipeActions {
                         if member.id != profile.id {
                             Button(member.isActive ? "접근 중지" : "접근 복구") {
-                                update(member, role: member.role, active: !member.isActive)
+                                // 중지는 즉시 로그아웃되므로 누르는 순간 확인받는다(웹과 같은 문구).
+                                if member.isActive { suspending = member } else { update(member, role: member.role, active: true) }
                             }
                             .tint(member.isActive ? .moarcDanger : .moarcOk)
                             Button(member.role == .admin ? "담당자로" : "관리자로") {
@@ -260,8 +262,23 @@ struct MembersView: View {
                     }
                 }
             } footer: {
-                HelpDisclosure(text: "왼쪽으로 밀어 권한을 바꿉니다. 새 구성원 초대는 웹의 기업 관리 화면에서 진행합니다. 접근을 중지해도 그 사람의 기기에 이미 저장된 자료는 회사의 기기 관리 절차로 회수해야 합니다.")
+                // 밀어서 바꾸는 조작은 화면에 보이지 않으므로 이 한 줄은 접지 않는다.
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("왼쪽으로 밀어 권한을 바꿉니다.")
+                    HelpDisclosure(text: "새 구성원 초대는 웹의 기업 관리 화면에서 진행합니다. 접근을 중지해도 그 사람의 기기에 이미 저장된 자료는 회사의 기기 관리 절차로 회수해야 합니다.")
+                }
             }
+        }
+        .confirmationDialog(
+            "\(suspending?.name ?? "")님의 접근을 중지할까요?",
+            isPresented: Binding(get: { suspending != nil }, set: { if !$0 { suspending = nil } }),
+            titleVisibility: .visible,
+            presenting: suspending
+        ) { member in
+            Button("접근 중지", role: .destructive) { update(member, role: member.role, active: false) }
+            Button("취소", role: .cancel) {}
+        } message: { _ in
+            Text("지금 로그인된 화면에서도 바로 로그아웃됩니다. 그 기기에 저장된 자료는 회사 기기 관리 절차로 회수해 주세요.")
         }
         .navigationTitle("구성원 관리")
         .task { await load() }

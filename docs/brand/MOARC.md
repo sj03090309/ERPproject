@@ -18,12 +18,15 @@
 | 선택 배경 | #E7F1EE |
 | 본문 | #233247 |
 | 업무 배경 | #F3F5F8 |
+| 메뉴·상단 바·로그인 패널 바탕 | #233E41 (심볼 잉크) |
 
 한국어 시스템 글꼴을 사용하고, 금액과 수량은 고정폭 숫자로 정렬한다. 로그인에는 큰 심볼, 메뉴에는 작은 심볼과 이름을 사용한다. 차트는 실제 거래 데이터와 상태를 표시하며, 정보가 없을 때는 빈 상태를 표시한다.
 
 ## 자산
 
-- 프로필 / 로그인 / 메뉴: `public/brand/moarc-profile.png`
+- 원본(1254px): `public/brand/moarc-profile.png` — 화면에는 직접 쓰지 않는다(800KB).
+- 로그인 / 메뉴 / 단독 화면의 심볼: `public/brand/moarc-mark.png` (256px, 약 22KB)
+- 홈 화면 아이콘(apple-touch-icon): `public/brand/apple-touch-icon.png` (180px)
 - 작은 브라우저 아이콘: `app/icon.svg` (동일한 형태를 단순화한 벡터)
 - 제품 이름의 공통 정의: `lib/brand.ts`
 

@@ -60,13 +60,13 @@ struct HomeView: View {
 
         // 웹 홈과 같은 순서: 합계(장부) → 지금 할 일 → 그래프 → 최근 거래
         SummaryCard(rows: profile.isBuyer ? [
-            SummaryRow(label: "받은 거래", value: "\(related.count)건", icon: "tray.full"),
-            SummaryRow(label: "확인할 거래", value: "\(waiting.count)건", icon: "clock", tone: waiting.isEmpty ? .neutral : .accent),
-            SummaryRow(label: "이의를 남긴 거래", value: "\(disputed.count)건", icon: "exclamationmark.bubble", tone: disputed.isEmpty ? .neutral : .danger),
+            SummaryRow(label: "받은 거래", value: "\(related.count)건"),
+            SummaryRow(label: "확인할 거래", value: "\(waiting.count)건", tone: waiting.isEmpty ? .neutral : .accent),
+            SummaryRow(label: "이의를 남긴 거래", value: "\(disputed.count)건", tone: disputed.isEmpty ? .neutral : .danger),
         ] : [
-            SummaryRow(label: "등록한 거래 금액", hint: "\(related.count)건", value: Money.format(Money.sum(related.map(\.amount))), icon: "wonsign.circle", tone: .accent),
-            SummaryRow(label: "상대방 확인 대기", value: "\(waiting.count)건", icon: "clock"),
-            SummaryRow(label: "제출할 수 있는 거래", value: "\(ready.count)건", icon: "checkmark.seal", tone: ready.isEmpty ? .neutral : .ok),
+            SummaryRow(label: "등록한 거래 금액", hint: "\(related.count)건", value: Money.format(Money.sum(related.map(\.amount))), tone: .accent),
+            SummaryRow(label: "상대방 확인 대기", value: "\(waiting.count)건"),
+            SummaryRow(label: "제출할 수 있는 거래", value: "\(ready.count)건", tone: ready.isEmpty ? .neutral : .ok),
         ])
 
         
@@ -177,7 +177,6 @@ struct SummaryRow: Identifiable {
     let label: String
     var hint: String? = nil
     let value: String
-    let icon: String
     var tone: Tone = .neutral
     var id: String { label }
 }

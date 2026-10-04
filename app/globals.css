@@ -396,16 +396,6 @@ button {
   animation: nav-pending 800ms 100ms var(--ease-standard) infinite;
 }
 
-.interactive-row {
-  transition:
-    background-color var(--motion-fast) var(--ease-standard),
-    box-shadow var(--motion-fast) var(--ease-standard);
-}
-
-.interactive-row > :last-child {
-  transition: transform var(--motion-base) var(--ease-out);
-}
-
 /* 테마 전환 ------------------------------------------------------------- */
 .theme-toggle {
   transition:
@@ -525,14 +515,6 @@ button {
 }
 
 @media (hover: hover) and (pointer: fine) {
-  .interactive-row:hover {
-    box-shadow: inset 3px 0 0 color-mix(in srgb, var(--accent) 44%, transparent);
-  }
-
-  .interactive-row:hover > :last-child {
-    transform: translateX(2px);
-  }
-
   .theme-option:not([aria-pressed="true"]):hover {
     transform: translateY(-1px);
   }
@@ -566,7 +548,6 @@ button {
   .ui-button,
   .motion-action,
   .nav-link,
-  .interactive-row > :last-child,
   .theme-option,
   .theme-option svg {
     transform: none !important;

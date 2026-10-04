@@ -3,6 +3,7 @@ import { redirect } from 'next/navigation';
 import { getSessionProfile, signOut } from '@/app/actions/auth';
 import { Badge, Button, Card, PageHeader, formatBusinessNumber } from '@/components/ui';
 import { AppearanceSetting } from '@/components/appearance-setting';
+import { StandaloneFrame } from '@/components/standalone-frame';
 
 export default async function InstitutionReviewPage() {
   const session = await getSessionProfile();
@@ -15,13 +16,7 @@ export default async function InstitutionReviewPage() {
   if (session.profile.company.company_type !== 'financial_institution') redirect('/dashboard');
 
   return (
-    <main className="mx-auto flex min-h-dvh w-full max-w-3xl flex-col justify-center px-4 py-12 sm:px-6">
-      <div className="mb-8 flex items-center justify-between gap-3">
-        <div className="flex items-center gap-3">
-          <span className="grid size-10 place-items-center rounded-[10px] bg-accent text-[16px] font-bold text-accent-foreground" aria-hidden>매</span>
-          <div><p className="font-bold">매출채권 증빙</p><p className="text-[13px] text-muted">기업용 제출 자료 서비스</p></div>
-        </div>
-      </div>
+    <StandaloneFrame width="wide">
 
       <PageHeader
         title="금융기관용 화면은 제공하지 않습니다"
@@ -46,6 +41,6 @@ export default async function InstitutionReviewPage() {
         </div>
       </Card>
       <div className="mt-6 flex justify-end"><AppearanceSetting /></div>
-    </main>
+    </StandaloneFrame>
   );
 }

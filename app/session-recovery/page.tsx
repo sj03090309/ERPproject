@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import { signOut } from '@/app/actions/auth';
 import { Alert, Button, Card, PageHeader } from '@/components/ui';
+import { StandaloneFrame } from '@/components/standalone-frame';
 
 /**
  * A closed authorization boundary: never convert an uncertain operator
@@ -9,7 +10,7 @@ import { Alert, Button, Card, PageHeader } from '@/components/ui';
  */
 export default function SessionRecoveryPage() {
   return (
-    <main className="mx-auto flex min-h-screen w-full max-w-md items-center px-4 py-12">
+    <StandaloneFrame center>
       <div className="w-full">
         <PageHeader
           title="로그인을 다시 확인해 주세요"
@@ -27,6 +28,6 @@ export default function SessionRecoveryPage() {
           </p>
         </Card>
       </div>
-    </main>
+    </StandaloneFrame>
   );
 }

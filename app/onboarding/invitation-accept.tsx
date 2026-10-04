@@ -43,10 +43,9 @@ export function InvitationAccept({ invitations }: { invitations: MyInvitation[] 
   }
 
   return (
-    <Card
-      title="초대받은 기업에 합류"
-      description="관리자가 이 이메일로 초대를 보냈습니다. 합류하면 그 기업의 데이터에 접근하게 됩니다."
-    >
+    <Card title="초대받은 기업에 합류">
+      {/* 합류하면 데이터 접근이 생기므로 이 문장은 접지 않고 바로 보여 준다. */}
+      <p className="mb-4 text-[15px] leading-6">관리자가 이 이메일로 초대를 보냈습니다. 합류하면 그 기업의 데이터에 접근하게 됩니다.</p>
       <form className="space-y-3" onSubmit={submit}>
         <ul className="space-y-2">
           {invitations.map((invitation) => (

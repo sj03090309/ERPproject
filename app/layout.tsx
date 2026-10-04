@@ -23,7 +23,7 @@ export const metadata: Metadata = {
     "모아크에서 입출고와 거래 확인, 원본 관리부터 제출 증빙까지 우리 회사의 업무를 한 흐름으로 이어갑니다.",
   icons: {
     icon: { url: '/icon.svg', type: 'image/svg+xml', sizes: 'any' },
-    apple: '/brand/moarc-profile.png',
+    apple: { url: '/brand/apple-touch-icon.png', sizes: '180x180', type: 'image/png' },
   },
 };
 

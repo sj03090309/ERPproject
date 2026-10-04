@@ -18,7 +18,7 @@ struct MfaView: View {
             VStack(alignment: .leading, spacing: 20) {
                 VStack(alignment: .leading, spacing: 6) {
                     Text("추가 인증").font(.largeTitle.weight(.bold)).foregroundStyle(Color.moarcInk)
-                    HelpDisclosure(text: "모든 계정은 인증 앱의 일회용 번호로 본인 확인을 완료해야 합니다.")
+                    Text("모든 계정은 인증 앱의 일회용 번호로 본인 확인을 완료해야 합니다.")
                         .font(.subheadline).foregroundStyle(Color.moarcMuted)
                 }
                 .padding(.top, 24)
@@ -55,7 +55,7 @@ struct MfaView: View {
 
                 if let notice { NoticeBox(text: notice, tone: .danger) }
 
-                HelpDisclosure(text: "인증 수단을 잃어버렸다면 운영자에게 계정 복구를 요청하세요. 기존 인증을 우회하는 자동 복구는 제공하지 않습니다.")
+                HelpDisclosure(text: "운영자에게 계정 복구를 요청하세요. 기존 인증을 우회하는 자동 복구는 제공하지 않습니다.", label: "인증 수단을 잃어버렸나요?")
                     .font(.footnote).foregroundStyle(Color.moarcMuted)
 
                 Button("로그아웃") { Task { await model.signOut() } }

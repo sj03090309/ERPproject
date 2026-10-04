@@ -3,6 +3,7 @@ import { getSessionProfile } from '@/app/actions/auth';
 import { getMyInvitations } from '@/app/actions/members';
 import { InvitationAccept } from './invitation-accept';
 import { OnboardingForm } from './onboarding-form';
+import { StandaloneFrame } from '@/components/standalone-frame';
 
 export default async function OnboardingPage() {
   const session = await getSessionProfile();
@@ -18,10 +19,8 @@ export default async function OnboardingPage() {
   const pending = invitations.ok ? invitations.data : [];
 
   return (
-    <main className="mx-auto w-full max-w-2xl flex-1 px-4 py-12">
-      <p className="text-[13px] font-semibold uppercase tracking-[0.12em] text-accent">
-        1단계 · 소속 정하기
-      </p>
+    <StandaloneFrame width="wide">
+      <p className="text-[15px] font-semibold text-muted">처음 시작하기 1단계: 소속 정하기</p>
 
       {pending.length > 0 ? (
         <>
@@ -58,6 +57,6 @@ export default async function OnboardingPage() {
           </div>
         </>
       )}
-    </main>
+    </StandaloneFrame>
   );
 }

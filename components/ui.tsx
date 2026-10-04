@@ -15,11 +15,14 @@ export function PageHeader({
   description?: string;
   actions?: ReactNode;
 }) {
-  // 화면 제목은 메뉴 이름과 같아 설명을 덧붙이지 않는다. description 은 호출부 호환을 위해 받기만 한다.
-  void description;
+  // 메뉴 화면은 제목만 쓴다(메뉴 이름이 곧 설명). 설명은 그 문장이 화면의 본문인 단독 화면
+  // (세션 복구, 금융기관 안내, 운영자 화면 등)에서만 넘겨 받아 바로 보여 준다.
   return (
     <header className="ui-page-header mb-6 flex flex-wrap items-center justify-between gap-4">
-      <h1 className="min-w-0 text-[26px] font-bold leading-tight tracking-[-0.03em] sm:text-[28px]">{title}</h1>
+      <div className="min-w-0">
+        <h1 className="text-[26px] font-bold leading-tight tracking-[-0.03em] sm:text-[28px]">{title}</h1>
+        {description ? <p className="mt-2 max-w-3xl text-[16px] leading-7 text-muted">{description}</p> : null}
+      </div>
       {actions}
     </header>
   );

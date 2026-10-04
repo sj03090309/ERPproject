@@ -17,7 +17,6 @@ export default async function SettingsPage() {
     <>
       <PageHeader
         title="설정"
-        description={isAdmin ? '회사 정보, 백업, 직원 초대와 화면 표시를 관리합니다.' : '내 기기의 백업 상태와 화면 표시를 관리합니다.'}
         actions={<Badge tone={isAdmin ? 'accent' : 'neutral'}>{isAdmin ? '관리자' : '담당자'}</Badge>}
       />
       <div className="space-y-5">
