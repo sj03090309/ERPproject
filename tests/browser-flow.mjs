@@ -386,7 +386,13 @@ try{
   await replacement.close();
   await page.screenshot({path:'/tmp/erp-security-vault.png',fullPage:true});
   await page.getByRole('button',{name:'로그아웃',exact:true}).click();await page.waitForURL('**/login');
-  await login('buyer');await page.goto(`${appBase}/deliveries`);await page.getByRole('button',{name:'기록',exact:true}).click();await page.getByRole('cell',{name:'확인 완료',exact:true}).waitFor();
+  await login('buyer');await page.goto(`${appBase}/deliveries`);
+  // 확인·이의는 고칠 수 없으므로 금액·날짜를 다시 보여 주는 확인 창을 거친다. 취소하면 아무것도 기록되지 않는다.
+  let decisionPrompt='';page.once('dialog',dialog=>{decisionPrompt=dialog.message();void dialog.dismiss();});
+  await page.getByRole('button',{name:'기록',exact:true}).click();
+  assert.match(decisionPrompt,/거래 사실을 확인할까요\?[\s\S]*원 · 납품 \d{4}-\d{2}-\d{2}[\s\S]*기록 후에는 수정할 수 없습니다/);
+  await page.getByRole('cell',{name:'확인 대기',exact:true}).waitFor();assert.equal(await page.getByRole('button',{name:'기록',exact:true}).count(),1);
+  page.once('dialog',dialog=>void dialog.accept());await page.getByRole('button',{name:'기록',exact:true}).click();await page.getByRole('cell',{name:'확인 완료',exact:true}).waitFor();
   await page.getByRole('button',{name:'로그아웃',exact:true}).click();await page.waitForURL('**/login');
   await login('supplier');await page.goto(`${appBase}/financing`);await page.getByRole('table').getByText('제출 자료 준비',{exact:true}).waitFor();await page.getByLabel(/제출 선택$/).check();
   const bundleDownload=page.waitForEvent('download');await page.getByRole('button',{name:'제출 ZIP 내려받기',exact:true}).click();const bundle=await bundleDownload;
@@ -425,8 +431,9 @@ try{
   // Reloaded retry used the same ID and exact payload after a committed-but-lost response.
   const recordRequests=traffic.filter(t=>t.url.endsWith('/api/workspace')&&t.body).map(t=>JSON.parse(t.body)).filter(t=>t.operation==='record'&&t.payload.amount==='1100.1234');
   assert.equal(recordRequests.length,2);assert.deepEqual(recordRequests[0],recordRequests[1]);
-  await page.goto(`${appBase}/financing`);await page.getByRole('cell',{name:/1,100/}).waitFor();
-  assert.equal(await page.getByRole('cell',{name:/1,100/}).count(),1);
+  // 선택 칸의 이름에도 금액이 들어가므로(읽어 주는 이름) 금액 칸은 금액으로 시작하는 칸으로 찾는다.
+  await page.goto(`${appBase}/financing`);await page.getByRole('cell',{name:/^1,100/}).waitFor();
+  assert.equal(await page.getByRole('cell',{name:/^1,100/}).count(),1);
   await open('/imports');
   await page.getByText('행별 처리 결과 보기',{exact:true}).click();
   await page.getByRole('button',{name:'3행 등록 보류',exact:true}).click();
@@ -438,8 +445,8 @@ try{
   await page.getByText('등록 완료 1건 · 등록 대기 1건 · 확인 필요 0건',{exact:true}).waitFor();
   await page.getByRole('button',{name:'대기 건 최소정보 등록 (최대 40건)',exact:true}).click();
   await page.getByText('등록 완료 2건 · 등록 대기 0건 · 확인 필요 0건',{exact:true}).waitFor();
-  await page.goto(`${appBase}/financing`);await page.getByRole('cell',{name:/1,200/}).waitFor();
-  assert.equal(await page.getByRole('cell',{name:/1,100/}).count(),0);
+  await page.goto(`${appBase}/financing`);await page.getByRole('cell',{name:/^1,200/}).waitFor();
+  assert.equal(await page.getByRole('cell',{name:/^1,100/}).count(),0);
   await checkTransactionCharts(page,appBase,requestedBrowser);
   await checkWorkspaceLive(page, appBase, requestedBrowser, async () => {
     // A change from a different authenticated company/device must reach the open

@@ -315,6 +315,12 @@ final class VaultSession {
         let number = businessNumber.filter(\.isASCIIDigit)
         guard !trimmed.isEmpty else { throw AppError.message("거래처명을 입력해 주세요.") }
         guard number.isEmpty || number.count == 10 else { throw AppError.message("사업자등록번호는 숫자 10자리입니다.") }
+        guard number.isEmpty || Analytics.isValidBusinessNumber(number) else {
+            throw AppError.message("사업자등록번호 10자리를 확인해 주세요. 검증번호가 맞지 않습니다.")
+        }
+        if !number.isEmpty, let duplicate = opened?.manifest.partners.first(where: { $0.businessNumber == number }) {
+            throw AppError.message("이미 ‘\(duplicate.name)’ 거래처로 등록된 사업자등록번호입니다.")
+        }
         try Self.checkText([trimmed, contact, terms])
         let id = VaultCrypto.uuid()
         try await mutate(action: "partner.created", id: id, verifyMembership: true) { manifest in
@@ -438,9 +444,9 @@ final class VaultSession {
         return url
     }
 
-    /// 앱이 만든 임시 파일(암호화 백업 사본·제출 ZIP·복호화한 미리보기)을 모두 지운다. 로그인 시작·로그아웃 때 호출한다.
+    /// 앱이 만든 임시 파일(암호화 백업 사본·제출 ZIP·거래 목록 CSV·복호화한 미리보기)을 모두 지운다. 로그인 시작·로그아웃 때 호출한다.
     static func clearExports() {
-        for name in ["vault-export", "vault-preview", "submission-export"] {
+        for name in ["vault-export", "vault-preview", "submission-export", "list-export"] {
             try? FileManager.default.removeItem(at: FileManager.default.temporaryDirectory.appending(path: name))
         }
     }
@@ -494,6 +500,9 @@ final class VaultSession {
         var next = latest.manifest
         try change(&next)
         next.activity.append(ActivityEntry(at: Timestamp.iso(), action: action, id: id))
+        if next.activity.count > VaultLimits.maxActivity {
+            next.activity.removeFirst(next.activity.count - VaultLimits.maxActivity)
+        }
         let manifest = next
         let key = latest.key, salt = latest.envelope.salt, keyId = latest.envelope.keyId, revision = latest.envelope.revision + 1
         var pending: [PendingFile] = []

@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { fail, ok, type ActionResult } from '@/lib/errors';
+import { isValidBusinessRegistrationNumber } from '@/lib/business-number';
 
 // 숫자 제약 ------------------------------------------------------------------
 // DB 컬럼이 numeric(18,4) 이므로 정수부 14자리 / 소수부 4자리로 제한한다.
@@ -33,22 +34,7 @@ export const safetyStockSchema = decimalNumber('안전재고').refine(
 );
 
 // 사업자등록번호 --------------------------------------------------------------
-const BRN_WEIGHTS = [1, 3, 7, 1, 3, 7, 1, 3, 5];
-
-/** 국세청 사업자등록번호 체크디짓 검증 */
-export function isValidBusinessRegistrationNumber(value: string): boolean {
-  const digits = value.replace(/\D/g, '');
-  if (!/^\d{10}$/.test(digits)) return false;
-
-  const numbers = [...digits].map(Number);
-  let sum = 0;
-  for (let index = 0; index < 9; index += 1) {
-    sum += numbers[index] * BRN_WEIGHTS[index];
-  }
-  sum += Math.floor((numbers[8] * 5) / 10);
-
-  return (10 - (sum % 10)) % 10 === numbers[9];
-}
+export { isValidBusinessRegistrationNumber };
 
 export const businessRegistrationNumberSchema = z
   .string()

@@ -18,6 +18,23 @@ struct SubmissionTests {
         Decision(eventId: id, decision: .confirmed, reasonCode: "accepted", decidedAt: "2026-09-22T00:00:00.000Z", actorId: "buyer-user")
     }
 
+    /// 웹 tests/convenience-helpers.test.mjs 의 거래 목록 CSV 와 같은 열·차단 규칙
+    @Test func deliveryListCsvMatchesWebRules() {
+        let sale = event(id: "00000000-0000-4000-8000-000000000011")
+        let purchase = LedgerEvent(id: "00000000-0000-4000-8000-000000000012", supplierId: "other", buyerId: "s-company", supplierNumber: "9992223331",
+                                   buyerNumber: "8881112222", amount: "1234.5000", deliveredOn: "2026-09-20", dueOn: "2026-10-20", previousId: nil,
+                                   reasonCode: .correction, documentHash: hash("d"), evidenceHashes: [], createdBy: "u",
+                                   createdAt: "2026-09-21T01:02:03.000Z", eventHash: hash("e"))
+        let disputed = Decision(eventId: sale.id, decision: .disputed, reasonCode: "=HYPERLINK(\"x\")", decidedAt: "2026-09-22T00:00:00.000Z", actorId: "b")
+        let csv = DeliveryListFile(events: [sale, purchase], decisions: [sale.id: disputed], companyId: "s-company").csv
+        #expect(csv.hasPrefix("\u{FEFF}거래번호,구분,"))
+        let lines = csv.dropFirst().split(separator: "\r\n", omittingEmptySubsequences: true)
+        #expect(lines.count == 3)
+        #expect(lines[1].contains(",매출,8881112222,9992223331,1500000.0000,2026-09-20,2026-12-20,최초,이의 제기,\"'=HYPERLINK(\"\"x\"\")\","))
+        #expect(lines[2].contains(",매입,") && lines[2].hasSuffix(",정정,확인 대기,,,0"))
+        #expect(!csv.contains(sale.eventHash) && !csv.contains(sale.documentHash))
+    }
+
     @Test func buildsArchiveWithVerifiableManifest() throws {
         let first = event(id: "00000000-0000-4000-8000-000000000002")
         let original = event(id: "00000000-0000-4000-8000-000000000001", amount: "1000.0000")

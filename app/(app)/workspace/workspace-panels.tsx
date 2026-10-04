@@ -14,7 +14,7 @@ type LocalView = 'items' | 'partners' | 'inventory' | 'tax-invoices' | 'evidence
 export function WorkspacePanels({ companyId, userId, isAdmin, view, companySide }: { companyId: string; userId: string; isAdmin: boolean; view: string; companySide: 'supplier' | 'buyer' }) {
   if (view === 'dashboard') return null;
   if (view === 'inbox') return <Inbox key={companyId} companyId={companyId} />;
-  if (view === 'financing') return <Finance key={companyId} companyId={companyId} isAdmin={isAdmin} />;
+  if (view === 'financing') return <Finance key={companyId} companyId={companyId} isAdmin={isAdmin} companySide={companySide} />;
   if (view === 'deliveries' || view === 'audit') return <Ledger key={`${companyId}:${view}`} companyId={companyId} userId={userId} view={view} companySide={companySide} />;
   return <Vault companyId={companyId} userId={userId} isAdmin={isAdmin} view={view as LocalView} />;
 }

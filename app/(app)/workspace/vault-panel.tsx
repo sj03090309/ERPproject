@@ -5,13 +5,17 @@ import { CopyButton } from '@/components/copy-button';
 import { DraftForm } from '@/components/draft-form';
 import { FilePicker } from '@/components/file-picker';
 import { DataTable } from '@/components/data-table';
-import { Alert, Button, Card, Field, Input, Select } from '@/components/ui';
+import Link from 'next/link';
+import { Alert, Button, Card, Field, Input, Select, formatBusinessNumber } from '@/components/ui';
+import { AmountPreview, DueDateShortcuts } from '@/components/transaction-form-helpers';
+import { daysBetween, seoulDay, shiftDay } from '@/lib/security/analytics';
+import { isValidBusinessRegistrationNumber } from '@/lib/business-number';
 import { createSupabaseBrowserClient } from '@/lib/supabase/client';
 import { workspaceRequest } from '@/lib/security/api';
 import { multiplyMoney } from '@/lib/security/workspace';
 import {
   createVault, openStoredVault, openVaultBackup, openVaultBackupSelection, openVaultFolderBackup, loadEnvelope, saveStoredVault, exportVaultBackup, retryPendingCompanyFolderMirror, readAttachments, mergeAttachments, publicRecord,
-  downloadFile, verifiedAttachmentBytes, projectLegacy, scaledQuantity, type OpenVault, type VaultData, type LocalTransaction, type Attachment,
+  downloadFile, verifiedAttachmentBytes, projectLegacy, scaledQuantity, VAULT_ACTIVITY_LIMIT, type OpenVault, type VaultData, type LocalTransaction, type Attachment,
 } from '@/lib/local/vault';
 import { bytesToBase64, sha256Hex } from '@/lib/crypto';
 import { DOCUMENT_ACCEPT, DOCUMENT_HELP } from '@/lib/local/documents';
@@ -57,13 +61,24 @@ export function VaultPanel({ companyId, userId, isAdmin, view }: { companyId:str
     const invalidate=()=>{generation.current++;vaultRef.current=null;};
     const clear=()=>{invalidate();setVault(null);};
     const reset=()=>{ clearTimeout(timer);timer=setTimeout(clear,5*60*1000); };
-    const hide=()=>{if(document.visibilityState==='hidden')clear();};
+    // 휴대폰(특히 Android)은 파일 선택 창을 여는 동안 이 화면을 '숨김'으로 바꾼다. 그때 바로 잠그면
+    // 고른 파일과 입력이 사라지므로, 파일 선택 중에만 2분 동안 잠금을 미룬다. 돌아오지 않으면 잠근다.
+    let picking=false;let hiddenTimer:ReturnType<typeof setTimeout>|undefined;
+    const isFileInput=(target:EventTarget|null)=>target instanceof HTMLInputElement&&target.type==='file';
+    const pickStart=(event:Event)=>{if(isFileInput(event.target))picking=true;};
+    const pickEnd=(event:Event)=>{if(isFileInput(event.target))picking=false;};
+    const hide=()=>{
+      clearTimeout(hiddenTimer);
+      if(document.visibilityState==='hidden'){if(picking)hiddenTimer=setTimeout(clear,2*60*1000);else clear();}
+      else picking=false;
+    };
     window.addEventListener('pointerdown',reset);window.addEventListener('keydown',reset);
+    document.addEventListener('click',pickStart,true);document.addEventListener('change',pickEnd,true);document.addEventListener('cancel',pickEnd,true);
     document.addEventListener('visibilitychange',hide);reset();
     const {data}=createSupabaseBrowserClient().auth.onAuthStateChange((event,session)=>{
       if(event==='SIGNED_OUT'||(session&&session.user.id!==userId))clear();
     });
-    return ()=>{invalidate();clearTimeout(timer);data.subscription.unsubscribe();window.removeEventListener('pointerdown',reset);window.removeEventListener('keydown',reset);document.removeEventListener('visibilitychange',hide);};
+    return ()=>{invalidate();clearTimeout(timer);clearTimeout(hiddenTimer);data.subscription.unsubscribe();window.removeEventListener('pointerdown',reset);window.removeEventListener('keydown',reset);document.removeEventListener('click',pickStart,true);document.removeEventListener('change',pickEnd,true);document.removeEventListener('cancel',pickEnd,true);document.removeEventListener('visibilitychange',hide);};
   },[userId]);
   function run(fn:()=>Promise<void>) {
     start(async()=>{setNotice('');try{await fn();}catch(error){setNotice(error instanceof Error?error.message:'작업을 완료하지 못했습니다.');}});
@@ -71,7 +86,8 @@ export function VaultPanel({ companyId, userId, isAdmin, view }: { companyId:str
   async function persist(data:VaultData, action:string, id?:string) {
     const current=vaultRef.current;if(!current)throw new Error('보관함을 다시 열어 주세요.');
     const gen=generation.current;
-    data={...data,activity:[...data.activity,{at:new Date().toISOString(),action,...(id?{id}:{})}]};
+    // 기기 작업 기록은 최근 것만 남긴다. 상한을 넘기면 저장 자체가 거부되기 때문이다(서버 감사 기록은 별도).
+    data={...data,activity:[...data.activity,{at:new Date().toISOString(),action,...(id?{id}:{})}].slice(-VAULT_ACTIVITY_LIMIT)};
     if(gen!==generation.current)throw new Error('보관함이 잠겼습니다. 다시 열어 주세요.');
     const saved=await saveStoredVault(namespace,data,current,current.envelope.revision);const {mirror}=saved;
     setFolderWarning(mirror.state==='permission_required'?'회사 폴더 자동 백업 권한이 만료되었습니다. 설정에서 권한을 다시 허용해 주세요.':mirror.state==='failed'?'기기에는 저장했지만 회사 폴더 자동 백업에 실패했습니다. 설정에서 상태를 확인해 주세요.':mirror.state==='not_configured'?'이 변경 내용은 이 기기에만 저장됐습니다. 암호화 백업 파일을 별도 위치에 보관해 주세요.':'');
@@ -109,6 +125,8 @@ export function VaultPanel({ companyId, userId, isAdmin, view }: { companyId:str
         }
       }else{next=await createVault(companyId,passphrase);const saved=await saveStoredVault(namespace,next.data,next,null);next=saved.vault;const {mirror}=saved;setFolderWarning(mirror.state==='permission_required'?'회사 폴더 자동 백업 권한을 설정에서 다시 허용해 주세요.':mirror.state==='failed'?'새 보관함은 기기에 저장했지만 회사 폴더 자동 백업에 실패했습니다.':mirror.state==='not_configured'?'새 보관함은 이 기기에만 저장됐습니다. 암호화 백업 파일을 별도 위치에 보관해 주세요.':'');}
       if(gen===generation.current){activate(next);setLocalPresence('present');setRestoreFiles([]);setRestoreMode('open');setAcknowledge(false);}
+      // 원본은 이 기기에만 있으므로 브라우저가 저장 공간 부족 때 자동으로 지우지 않도록 요청한다(실패해도 계속 사용).
+      void navigator.storage?.persisted?.().then(persisted=>persisted?undefined:navigator.storage.persist?.()).catch(()=>{});
     });
   }
   async function publish(tx:LocalTransaction) {
@@ -121,7 +139,7 @@ export function VaultPanel({ companyId, userId, isAdmin, view }: { companyId:str
   function addRecord(event:React.FormEvent<HTMLFormElement>) {
     event.preventDefault();const formElement=event.currentTarget;const form=new FormData(formElement);
     const get=(key:string)=>String(form.get(key)??'').trim();
-    const rejectField=(name:string,message:string):never=>{const field=formElement.elements.namedItem(name);if(field instanceof HTMLInputElement){field.setCustomValidity(message);field.reportValidity();}throw new Error(message);};
+    const rejectField=(name:string,message:string):never=>{const field=formElement.elements.namedItem(name);if(field instanceof HTMLInputElement||field instanceof HTMLSelectElement){field.setCustomValidity(message);field.reportValidity();}throw new Error(message);};
     run(async()=>{
       const current=vaultRef.current;if(!current)return;
       await workspaceRequest('client_event',{action:'vault.unlocked'}); // Verify current membership before saving.
@@ -129,7 +147,12 @@ export function VaultPanel({ companyId, userId, isAdmin, view }: { companyId:str
       if(view==='items'){
         await persist({...current.data,items:[...current.data.items,{id,name:get('name'),code:get('code'),unit:get('unit'),spec:get('spec')}]},'item.created',id);
       }else if(view==='partners'){
-        await persist({...current.data,partners:[...current.data.partners,{id,name:get('name'),businessNumber:get('number'),contact:get('contact'),terms:get('terms')}]},'partner.created',id);
+        // 000-00-00000 처럼 붙여 넣어도 숫자만 저장한다. 출고 등록에 쓰이므로 검증번호까지 확인한다.
+        const businessNumber=get('number').replace(/\D/g,'');
+        if(!isValidBusinessRegistrationNumber(businessNumber))rejectField('number','사업자등록번호 10자리를 확인해 주세요. 검증번호가 맞지 않습니다.');
+        const duplicate=current.data.partners.find(partner=>partner.businessNumber===businessNumber);
+        if(duplicate)rejectField('number',`이미 ‘${duplicate.name}’ 거래처로 등록된 사업자등록번호입니다.`);
+        await persist({...current.data,partners:[...current.data.partners,{id,name:get('name'),businessNumber,contact:get('contact'),terms:get('terms')}]},'partner.created',id);
       }else if(view==='tax-invoices'||view==='evidence'){
         const files=form.getAll('file').filter((file):file is File=>file instanceof File&&!!file.name);
         const incoming=await readAttachments(files);
@@ -158,6 +181,12 @@ export function VaultPanel({ companyId, userId, isAdmin, view }: { companyId:str
           createdAt:new Date().toISOString(),published:false};
         if(tx.dueDate<tx.date)rejectField('dueDate','지급예정일은 거래일 이후여야 합니다.');
         if(prior&&!prior.published&&prior.kind==='outbound')throw new Error('이전 거래의 최소정보를 먼저 등록해 주세요.');
+        if(kind==='outbound'){
+          // 서버 등록에는 구매기업 사업자등록번호가 필요하다. 등록할 수 없는 출고를 기기에만 남기지 않는다(iOS 와 같은 검사).
+          const partner=current.data.partners.find(p=>p.id===tx.partnerId);
+          if(!partner)rejectField('partnerId','출고할 거래처를 선택해 주세요.');
+          if(!/^\d{10}$/.test(partner!.businessNumber))rejectField('partnerId',`‘${partner!.name}’ 거래처의 사업자등록번호(10자리)를 먼저 입력해 주세요.`);
+        }
         const data={...current.data,transactions:[...current.data.transactions,tx]};
         const superseded=new Set(data.transactions.flatMap(t=>t.previousId?[t.previousId]:[]));
         let balance=0n;
@@ -180,7 +209,7 @@ export function VaultPanel({ companyId, userId, isAdmin, view }: { companyId:str
   function backup(){run(async()=>{
     const current=vaultRef.current;if(!current)return;
     await workspaceRequest('client_event',{action:'vault.backup'});
-    downloadFile(await exportVaultBackup(namespace),`납품장부-암호화백업-${new Date().toISOString().slice(0,10)}.json`);
+    downloadFile(await exportVaultBackup(namespace),`납품장부-암호화백업-${seoulDay()}.json`);
     setNotice('백업 파일을 안전한 별도 기기에 보관하고, 정기적으로 다시 열어 확인해 주세요. 암구문을 잃으면 복구할 수 없습니다.');
   });}
   async function migrate(){
@@ -264,8 +293,15 @@ export function VaultPanel({ companyId, userId, isAdmin, view }: { companyId:str
     await persist({...current.data,imports:current.data.imports.map(b=>b.id===batchId?{...b,rows:[...b.rows,next]}:b)},'import.correction_saved',next.id);
   }
   const superseded=new Set(data.transactions.flatMap(t=>t.previousId?[t.previousId]:[]));
-  const today=new Date().toISOString().slice(0,10);
+  const today=seoulDay();
   const copied=data.transactions.find(transaction=>transaction.id===copyFrom);
+  const correcting=data.transactions.find(transaction=>transaction.id===previous);
+  // 정정은 이전 기록의 값을 그대로 불러와 바뀐 부분만 고치게 한다(거래일이 오늘로 바뀌는 사고 방지, iOS 와 같은 동작).
+  // 새 거래의 지급예정일은 30일 후, '이 거래로 새로 작성'은 원래 거래의 지급 기간을 유지한다.
+  const source=correcting??copied;
+  const defaultDate=correcting?.date??today;
+  const defaultDue=correcting?correcting.dueDate:shiftDay(today,copied?Math.max(0,daysBetween(copied.date,copied.dueDate)??30):30);
+  const outboundPartners=data.partners.filter(partner=>/^\d{10}$/.test(partner.businessNumber));
   const recentItemIds=[...new Set(data.transactions.toReversed().map(transaction=>transaction.itemId))].slice(0,5);
   const recentPartnerIds=[...new Set(data.transactions.toReversed().map(transaction=>transaction.partnerId).filter(Boolean))].slice(0,5);
   return <div className="space-y-5">
@@ -277,7 +313,7 @@ export function VaultPanel({ companyId, userId, isAdmin, view }: { companyId:str
     {view!=='dashboard'&&view!=='imports'?<div className="grid grid-cols-1 gap-5 lg:grid-cols-[minmax(0,1fr)_360px]">
       <div className="min-w-0 space-y-3">
         {view==='items'?<DataTable storageKey={`moarc:table:v1:${namespace}:${view}`} head={<><th>품목</th><th>코드</th><th>단위</th><th>규격</th></>}>{data.items.map(i=><tr key={i.id}><td>{i.name}</td><td><span className="inline-flex items-center gap-1">{i.code}<CopyButton value={i.code} label="품목코드" compact /></span></td><td>{i.unit}</td><td>{i.spec}</td></tr>)}</DataTable>:null}
-        {view==='partners'?<DataTable storageKey={`moarc:table:v1:${namespace}:${view}`} head={<><th>거래처</th><th>사업자번호</th><th>연락처</th><th>계약 조건</th></>}>{data.partners.map(p=><tr key={p.id}><td>{p.name}</td><td><span className="inline-flex items-center gap-1">{p.businessNumber}<CopyButton value={p.businessNumber} label="사업자번호" compact /></span></td><td>{p.contact}</td><td>{p.terms}</td></tr>)}</DataTable>:null}
+        {view==='partners'?<DataTable storageKey={`moarc:table:v1:${namespace}:${view}`} head={<><th>거래처</th><th>사업자번호</th><th>연락처</th><th>계약 조건</th></>}>{data.partners.map(p=><tr key={p.id}><td>{p.name}</td><td><span className="tnum inline-flex items-center gap-1">{p.businessNumber?formatBusinessNumber(p.businessNumber):<span className="text-warn">번호 없음 · 출고 등록 불가</span>}{p.businessNumber?<CopyButton value={p.businessNumber} label="사업자번호" compact />:null}</span></td><td>{p.contact}</td><td>{p.terms}</td></tr>)}</DataTable>:null}
         {view==='inventory'?<DataTable storageKey={`moarc:table:v1:${namespace}:${view}`} head={<><th>거래일·품목</th><th>수량·단가</th><th>상태</th><th>작업</th></>}>{data.transactions.toReversed().map(t=><tr key={t.id}>
           <td>{t.date}<p>{data.items.find(i=>i.id===t.itemId)?.name}</p><p className="text-[15px] text-muted">{t.kind==='inbound'?'입고':t.kind==='adjustment'?'재고조정':'출고'} · {data.partners.find(p=>p.id===t.partnerId)?.name}</p></td>
           <td>{t.quantity} × {t.unitPrice}<p>{t.reason}</p></td><td>{superseded.has(t.id)?'정정 전 기록':t.reasonCode==='cancellation'?'취소':t.kind==='inbound'?'기기 보관':t.published?'최소정보 등록됨':'서버 등록 대기'}</td>
@@ -290,16 +326,24 @@ export function VaultPanel({ companyId, userId, isAdmin, view }: { companyId:str
       </div>
       <Card title={previous?'변경 이력 추가':copyFrom?'이전 거래로 새 기록 작성':'기기 자료 추가'}><DraftForm key={`${view}:${previous}:${copyFrom}`} busy={pending} initialDirty={!!copyFrom} onDirtyChange={setDraftDirty} scope={`${namespace}:${vault.envelope.salt}:${view}:${previous}`} encryptionKey={vault.key} onSubmit={addRecord}>
         {view==='items'?<><Field label="품목명"><Input name="name" required maxLength={1000}/></Field><Field label="품목코드"><Input name="code" maxLength={1000}/></Field><Field label="단위"><Input name="unit" defaultValue="EA" maxLength={1000}/></Field><Field label="규격"><Input name="spec" maxLength={1000}/></Field></>:null}
-        {view==='partners'?<><Field label="거래처명"><Input name="name" required maxLength={1000}/></Field><Field label="사업자등록번호"><Input name="number" inputMode="numeric" pattern="[0-9]{10}" maxLength={10} required/></Field><Field label="연락처"><Input name="contact" maxLength={1000}/></Field><Field label="계약 조건"><Input name="terms" maxLength={1000}/></Field></>:null}
+        {view==='partners'?<><Field label="거래처명"><Input name="name" required maxLength={1000}/></Field><Field label="사업자등록번호" hint="숫자 10자리 · 하이픈(-)은 넣어도 됩니다."><Input name="number" inputMode="numeric" pattern="[0-9]{3}-?[0-9]{2}-?[0-9]{5}" maxLength={12} placeholder="000-00-00000" title="사업자등록번호 10자리" required/></Field><Field label="연락처"><Input name="contact" maxLength={1000}/></Field><Field label="계약 조건"><Input name="terms" maxLength={1000}/></Field></>:null}
         {view==='inventory'?<>
+          {!previous&&(!data.items.length||!outboundPartners.length)?<Alert tone="warn" title="먼저 준비할 것이 있습니다">
+            <ul className="mt-1 space-y-1">
+              {!data.items.length?<li><Link prefetch={false} href="/items" className="font-semibold underline">품목</Link>을 하나 이상 추가해 주세요.</li>:null}
+              {!outboundPartners.length?<li>출고(납품)하려면 사업자등록번호가 있는 <Link prefetch={false} href="/partners" className="font-semibold underline">거래처</Link>가 필요합니다.</li>:null}
+            </ul>
+          </Alert>:null}
           {copied?<><Alert>품목·거래처·수량·단가를 가져왔습니다. 날짜와 금액을 확인하고 원본 증빙을 다시 연결해 주세요.</Alert><label className="flex min-h-11 items-start gap-2 text-[15px]"><input name="copyReviewed" type="checkbox" required className="mt-1"/>새 거래의 날짜와 금액을 확인했습니다.</label><Button type="button" variant="secondary" onClick={()=>chooseRecord('')}>빈 양식으로 전환</Button></>:null}
           {previous?<><Alert>기존 기록을 유지하고 새 기록을 추가합니다. 정정된 기록은 상대방의 새 확인을 받은 뒤 제출 자료에 포함됩니다.</Alert><Field label="변경 유형"><Select name="reasonCode"><option value="correction">정정</option><option value="cancellation">취소</option></Select></Field><Field label="변경 사유"><Input name="reason" required maxLength={1000}/></Field><Button type="button" variant="secondary" onClick={()=>chooseRecord('')}>새 거래로 전환</Button></>:<>
           <Field label="구분"><Select name="kind" defaultValue={copied?.kind}><option value="inbound">입고</option><option value="outbound">출고·납품</option></Select></Field>
           <Field label="품목"><Select name="itemId" defaultValue={copied?.itemId??''} required><option value="">선택</option>{recentItemIds.length?<optgroup label="최근 사용">{recentItemIds.map(id=>data.items.find(item=>item.id===id)).filter(Boolean).map(item=><option key={item!.id} value={item!.id}>{item!.name}</option>)}</optgroup>:null}<optgroup label="전체 품목">{data.items.filter(item=>!recentItemIds.includes(item.id)).map(i=><option key={i.id} value={i.id}>{i.name}</option>)}</optgroup></Select></Field>
-          <Field label="거래처"><Select name="partnerId" defaultValue={copied?.partnerId??''} required><option value="">선택</option>{recentPartnerIds.length?<optgroup label="최근 사용">{recentPartnerIds.map(id=>data.partners.find(partner=>partner.id===id)).filter(Boolean).map(partner=><option key={partner!.id} value={partner!.id}>{partner!.name}</option>)}</optgroup>:null}<optgroup label="전체 거래처">{data.partners.filter(partner=>!recentPartnerIds.includes(partner.id)).map(p=><option key={p.id} value={p.id}>{p.name}</option>)}</optgroup></Select></Field></>}
-          <Field label="수량"><Input name="quantity" defaultValue={copied?.quantity} inputMode="decimal" pattern="[0-9]+(\.[0-9]{1,4})?" required/></Field><Field label="단가"><Input name="unitPrice" defaultValue={copied?.unitPrice} inputMode="decimal" pattern="[0-9]+(\.[0-9]{1,4})?" required/></Field>
-          <Field label="거래일"><Input name="date" type="date" defaultValue={today} required/></Field><Field label="지급예정일"><Input name="dueDate" type="date" defaultValue={today} required/></Field>
-          <Field label="기기 보관 메모"><Input name="memo" defaultValue={copied?.memo} maxLength={1000}/></Field><Field label="원본 증빙 (선택)" hint={DOCUMENT_HELP}><FilePicker name="file" multiple accept={DOCUMENT_ACCEPT}/></Field>
+          <Field label="거래처"><Select name="partnerId" defaultValue={copied?.partnerId??''} required><option value="">선택</option>{recentPartnerIds.length?<optgroup label="최근 사용">{recentPartnerIds.map(id=>data.partners.find(partner=>partner.id===id)).filter(Boolean).map(partner=><option key={partner!.id} value={partner!.id}>{partner!.name}</option>)}</optgroup>:null}<optgroup label="전체 거래처">{data.partners.filter(partner=>!recentPartnerIds.includes(partner.id)).map(p=><option key={p.id} value={p.id}>{p.businessNumber?p.name:`${p.name} (번호 없음 · 입고만)`}</option>)}</optgroup></Select></Field></>}
+          <Field label="수량"><Input name="quantity" defaultValue={source?.quantity} inputMode="decimal" pattern="[0-9]+(\.[0-9]{1,4})?" required/></Field><Field label="단가"><Input name="unitPrice" defaultValue={source?.unitPrice} inputMode="decimal" pattern="[0-9]+(\.[0-9]{1,4})?" required/></Field>
+          <AmountPreview/>
+          <Field label="거래일"><Input name="date" type="date" defaultValue={defaultDate} required/></Field><Field label="지급예정일"><Input name="dueDate" type="date" defaultValue={defaultDue} required/></Field>
+          <DueDateShortcuts disabled={pending}/>
+          <Field label="기기 보관 메모"><Input name="memo" defaultValue={source?.memo} maxLength={1000}/></Field><Field label="원본 증빙 (선택)" hint={DOCUMENT_HELP}><FilePicker name="file" multiple accept={DOCUMENT_ACCEPT}/></Field>
           {data.documents.length?<details><summary className="cursor-pointer text-[15px]">이미 보관한 원본 연결</summary><div className="mt-2 max-h-40 space-y-2 overflow-y-auto">{data.documents.map(file=><label key={file.id} className="flex items-start gap-2 break-all text-[15px]"><input name="documentId" type="checkbox" value={file.id} className="mt-1"/>{file.name}</label>)}</div></details>:null}
           <HelpNote label="서버로 보내는 정보">출고를 저장하면 거래 당사자, 합계금액, 거래일, 지급예정일, 정정 관계, 해시만 서버로 보냅니다. 품목·수량·단가·메모·파일은 보내지 않습니다.</HelpNote>
         </>:null}

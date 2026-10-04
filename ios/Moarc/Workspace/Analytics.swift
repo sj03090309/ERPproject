@@ -192,6 +192,16 @@ enum Analytics {
         return events.filter { $0.dueOn >= today && $0.dueOn <= limit }.sorted { $0.dueOn < $1.dueOn }
     }
 
+    /// 국세청 사업자등록번호 검증번호 확인 (웹 lib/business-number.ts 와 같은 계산)
+    static func isValidBusinessNumber(_ value: String) -> Bool {
+        let digits = value.compactMap(\.wholeNumberValue)
+        guard value.count == 10, digits.count == 10, value.allSatisfy(\.isASCIIDigit) else { return false }
+        let weights = [1, 3, 7, 1, 3, 7, 1, 3, 5]
+        var sum = zip(digits.prefix(9), weights).reduce(0) { $0 + $1.0 * $1.1 }
+        sum += (digits[8] * 5) / 10
+        return (10 - sum % 10) % 10 == digits[9]
+    }
+
     static func formatBusinessNumber(_ value: String) -> String {
         guard value.count == 10 else { return value }
         let characters = Array(value)

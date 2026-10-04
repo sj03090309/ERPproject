@@ -29,6 +29,24 @@ function dayOffset(day: string, offset: number) {
   return new Date(Date.parse(`${day}T00:00:00Z`) + offset * 86400000).toISOString().slice(0, 10);
 }
 
+const SEOUL_DAY = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Seoul' });
+
+/** 거래일·지급예정일은 한국 날짜다. UTC 날짜를 쓰면 자정~오전 9시에 '오늘'이 어제가 된다. */
+export function seoulDay(timestamp: number = Date.now()): string {
+  return SEOUL_DAY.format(timestamp);
+}
+
+/** YYYY-MM-DD 에 날짜 수를 더한다. 올바르지 않은 날짜는 그대로 돌려준다. */
+export function shiftDay(day: string, days: number): string {
+  return validDate(day) && Number.isSafeInteger(days) ? dayOffset(day, days) : day;
+}
+
+/** 두 날짜 사이의 날 수(to - from). 둘 중 하나라도 올바르지 않으면 null. */
+export function daysBetween(from: string, to: string): number | null {
+  if (!validDate(from) || !validDate(to)) return null;
+  return Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86400000);
+}
+
 export function inPeriod(day: string, period: Period) {
   return (!period.from || day >= period.from) && (!period.to || day <= period.to);
 }

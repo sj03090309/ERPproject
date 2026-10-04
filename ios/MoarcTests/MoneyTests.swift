@@ -18,6 +18,16 @@ struct MoneyTests {
         #expect(Money.format(Money.sum(["1234567890123.4500", "0.0500"])) == "1,234,567,890,123.5원")
     }
 
+    /// 웹 lib/business-number.ts 와 같은 검증번호 계산 (tests/convenience-helpers.test.mjs 와 같은 예)
+    @Test func businessNumberChecksumMatchesWeb() {
+        for valid in ["9992223331", "8881112222", "1234567891", "2018123454"] {
+            #expect(Analytics.isValidBusinessNumber(valid), "\(valid)")
+        }
+        for invalid in ["9992223332", "0000000001", "123456789", "12345678901", "", "999-22-23331", "١٢٣٤٥٦٧٨٩١"] {
+            #expect(!Analytics.isValidBusinessNumber(invalid), "\(invalid)")
+        }
+    }
+
     @Test func rejectsTrailingNewlineAndUnicodeDigits() {
         #expect(!Money.isAmount("123\n"))
         #expect(!Money.isAmount("١٢٣"))

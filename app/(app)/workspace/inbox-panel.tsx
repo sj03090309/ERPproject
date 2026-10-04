@@ -4,8 +4,8 @@ import Link from 'next/link';
 import { useState } from 'react';
 import { useWorkspaceState } from '@/components/use-workspace-state';
 import { WorkspaceSyncStatus } from '@/components/workspace-sync-status';
-import { Alert, Badge, Card, Select } from '@/components/ui';
-import { companyEvents, confirmationOf, duePeriods, inPeriod } from '@/lib/security/analytics';
+import { Alert, Badge, Card, Select, formatBusinessNumber } from '@/components/ui';
+import { companyEvents, confirmationOf, duePeriods, inPeriod, seoulDay } from '@/lib/security/analytics';
 import { formatRecordAmount } from '@/lib/security/workspace';
 
 export function InboxPanel({ companyId }: { companyId: string }) {
@@ -13,7 +13,8 @@ export function InboxPanel({ companyId }: { companyId: string }) {
   const [filter, setFilter] = useState('all');
   const decisions = new Map((state?.decisions ?? []).map(decision => [decision.event_id, decision]));
   const current = companyEvents(state?.events ?? [], companyId);
-  const upcoming = duePeriods(new Date().toISOString().slice(0, 10)).find(period => period.key === 'week')!;
+  // 지급예정일은 한국 날짜다. 갱신 시각 기준 서울 날짜로 '오늘~7일 후'를 정한다.
+  const upcoming = duePeriods(seoulDay(readAt ?? undefined)).find(period => period.key === 'week')!;
   const tasks = current.flatMap(event => {
     const status = confirmationOf(decisions.get(event.id));
     const base = { id: event.id, date: event.delivered_on, amount: event.amount, party: event.buyer_id === companyId ? event.supplier_number : event.buyer_number };
@@ -30,7 +31,7 @@ export function InboxPanel({ companyId }: { companyId: string }) {
     {!state ? <p role="status">업무 알림을 불러오는 중…</p> : <Card title="확인할 업무" description="현재 거래 상태에 따라 자동으로 정리합니다. 처리된 확인 요청은 다음 갱신 때 목록에서 빠집니다.">
       {state.truncated ? <Alert tone="warn">최근 조회된 1,000건 안에서 표시한 알림입니다.</Alert> : null}
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3"><p className="text-[15px] text-muted">표시 {visible.length}건</p><Select aria-label="업무 알림 종류" value={filter} onChange={event => setFilter(event.target.value)} style={{ width: 'auto' }}><option value="all">전체 알림</option><option value="pending">확인 요청·대기</option><option value="disputed">이의 제기</option><option value="due">다가오는 지급예정일</option></Select></div>
-      <ul className="divide-y divide-line">{visible.map(task => <li key={`${task.kind}:${task.id}`} className="flex flex-wrap items-center justify-between gap-3 py-5"><div className="min-w-0 flex-1"><div className="flex items-center gap-2"><Badge tone={task.kind === 'disputed' ? 'danger' : task.kind === 'due' ? 'accent' : 'warn'}>{task.kind === 'disputed' ? '이의' : task.kind === 'due' ? '일정' : '확인'}</Badge><p className="text-[15px] font-semibold">{task.title}</p></div><p className="mt-2 text-[14px] text-muted">{task.detail}</p><p className="tnum mt-2 text-[13px] text-muted">{task.party} · 거래일 {task.date} · {formatRecordAmount(task.amount)}</p></div><Link prefetch={false} href={task.href} className="inline-flex min-h-11 items-center rounded-lg border border-line px-3 text-[14px] font-semibold text-accent">거래 보기</Link></li>)}</ul>
+      <ul className="divide-y divide-line">{visible.map(task => <li key={`${task.kind}:${task.id}`} className="flex flex-wrap items-center justify-between gap-3 py-5"><div className="min-w-0 flex-1"><div className="flex items-center gap-2"><Badge tone={task.kind === 'disputed' ? 'danger' : task.kind === 'due' ? 'accent' : 'warn'}>{task.kind === 'disputed' ? '이의' : task.kind === 'due' ? '일정' : '확인'}</Badge><p className="text-[15px] font-semibold">{task.title}</p></div><p className="mt-2 text-[14px] text-muted">{task.detail}</p><p className="tnum mt-2 text-[13px] text-muted">{formatBusinessNumber(task.party)} · 거래일 {task.date} · {formatRecordAmount(task.amount)}</p></div><Link prefetch={false} href={task.href} className="inline-flex min-h-11 items-center rounded-lg border border-line px-3 text-[14px] font-semibold text-accent">거래 보기</Link></li>)}</ul>
       {!visible.length ? <p className="py-10 text-center text-[15px] text-muted">현재 확인할 알림이 없습니다.</p> : null}
     </Card>}
   </div>;

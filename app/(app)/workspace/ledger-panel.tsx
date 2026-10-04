@@ -8,13 +8,19 @@ import { safeReturnPath } from '@/lib/security/return-path';
 import { CopyButton } from '@/components/copy-button';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { ConfirmationChart } from '@/components/transaction-charts';
-import { companyEvents, confirmationOf, deliveryFilter, inPeriod } from '@/lib/security/analytics';
-import { Alert, Button, Card, Select, Table, formatDateTime } from '@/components/ui';
+import { companyEvents, confirmationOf, deliveryFilter, inPeriod, seoulDay } from '@/lib/security/analytics';
+import { Alert, Button, Card, Select, Table, formatBusinessNumber, formatDateTime } from '@/components/ui';
 import { workspaceRequest } from '@/lib/security/api';
 import { useWorkspaceState } from '@/components/use-workspace-state';
 import { WorkspaceSyncStatus } from '@/components/workspace-sync-status';
 import type { SecurityEvent } from '@/lib/security/workspace';
 import { formatRecordAmount } from '@/lib/security/workspace';
+import { downloadFile } from '@/lib/local/download';
+import { deliveryListCsv } from '@/lib/security/delivery-export';
+
+/** 이용 기록 한 번 조회 건수 (DB secure_workspace 의 audit 작업 limit 200 과 같은 값) */
+const AUDIT_PAGE_SIZE = 200;
+const DECISION_LABEL: Record<string, string> = { accepted: '거래 사실 확인', amount: '금액 이의', date: '날짜 이의', not_received: '미수령', other: '기타 이의' };
 
 /** 서버 감사 기록의 행위 코드를 사람이 읽는 말로. 모르는 코드는 그대로 보여 준다. */
 const AUDIT_ACTION_LABEL: Record<string, string> = {
@@ -47,7 +53,8 @@ export function LedgerPanel({ companyId, userId, view, companySide }: { companyI
     writePreference(filterKey, safe ?? null);
   }, [filterQuery, filterKey, router, view]);
   const { state, readAt, phase, error, refresh } = useWorkspaceState(companyId, view !== 'audit');
-  const [logs, setLogs] = useState<SecurityEvent[]>([]);
+  const [logs, setLogs] = useState<SecurityEvent[] | null>(null);
+  const [moreLogs, setMoreLogs] = useState(false);
   const [notice, setNotice] = useState('');
   const [pending, start] = useTransition();
 
@@ -58,6 +65,7 @@ export function LedgerPanel({ companyId, userId, view, companySide }: { companyI
       .then((result) => {
         if (!active) return;
         setLogs(result);
+        setMoreLogs(result.length >= AUDIT_PAGE_SIZE);
       })
       .catch(() => {
         if (active) setNotice('자료를 불러오지 못했습니다. 추가 인증과 보안 게이트웨이 상태를 확인해 주세요.');
@@ -82,7 +90,7 @@ export function LedgerPanel({ companyId, userId, view, companySide }: { companyI
         {notice ? <Alert tone="danger">{notice}</Alert> : null}
         <Card title="접근과 변경 이력" description="서버가 검증한 행위와 기기가 보고한 행위를 구분해 기록합니다. 로컬 파일 열람은 기기 보고이며 독립적으로 증명한 사실이 아닙니다.">
           <Table head={<><th>시각</th><th>한 일</th><th>누가</th><th>검증값</th></>}>
-            {logs.map((log) => (
+            {(logs ?? []).map((log) => (
               <tr key={log.id}>
                 <td className="tnum whitespace-nowrap">{formatDateTime(log.occurred_at)}</td>
                 <td>{AUDIT_ACTION_LABEL[log.action] ?? log.action}</td>
@@ -91,10 +99,15 @@ export function LedgerPanel({ companyId, userId, view, companySide }: { companyI
               </tr>
             ))}
           </Table>
-          {logs.length >= 200 ? (
+          {logs === null && !notice ? <p role="status" className="py-6 text-center text-[14px] text-muted">이용 기록을 불러오는 중…</p> : null}
+          {logs?.length === 0 ? <p className="py-6 text-center text-[14px] text-muted">아직 기록이 없습니다.</p> : null}
+          {logs?.length && moreLogs ? (
             <Button className="mt-3" disabled={pending} onClick={() => run(async () => {
               const rows = await workspaceRequest<SecurityEvent[]>('audit', { beforeId: String(logs.at(-1)!.id) });
-              setLogs([...logs, ...rows]);
+              // 마지막 쪽이면 더 보기 버튼을 거둔다. 같은 기록이 겹쳐 오더라도 한 번만 보여 준다.
+              const seen = new Set(logs.map((log) => log.id));
+              setLogs([...logs, ...rows.filter((row) => !seen.has(row.id))]);
+              setMoreLogs(rows.length >= AUDIT_PAGE_SIZE);
             })}>이전 이력 더 보기</Button>
           ) : null}
         </Card>
@@ -123,14 +136,19 @@ export function LedgerPanel({ companyId, userId, view, companySide }: { companyI
         <Card title="상대방 거래 확인" description="품목·수량·단가·원본 파일은 포함하지 않습니다. 금액과 날짜가 다르면 확인 대신 이의를 기록해 주세요.">
           <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
             <p className="text-[14px] text-muted" role="status">{filter.from || filter.to ? `납품일 ${filter.from ?? '전체'} ~ ${filter.to ?? '전체'} · ` : ''}{filter.confirmation ? `${statusLabels[filter.confirmation]} · ` : ''}표시 {visible.length}건 / 조회 {current.length}건</p>
-            {filtered ? <Link prefetch={false} className="inline-flex min-h-11 items-center text-[14px] text-accent" href="/deliveries" onClick={() => writePreference(filterKey, null)}>필터 해제</Link> : null}
+            <div className="flex flex-wrap items-center gap-3">
+              {filtered ? <Link prefetch={false} className="inline-flex min-h-11 items-center text-[14px] text-accent" href="/deliveries" onClick={() => writePreference(filterKey, null)}>필터 해제</Link> : null}
+              <Button type="button" size="sm" variant="secondary" disabled={!visible.length} onClick={() => downloadFile(
+                new Blob([deliveryListCsv(visible, decisions, companyId)], { type: 'text/csv;charset=utf-8' }), `거래목록-${seoulDay()}.csv`,
+              )}>엑셀용 목록 내려받기</Button>
+            </div>
           </div>
           <DataTable storageKey={`moarc:table:v1:${companyId}:${userId}:deliveries`} head={<><th>거래일·당사자</th><th>금액·만기</th><th>확인</th><th>작업</th></>}>
             {visible.map((event) => {
               const decision = decisions.get(event.id);
               return (
                 <tr key={event.id}>
-                  <td>{event.delivered_on}<p className="text-[13px]">{event.supplier_number} → {event.buyer_number}</p><CopyButton value={event.id} label="거래번호" />{event.previous_id ? <p className="text-[13px] text-muted">이전 기록의 {event.reason_code === 'cancellation' ? '취소' : '정정'}</p> : null}</td>
+                  <td>{event.delivered_on}<p className="tnum text-[13px]">{formatBusinessNumber(event.supplier_number)} → {formatBusinessNumber(event.buyer_number)}</p><CopyButton value={event.id} label="거래번호" />{event.previous_id ? <p className="text-[13px] text-muted">이전 기록의 {event.reason_code === 'cancellation' ? '취소' : '정정'}</p> : null}</td>
                   <td><span className="inline-flex items-center gap-1">{formatRecordAmount(event.amount)}<CopyButton value={event.amount} label="금액" compact /></span><p className="text-[13px]">{event.due_on}</p></td>
                   <td>{decision?.decision === 'confirmed' ? '확인 완료' : decision?.decision === 'disputed' ? '이의 제기' : '확인 대기'}</td>
                   <td>{!decision && event.buyer_id === companyId ? (
@@ -138,6 +156,9 @@ export function LedgerPanel({ companyId, userId, view, companySide }: { companyI
                       submitEvent.preventDefault();
                       const form = new FormData(submitEvent.currentTarget);
                       const value = String(form.get('decision'));
+                      // 확인·이의는 고칠 수 없는 기록이다(웹·iOS 같은 확인 절차). 금액과 날짜를 한 번 더 보여 주고 확인받는다.
+                      const accepted = value === 'accepted';
+                      if (!window.confirm(`${accepted ? '거래 사실을 확인할까요?' : `'${DECISION_LABEL[value] ?? '이의'}'를 기록할까요?`}\n\n${formatRecordAmount(event.amount)} · 납품 ${event.delivered_on}\n공급기업 ${formatBusinessNumber(event.supplier_number)}\n\n기록 후에는 수정할 수 없습니다.`)) return;
                       run(async () => {
                         await workspaceRequest('decide', {
                           eventId: event.id,

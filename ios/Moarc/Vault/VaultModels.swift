@@ -15,6 +15,8 @@ enum VaultLimits {
     static let maxBatchBytes = 40 * 1024 * 1024
     static let maxAttachmentsPerTransaction = 20
     static let maxManifestBytes = 64 * 1024 * 1024
+    /// 기기 작업 기록 상한 (웹 VAULT_ACTIVITY_LIMIT 와 같은 값). 넘으면 보관함을 열 수 없으므로 저장할 때 최근 기록만 남긴다.
+    static let maxActivity = 100_000
 }
 
 enum VaultPatterns {
@@ -317,7 +319,7 @@ struct VaultManifest: Sendable, Equatable {
             guard imports.allSatisfy({ $0.objectKeys != nil }) else { throw VaultFormatError(field: "imports") }
         }
         legacy = try reader.array("legacy", max: 20).map { try LegacyEntry(json: $0, allowBytes: allowBytes) }
-        activity = try reader.array("activity", max: 100_000).map(ActivityEntry.init(json:))
+        activity = try reader.array("activity", max: VaultLimits.maxActivity).map(ActivityEntry.init(json:))
     }
 
     var json: JSONValue {

@@ -7,6 +7,8 @@ import { importBatchSchema } from './import-schema.ts';
 import { backupReaderFromFiles, disconnectCompanyFolder, mirrorEncryptedVaultToCompanyFolder, mirrorEnvelopeToCompanyFolder, type CompanyFolderBackupReader, type MirrorResult } from './company-folder.ts';
 
 const text = z.string().max(1000);
+/** 기기 작업 기록(activity) 보관 상한. 넘기면 저장이 거부되므로 화면은 최근 기록만 남긴다(iOS 같은 값). */
+export const VAULT_ACTIVITY_LIMIT = 100000;
 export const localItemSchema = z.strictObject({ id: z.uuid(), name: text.min(1), code: text, unit: text, spec: text });
 export const localPartnerSchema = z.strictObject({ id: z.uuid(), name: text.min(1), businessNumber: z.string().regex(/^(\d{10})?$/), contact: text, terms: text });
 export const attachmentSchema = z.strictObject({
@@ -29,7 +31,7 @@ export const vaultDataSchema = z.strictObject({
   imports: z.array(importBatchSchema).max(1000).default([]),
   // Original legacy payloads remain inside the encrypted device vault.
   legacy: z.array(z.object({ exportId: z.uuid(), payloadHash: z.string(), payload: z.unknown(), blobs: z.array(attachmentSchema) })).max(20),
-  activity: z.array(z.object({ at: z.iso.datetime(), action: text, id: z.string().optional() })).max(100000),
+  activity: z.array(z.object({ at: z.iso.datetime(), action: text, id: z.string().optional() })).max(VAULT_ACTIVITY_LIMIT),
 });
 export type VaultData = z.infer<typeof vaultDataSchema>;
 export type LocalTransaction = z.infer<typeof localTransactionSchema>;
@@ -148,8 +150,9 @@ async function openObject(object:EncryptedVaultObject,key:CryptoKey,companyId:st
   if(bytes.length!==object.size||await sha256Hex(bytes)!==object.hash)throw new Error('원본 파일 해시가 일치하지 않습니다.');
   return bytesToBase64(bytes);
 }
+/** 호출하는 쪽(saveStoredVault)이 저장할 원본을 검증한 뒤에만 부른다. */
 async function sealManifest(data:VaultData,key:CryptoKey,salt:string,revision:number):Promise<EnvelopeV2>{
-  vaultDataSchema.parse(data);await verifyAttachments(data);
+  vaultDataSchema.parse(data);
   const manifest=manifestOf(data);const plain=new TextEncoder().encode(JSON.stringify(manifest));
   if(plain.length>64*1024*1024)throw new Error('보관함 목록이 64MB를 넘습니다. 오래된 작업 기록을 별도 보관해 주세요.');
   const keyId=await keyIdForSalt(salt);const iv=random(12);
@@ -298,9 +301,12 @@ export async function openStoredVault(namespace:string,companyId:string,passphra
   return openV2(stored,await readStoredObjects(namespace,stored),companyId,passphrase);
 }
 export async function saveStoredVault(namespace:string,data:VaultData,current:Pick<OpenVault,'key'|'envelope'>,expectedRevision:number|null,options:{rewriteObjects?:boolean;skipMirror?:boolean;minimumRevision?:number}={}):Promise<{vault:OpenVault;mirror:MirrorResult}>{
-  vaultDataSchema.parse(data);await verifyAttachments(data);
+  vaultDataSchema.parse(data);
   if(options.minimumRevision!==undefined&&(!Number.isSafeInteger(options.minimumRevision)||options.minimumRevision<0))throw new Error('보관함 변경번호가 올바르지 않습니다.');
   const revision=Math.max(expectedRevision===null?0:expectedRevision+1,options.minimumRevision??0);const keyId=await keyIdForSalt(current.envelope.salt);
+  // 이미 기기에 저장된(저장할 때 해시를 검증한) 원본은 다시 해싱하지 않는다. 새로 봉인하는 원본만
+  // sealObject 가 해시·크기를 검증한다. 예전에는 저장할 때마다 모든 원본을 두 번씩 해싱해,
+  // 원본이 쌓일수록 품목 하나를 추가해도 수 초씩 걸렸다.
   const files=uniqueAttachments(data);const hashes=files.map(file=>file.hash);const existing=options.rewriteObjects?new Map<string,EncryptedVaultObject>():await readStoredObjectMap(namespace,keyId,hashes);
   const created=await Promise.all(files.filter(file=>!existing.has(file.hash)).map(file=>sealObject(file,current.key,data.companyId,keyId)));
   const envelope=await sealManifest(data,current.key,current.envelope.salt,revision);

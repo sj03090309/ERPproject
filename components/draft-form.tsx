@@ -85,6 +85,8 @@ export function DraftForm({ scope, encryptionKey, onSubmit, children, onValuesCh
       else control.value = values[0] ?? '';
     }
     setAvailable(null); changed();
+    // 값만 바꾼 것이라 입력 이벤트가 없다. 금액 미리보기처럼 폼을 듣는 요소가 다시 읽도록 알린다.
+    formRef.current.dispatchEvent(new Event('input'));
   }
   return <form ref={formRef} data-draft-form="true" method="dialog" onInputCapture={event => { const target = event.target; if (target instanceof HTMLInputElement || target instanceof HTMLSelectElement) target.setCustomValidity(''); }} onSubmit={onSubmit} onChange={changed} className="space-y-3">
     {available ? <div className="rounded-xl border border-accent/20 bg-accent-soft p-3 text-[14px]"><p>이전에 작성하던 내용이 있습니다.</p><div className="mt-2 flex gap-2"><Button type="button" size="sm" onClick={restore}>이어서 작성</Button><Button type="button" size="sm" variant="secondary" onClick={() => { void removeDraft(scope).then(() => setAvailable(null)).catch(() => setStatus('임시 내용을 삭제하지 못했습니다.')); }}>임시 내용 삭제</Button></div></div> : null}

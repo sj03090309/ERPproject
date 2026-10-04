@@ -1,4 +1,5 @@
 import SwiftUI
+import UniformTypeIdentifiers
 
 /// 상대방 거래 확인 목록 (ledger-panel 의 deliveries 화면)
 struct DeliveriesView: View {
@@ -65,6 +66,15 @@ struct DeliveriesView: View {
         .navigationTitle("거래 확인")
         .navigationDestination(for: LedgerEvent.self) { DeliveryDetailView(event: $0, profile: profile) }
         .toolbar {
+            ToolbarItem(placement: .topBarLeading) {
+                // 웹 '엑셀용 목록 내려받기'와 같은 파일. 지금 보이는(필터·검색 적용) 목록만 담는다.
+                ShareLink(item: DeliveryListFile(events: visible, decisions: decisions, companyId: profile.company.id),
+                          preview: SharePreview("거래 목록 (엑셀용 CSV)")) {
+                    Label("엑셀용 목록", systemImage: "square.and.arrow.up")
+                }
+                .disabled(visible.isEmpty)
+                .accessibilityIdentifier("deliveries.export")
+            }
             if !profile.isBuyer {
                 ToolbarItem(placement: .primaryAction) {
                     NavigationLink { SubmissionView(profile: profile) } label: { Label("제출 자료", systemImage: "doc.zipper") }
@@ -268,5 +278,46 @@ struct HashRow: View {
         }
         .buttonStyle(.plain)
         .accessibilityHint("값을 복사합니다")
+    }
+}
+
+/// 거래 확인 목록을 엑셀에서 열 수 있는 CSV 로 (웹 lib/security/delivery-export.ts 와 같은 열·규칙).
+/// 서버가 아는 최소정보만 담고, 공유할 때 기기 임시 폴더에 만들어 로그인·로그아웃 때 지운다.
+struct DeliveryListFile: Transferable, Sendable {
+    let events: [LedgerEvent]
+    let decisions: [String: Decision]
+    let companyId: String
+
+    static var transferRepresentation: some TransferRepresentation {
+        FileRepresentation(exportedContentType: .commaSeparatedText) { file in
+            let directory = FileManager.default.temporaryDirectory.appending(path: "list-export", directoryHint: .isDirectory)
+            try? FileManager.default.removeItem(at: directory)
+            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+            let url = directory.appending(path: "거래목록-\(CalendarDay.today()).csv")
+            try Data(file.csv.utf8).write(to: url, options: [.atomic, .completeFileProtection])
+            return SentTransferredFile(url)
+        }
+    }
+
+    var csv: String {
+        let header = ["거래번호", "구분", "공급기업 사업자번호", "구매기업 사업자번호", "금액(원)", "납품일", "지급예정일", "기록 종류", "확인 상태", "확인 사유", "확인 시각", "원본 수"]
+        let rows = events.map { event -> [String] in
+            let decision = decisions[event.id]
+            let change = switch event.reasonCode { case .initial: "최초"; case .correction: "정정"; case .cancellation: "취소" }
+            return [
+                event.id, event.supplierId == companyId ? "매출" : "매입", event.supplierNumber, event.buyerNumber, event.amount,
+                event.deliveredOn, event.dueOn, change, Confirmation(decision).label,
+                decision.map { DecisionReason(rawValue: $0.reasonCode)?.label ?? $0.reasonCode } ?? "",
+                decision?.decidedAt ?? "", String(event.evidenceHashes.count),
+            ]
+        }
+        return "\u{FEFF}" + ([header] + rows).map { $0.map(Self.cell).joined(separator: ",") }.joined(separator: "\r\n") + "\r\n"
+    }
+
+    /// 표 프로그램이 수식으로 실행하지 않도록 =,+,-,@ 와 제어문자로 시작하는 칸 앞에 ' 를 붙인다.
+    static func cell(_ value: String) -> String {
+        let safe = value.first.map { "=+-@\t\r".contains($0) } == true ? "'" + value : value
+        return safe.contains(where: { $0 == "\"" || $0 == "," || $0 == "\r" || $0 == "\n" })
+            ? "\"" + safe.replacingOccurrences(of: "\"", with: "\"\"") + "\"" : safe
     }
 }

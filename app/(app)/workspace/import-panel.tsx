@@ -2,11 +2,11 @@
 import { useEffect, useRef, useState } from 'react';
 import { FilePicker } from '@/components/file-picker';
 import { useUnsavedChanges } from '@/components/use-unsaved-changes';
-import { Alert, Button, Card, Field, Input, Select, Table } from '@/components/ui';
+import { Alert, Button, Card, Field, Input, Select, Table, formatBusinessNumber } from '@/components/ui';
 import { readImport, prepareImport, suggestMapping, type correctImportedRow, type ImportSource } from '@/lib/local/imports';
 import type { ImportBatch, ImportMapping } from '@/lib/local/import-schema';
 import type { Attachment, VaultData } from '@/lib/local/vault';
-import type { PublicRecord } from '@/lib/security/workspace';
+import { formatRecordAmount, type PublicRecord } from '@/lib/security/workspace';
 import { HelpNote } from '@/components/help-text';
 
 type Props={data:VaultData; existing:()=>Promise<PublicRecord[]>; save:(batch:ImportBatch,file:Attachment)=>Promise<void>; publish:(batchId:string,rowId:string)=>Promise<void>; correct:(batchId:string,rowId:string,input:Parameters<typeof correctImportedRow>[3])=>Promise<void>; select:(batchId:string,rowId:string,included:boolean)=>Promise<void>};
@@ -57,7 +57,7 @@ export function ImportPanel({data,existing,save,publish,select,correct}:Props){
     </Card>
     {preview&&source?<Card title="등록 전 확인" description="사업자번호·합계금액·거래일·만기일과 검증용 해시만 서버에 전달됩니다. 원본의 거래번호와 상세 열은 기기에 남습니다.">
       <p className="mb-3">등록 가능 {preview.rows.filter(r=>r.status==='pending'||r.status==='held').length}건 · 확인 필요 {preview.rows.filter(r=>r.status==='blocked').length}건</p>
-      <Table head={<><th>등록 선택</th><th>원본 행</th><th>거래번호 (기기 보관)</th><th>사업자번호</th><th>합계금액</th><th>거래일 / 만기일</th><th>검사 결과</th></>}>{preview.rows.slice(page*50,(page+1)*50).map(row=><tr key={row.id}><td><input type="checkbox" aria-label={`${row.rowNumber}행 등록 선택`} disabled={busy||row.status==='blocked'} checked={row.status==='pending'} onChange={e=>{const included=e.target.checked;setPreview({...preview,rows:preview.rows.map(r=>r.id===row.id?{...r,status:included?'pending':'held'}:r)});}}/></td><td>{row.rowNumber}</td><td>{row.cells[preview.mapping.invoice]}</td><td>{row.record?.buyerNumber??'확인 필요'}</td><td>{row.record?.amount??'확인 필요'}</td><td>{row.record?.deliveredOn}<br/>{row.record?.dueOn}</td><td>{row.issues.join(' ')||(row.status==='held'?'등록 보류':'등록 가능')}</td></tr>)}</Table>
+      <Table head={<><th>등록 선택</th><th>원본 행</th><th>거래번호 (기기 보관)</th><th>사업자번호</th><th>합계금액</th><th>거래일 / 만기일</th><th>검사 결과</th></>}>{preview.rows.slice(page*50,(page+1)*50).map(row=><tr key={row.id}><td><input type="checkbox" aria-label={`${row.rowNumber}행 등록 선택`} disabled={busy||row.status==='blocked'} checked={row.status==='pending'} onChange={e=>{const included=e.target.checked;setPreview({...preview,rows:preview.rows.map(r=>r.id===row.id?{...r,status:included?'pending':'held'}:r)});}}/></td><td>{row.rowNumber}</td><td>{row.cells[preview.mapping.invoice]}</td><td className="tnum">{row.record?formatBusinessNumber(row.record.buyerNumber):'확인 필요'}</td><td className="tnum">{row.record?formatRecordAmount(row.record.amount):'확인 필요'}</td><td>{row.record?.deliveredOn}<br/>{row.record?.dueOn}</td><td>{row.issues.join(' ')||(row.status==='held'?'등록 보류':'등록 가능')}</td></tr>)}</Table>
       <div className="my-3 flex items-center gap-3"><Button variant="secondary" disabled={busy||page===0} onClick={()=>setPage(page-1)}>이전 50건</Button><span>{page+1} / {Math.ceil(preview.rows.length/50)}</span><Button variant="secondary" disabled={busy||(page+1)*50>=preview.rows.length} onClick={()=>setPage(page+1)}>다음 50건</Button></div>
       <Button disabled={busy||!preview.rows.some(r=>r.status==='pending')} onClick={()=>void run(async()=>{await save(preview,source.file);if(alive.current){setPreview(null);setSource(null);setNotice('검사 결과와 원본을 기기에 암호화해 보관했습니다. 아래에서 최소정보 등록을 시작하세요.');}})}>검사 결과를 기기에 보관</Button>
     </Card>:null}

@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { ConfirmationChart, DeliveryTrend } from '@/components/transaction-charts';
-import { companyEvents } from '@/lib/security/analytics';
+import { companyEvents, seoulDay } from '@/lib/security/analytics';
 import { NavigationIcon } from '@/components/navigation-icon';
 import { useWorkspaceState } from '@/components/use-workspace-state';
 import { WorkspaceSyncStatus } from '@/components/workspace-sync-status';
@@ -117,7 +117,7 @@ export function RoleDashboard({ companyId, companyType, role }: Props) {
   const waiting = related.filter((event) => !decisions.has(event.id));
   const disputed = related.filter((event) => decisions.get(event.id)?.decision === 'disputed');
   const needsEvidence = related.filter((event) => event.reason_code !== 'cancellation' && event.evidence_hashes.length === 0);
-  const today = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Seoul' }).format(readAt);
+  const today = seoulDay(readAt);
   const readyForSubmission = related.filter((event) => receivableReadiness(event, decisions.get(event.id), today).ready);
   const recentEvents = related.slice(0, 6);
   const count = (value: number) => `${value.toLocaleString('ko-KR')}건`;

@@ -1,11 +1,12 @@
 'use client';
 
+import Link from 'next/link';
 import { useMemo, useState, useTransition } from 'react';
 import { useWorkspaceState } from '@/components/use-workspace-state';
 import { WorkspaceSyncStatus } from '@/components/workspace-sync-status';
-import { Alert, Badge, Button, Card, Stat, Table } from '@/components/ui';
+import { Alert, Badge, Button, Card, Stat, Table, formatBusinessNumber } from '@/components/ui';
 import { DueChart } from '@/components/transaction-charts';
-import { aggregatePeriods, companyEvents, duePeriods, inPeriod } from '@/lib/security/analytics';
+import { aggregatePeriods, companyEvents, duePeriods, inPeriod, seoulDay } from '@/lib/security/analytics';
 import { downloadFile } from '@/lib/local/download';
 import { workspaceRequest } from '@/lib/security/api';
 import {
@@ -19,10 +20,6 @@ import {
   type LedgerEvent,
   type WorkspaceState,
 } from '@/lib/security/workspace';
-
-function todayInKorea(timestamp: number) {
-  return new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Seoul' }).format(timestamp);
-}
 
 function collectLineage(event: LedgerEvent, events: LedgerEvent[]): LedgerEvent[] {
   const byId = new Map(events.map((row) => [row.id, row]));
@@ -49,14 +46,14 @@ const packageFiles = [
   ['위변조 확인', '파일 목록', '파일이 바뀌지 않았는지 확인하는 값'],
 ] as const;
 
-export function FinancePanel({ companyId, isAdmin }: { companyId: string; isAdmin: boolean }) {
+export function FinancePanel({ companyId, isAdmin, companySide }: { companyId: string; isAdmin: boolean; companySide: 'supplier' | 'buyer' }) {
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [dueFilter, setDueFilter] = useState<string | null>(null);
   const [notice, setNotice] = useState<{ tone: 'ok' | 'danger'; text: string } | null>(null);
   const [pending, start] = useTransition();
   const { state, readAt, phase, error, refresh } = useWorkspaceState(companyId, !pending);
   const [referenceTime] = useState(() => Date.now());
-  const today = todayInKorea(readAt ?? referenceTime);
+  const today = seoulDay(readAt ?? referenceTime);
 
   const supplierEvents = useMemo(() => companyEvents(state?.events ?? [], companyId, 'supplier'), [state, companyId]);
   const decisions = useMemo(
@@ -110,7 +107,7 @@ export function FinancePanel({ companyId, isAdmin }: { companyId: string; isAdmi
         const latest = await workspaceRequest<WorkspaceState>('state');
         const latestDecisions = new Map(latest.decisions.map(decision => [decision.event_id, decision]));
         const selectedCurrent = companyEvents(latest.events, companyId, 'supplier').filter(event => selected.has(event.id));
-        const exportDay = todayInKorea(Date.now());
+        const exportDay = seoulDay();
         if (selectedCurrent.length !== selected.size || selectedCurrent.some(event => !receivableReadiness(event, latestDecisions.get(event.id), exportDay).ready)) {
           setSelected(new Set());
           throw new Error('선택한 거래의 상태가 바뀌었습니다. 최신 현황을 확인하고 다시 선택해 주세요.');
@@ -135,6 +132,16 @@ export function FinancePanel({ companyId, isAdmin }: { companyId: string; isAdmi
         setNotice({ tone: 'danger', text: error instanceof Error ? error.message : '제출 묶음을 만들지 못했습니다.' });
       }
     });
+  }
+
+  // 제출 자료는 납품한 쪽(공급기업)이 만든다. 구매기업에는 빈 표 대신 할 수 있는 일을 알려 준다.
+  if (companySide === 'buyer' && state && !supplierEvents.length) {
+    return (
+      <Card title="제출 자료는 공급기업이 만듭니다">
+        <p className="text-[15px] leading-6">구매기업은 받은 거래를 확인하거나 이의를 남기면 됩니다. 확인한 거래는 공급기업의 제출 자료에 ‘상대방 확인 완료’로 들어갑니다.</p>
+        <Link prefetch={false} href="/deliveries?confirmation=pending" className="mt-4 inline-flex min-h-12 items-center rounded-[10px] border border-accent bg-accent px-5 text-[16px] font-semibold text-accent-foreground hover:bg-accent-hover">확인할 거래 보기</Link>
+      </Card>
+    );
   }
 
   if (!state) {
@@ -183,8 +190,8 @@ export function FinancePanel({ companyId, isAdmin }: { companyId: string; isAdmi
             const readiness = readinessByEvent.get(event.id)!;
             return (
               <tr key={event.id}>
-                <td><input type="checkbox" aria-label={`${event.id} 제출 선택`} checked={selected.has(event.id)} disabled={!readiness.ready || pending || !isAdmin} onChange={(change) => choose(event.id, change.target.checked)} /></td>
-                <td>{event.delivered_on}<p>{event.supplier_number} → {event.buyer_number}</p><p className="text-[13px] text-muted">원본 {event.evidence_hashes.length}개</p></td>
+                <td><input type="checkbox" aria-label={`${event.delivered_on} ${formatRecordAmount(event.amount)} 거래 제출 선택`} checked={selected.has(event.id)} disabled={!readiness.ready || pending || !isAdmin} onChange={(change) => choose(event.id, change.target.checked)} /></td>
+                <td>{event.delivered_on}<p className="tnum">{formatBusinessNumber(event.buyer_number)}</p><p className="text-[13px] text-muted">원본 {event.evidence_hashes.length}개</p></td>
                 <td>{formatRecordAmount(event.amount)}<p className="text-[13px]">{event.due_on}</p></td>
                 <td><Badge tone={readiness.ready ? 'ok' : readiness.code === 'disputed' ? 'danger' : 'warn'}>{readiness.label}</Badge>{readiness.ready ? null : <p className="mt-1 max-w-sm text-[13px] text-muted">{readiness.detail}</p>}</td>
               </tr>
