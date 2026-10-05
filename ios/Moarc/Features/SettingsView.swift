@@ -43,6 +43,8 @@ struct SettingsView: View {
                     if let exportURL {
                         ShareLink(item: exportURL) { Label("백업 파일 저장·공유", systemImage: "square.and.arrow.up") }
                     }
+                    NavigationLink { PassphraseChangeView() } label: { Label("암구문 바꾸기", systemImage: "key") }
+                        .accessibilityIdentifier("settings.passphrase")
                     Button("보관함 잠그기") { vault.lock() }
                 } else {
                     Text("장부 탭에서 보관함을 열면 백업과 생체 인증 설정을 바꿀 수 있습니다.").font(.footnote).foregroundStyle(Color.moarcMuted)
@@ -309,6 +311,65 @@ struct MembersView: View {
                 await load()
             } catch {
                 notice = (AppError.describe(error), .danger)
+            }
+        }
+    }
+}
+
+/// 기기 보관함 암구문 바꾸기 (웹 장부의 '비밀번호 바꾸기'와 같은 동작). 퇴사자처럼 예전 암구문을 아는 사람이 있을 때 쓴다.
+struct PassphraseChangeView: View {
+    @Environment(VaultSession.self) private var vault
+    @State private var current = ""
+    @State private var next = ""
+    @State private var confirmation = ""
+    @State private var pending = false
+    @State private var error: String?
+    @State private var done = false
+
+    var body: some View {
+        Form {
+            Section {
+                SecureField("지금 암구문", text: $current).accessibilityIdentifier("passphrase.current")
+                SecureField("새 암구문 (16자 이상)", text: $next).accessibilityIdentifier("passphrase.next")
+                SecureField("새 암구문 다시 입력", text: $confirmation).accessibilityIdentifier("passphrase.confirm")
+            } footer: {
+                Text("이 기기의 보관함을 새 암구문으로 다시 잠그고, 예전 암구문으로 열리던 사본은 지웁니다. 이미 만든 백업 파일과 다른 기기의 보관함은 바뀌지 않습니다. Face ID 열기는 다시 켜야 합니다.")
+            }
+            if let error { Section { NoticeBox(text: error, tone: .danger) }.listRowBackground(Color.clear) }
+            if done {
+                Section {
+                    NoticeBox(text: "암구문을 바꿨습니다. 설정에서 새 암호화 백업 파일을 만들고, 예전 백업 파일은 지워 주세요.", tone: .ok)
+                        .accessibilityIdentifier("passphrase.done")
+                }.listRowBackground(Color.clear)
+            }
+            Section {
+                Button(action: submit) {
+                    if pending { ProgressView() } else { Text("새 암구문으로 바꾸기") }
+                }
+                .disabled(pending || current.isEmpty || next.isEmpty || confirmation.isEmpty)
+                .accessibilityIdentifier("passphrase.submit")
+            }
+        }
+        .scrollContentBackground(.hidden)
+        .moarcScreen()
+        .navigationTitle("암구문 바꾸기")
+        .navigationBarTitleDisplayMode(.inline)
+    }
+
+    private func submit() {
+        guard next == confirmation else { error = "새 암구문 두 개가 일치하지 않습니다."; return }
+        let (old, new) = (current, next)
+        current = ""; next = ""; confirmation = ""
+        pending = true
+        error = nil
+        done = false
+        Task {
+            defer { pending = false }
+            do {
+                try await vault.changePassphrase(current: old, next: new)
+                done = true
+            } catch {
+                self.error = AppError.describe(error)
             }
         }
     }

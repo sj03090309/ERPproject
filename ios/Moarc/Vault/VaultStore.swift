@@ -98,6 +98,17 @@ actor VaultStore {
         collectGarbage(keyId: envelope.keyId, keep: keep)
     }
 
+    /// 암구문 변경: 새 키로 봉인한 원본을 목록보다 먼저 하나씩 기록한다(모든 원본을 메모리에 올리지 않는다).
+    /// 목록 commit 전에 중단되면 다음 commit 의 collectGarbage 가 쓰이지 않는 새 키 사본을 지운다.
+    func writeObject(_ object: EncryptedObject) throws {
+        try prepareDirectories()
+        do {
+            try object.json.serialized.write(to: objectURL(keyId: object.keyId, hash: object.hash), options: [.atomic, .completeFileProtection])
+        } catch {
+            throw Failure.storage
+        }
+    }
+
     /// 백업 내보내기: 웹과 같은 napum-vault-backup-v2 단일 JSON 을 임시 파일로 만든다.
     func exportBackup(to url: URL) throws {
         guard case .v2(let envelope)? = try loadEnvelope() else { throw Failure.missing }

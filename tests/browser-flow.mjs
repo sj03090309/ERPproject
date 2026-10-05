@@ -339,6 +339,22 @@ try{
   await ledgerMenu.getByRole('link',{name:'품목',exact:true}).click();await page.waitForURL('**/items');
   await gateTitle.waitFor();
   assert.equal(await page.getByRole('button',{name:'백업 파일 받기',exact:true}).count(),0,'A locked ledger reopened on navigation');
+  // 장부 비밀번호 바꾸기: 바꾼 뒤에는 새 비밀번호로만 열린다. 뒤 단계가 같은 비밀번호를 쓰므로 원래대로 되돌린다.
+  async function changeLedgerPassphrase(from,to){
+    await page.getByRole('button',{name:'비밀번호 바꾸기',exact:true}).click();
+    await page.getByLabel('지금 장부 비밀번호',{exact:true}).fill(from);
+    await page.getByLabel('새 장부 비밀번호',{exact:true}).fill(to);await page.getByLabel('새 장부 비밀번호 다시 입력',{exact:true}).fill(to);
+    await page.getByRole('button',{name:'새 비밀번호로 바꾸기',exact:true}).click();
+    await page.getByText('장부 비밀번호를 바꿨어요.',{exact:false}).waitFor();
+  }
+  const changedPassphrase='changed-ledger-passphrase-2026!';
+  await unlock();await changeLedgerPassphrase('local-only-private-passphrase-2026!',changedPassphrase);
+  await page.getByRole('button',{name:'잠그기',exact:true}).click();await gateTitle.waitFor();
+  await page.getByLabel('장부 비밀번호',{exact:true}).fill('local-only-private-passphrase-2026!');await page.getByRole('button',{name:'장부 열기',exact:true}).click();
+  await page.getByText('장부 비밀번호가 맞지 않거나',{exact:false}).waitFor();
+  await page.getByLabel('장부 비밀번호',{exact:true}).fill(changedPassphrase);await page.getByRole('button',{name:'장부 열기',exact:true}).click();
+  await page.getByRole('button',{name:'백업 파일 받기',exact:true}).waitFor();
+  await changeLedgerPassphrase(changedPassphrase,'local-only-private-passphrase-2026!');
   await open('/evidence');
   const documents=[{name:'PRIVATE-contract.pdf',mimeType:'application/pdf',buffer:pdfBytes},
     {name:'PRIVATE-ledger.xlsx',mimeType:'application/octet-stream',buffer:Buffer.from(officeBytes())},
@@ -411,7 +427,7 @@ try{
   for(const value of ['SensitiveWidget-PRIVATE','SECRET-CODE','PrivateBuyerName','private-contact@example.test','PRIVATE-contract','TOP-SECRET-MEMO','17.3519','local-only-private-passphrase','PRIVATE-UNSAVED-DRAFT','PRIVATE-DRAFT-SPEC'])assert.ok(!serialized.includes(value),`Private data crossed API boundary: ${value}`);
   const network=JSON.stringify(traffic);
   for(const value of [...documents.map(file=>file.name),'PRIVATE-PDF-CONTENT','PRIVATE-OFFICE-CONTENT','PRIVATE-HWPX-CONTENT',
-    ...documents.map(file=>file.buffer.toString('base64')),'local-only-private-passphrase','no-javascript-private-passphrase'])assert.ok(!network.includes(value),`Private document crossed network boundary: ${value.slice(0,60)}`);
+    ...documents.map(file=>file.buffer.toString('base64')),'local-only-private-passphrase','no-javascript-private-passphrase',changedPassphrase])assert.ok(!network.includes(value),`Private document crossed network boundary: ${value.slice(0,60)}`);
   assert.ok(traffic.every(request=>[appBase,authBase].includes(new URL(request.url).origin)),'Unexpected third-party browser request');
   const download=page.waitForEvent('download');await page.getByRole('button',{name:'백업 파일 받기',exact:true}).click();const downloadedBackup=await download;
   const backupBytes=await readFile(await downloadedBackup.path());

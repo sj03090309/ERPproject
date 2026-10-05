@@ -2,10 +2,10 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash,randomUUID } from 'node:crypto';
 import 'fake-indexeddb/auto';
-import { createVault,openVault,openStoredVault,openVaultBackup,openVaultBackupSelection,openVaultFolderBackup,sealVault,saveEnvelope,saveStoredVault,loadEnvelope,exportVaultBackup,readAttachment,publicRecord,verifyAttachments } from '../lib/local/vault.ts';
+import { changeVaultPassphrase,createVault,openVault,openStoredVault,openVaultBackup,openVaultBackupSelection,openVaultFolderBackup,sealVault,saveEnvelope,saveStoredVault,loadEnvelope,exportVaultBackup,readAttachment,publicRecord,verifyAttachments } from '../lib/local/vault.ts';
 import { recordSchema,multiplyMoney,formatRecordAmount } from '../lib/security/workspace.ts';
 import { GATEWAY_HEALTH_TIMEOUT_MS,trustedGatewayUrl,trustedSiteOrigin,contentSecurityPolicy } from '../lib/security/policy.ts';
-import { backupReaderFromDirectory,companyBackupFilename,companyObjectFilename,writeEncryptedEnvelope,writeEncryptedVaultSet } from '../lib/local/company-folder.ts';
+import { backupReaderFromDirectory,companyBackupFilename,companyObjectFilename,removeStaleKeyObjects,writeEncryptedEnvelope,writeEncryptedVaultSet } from '../lib/local/company-folder.ts';
 import { pdfBytes } from './helpers/documents.mjs';
 
 test('encrypted local storage, restore, authentication, tenant binding and tamper resistance',async()=>{
@@ -197,4 +197,47 @@ test('legacy import preserves private masters, precise values and repeat-import 
   assert.equal(imported.partners[0].businessNumber,'');assert.equal(scaledQuantity('-1.5000'),-15000n);
   assert.deepEqual(projectLegacy(imported,legacy),imported);
   await assert.rejects(()=>publicRecord(imported,imported.transactions[0]));
+});
+
+test('장부 비밀번호 바꾸기: 새 키로 모두 다시 봉인하고 예전 키 사본을 남기지 않는다',async()=>{
+  const company=randomUUID(),user=randomUUID(),namespace=`${company}:${user}`,oldPass='old-ledger-passphrase-2026!',newPass='new-ledger-passphrase-2026!';
+  const initial=await createVault(company,oldPass);
+  const original=await readAttachment(new File([pdfBytes],'private-contract.pdf'));
+  const first=await saveStoredVault(namespace,{...initial.data,documents:[original]},initial,null);
+  const oldKeyId=first.vault.envelope.keyId;
+
+  // 지금 비밀번호가 틀리면 아무것도 바꾸지 않는다.
+  await assert.rejects(()=>changeVaultPassphrase(namespace,first.vault,'wrong-ledger-passphrase-2026',newPass),/지금 장부 비밀번호가 맞지 않아요/);
+  await assert.rejects(()=>changeVaultPassphrase(namespace,first.vault,oldPass,oldPass),/지금과 다른 비밀번호/);
+  assert.equal((await loadEnvelope(namespace)).keyId,oldKeyId);
+
+  const changed=await changeVaultPassphrase(namespace,first.vault,oldPass,newPass);
+  const stored=await loadEnvelope(namespace);
+  assert.notEqual(stored.keyId,oldKeyId);assert.equal(stored.revision,1);
+  assert.ok(changed.vault.data.activity.some(entry=>entry.action==='vault.passphrase_changed'));
+  await assert.rejects(()=>openStoredVault(namespace,company,oldPass));
+  assert.deepEqual((await openStoredVault(namespace,company,newPass)).data.documents,[original]);
+
+  // 기기 저장소에는 새 키로 봉인한 원본만 남는다.
+  const db=await new Promise((resolve,reject)=>{const request=indexedDB.open('napum-device-vault',3);request.onsuccess=()=>resolve(request.result);request.onerror=()=>reject(request.error);});
+  const keys=await new Promise((resolve,reject)=>{const request=db.transaction('objects','readonly').objectStore('objects').getAllKeys(IDBKeyRange.bound(`${namespace}:`,`${namespace}:￿`));request.onsuccess=()=>resolve(request.result);request.onerror=()=>reject(request.error);});db.close();
+  assert.deepEqual(keys,[`${namespace}:${stored.keyId}:${original.hash}`]);
+  const bundle=JSON.parse(await (await exportVaultBackup(namespace)).text());
+  await assert.rejects(()=>openVaultBackup(bundle,company,oldPass));
+  assert.deepEqual((await openVaultBackup(bundle,company,newPass)).data.documents,[original]);
+});
+
+test('회사 폴더: 이 사용자의 다른 키 원본만 지우고 현재 키·다른 사용자 파일은 둔다',async()=>{
+  const company=randomUUID(),user=randomUUID(),other=randomUUID(),namespace=`${company}:${user}`;
+  const keep='a'.repeat(64),old='b'.repeat(64),hash='c'.repeat(64);
+  const names=new Set([
+    companyObjectFilename(namespace,keep,hash),companyObjectFilename(namespace,old,hash),companyObjectFilename(namespace,old,'d'.repeat(64)),
+    companyObjectFilename(`${company}:${other}`,old,hash),companyBackupFilename(namespace),'unrelated.txt',
+  ]);
+  const removed=[];
+  const directory={keys:async function*(){yield* [...names];},removeEntry:async name=>{removed.push(name);names.delete(name);}};
+  assert.equal(await removeStaleKeyObjects(directory,namespace,keep),2);
+  assert.deepEqual(removed.sort(),[companyObjectFilename(namespace,old,hash),companyObjectFilename(namespace,old,'d'.repeat(64))].sort());
+  assert.ok(names.has(companyObjectFilename(namespace,keep,hash))&&names.has(companyObjectFilename(`${company}:${other}`,old,hash))&&names.has(companyBackupFilename(namespace)));
+  await assert.rejects(()=>removeStaleKeyObjects(directory,namespace,'not-a-key'));
 });

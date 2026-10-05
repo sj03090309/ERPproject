@@ -300,7 +300,7 @@ export async function openStoredVault(namespace:string,companyId:string,passphra
   if(stored.format==='napum-vault-v1')return openVault(stored,companyId,passphrase);
   return openV2(stored,await readStoredObjects(namespace,stored),companyId,passphrase);
 }
-export async function saveStoredVault(namespace:string,data:VaultData,current:Pick<OpenVault,'key'|'envelope'>,expectedRevision:number|null,options:{rewriteObjects?:boolean;skipMirror?:boolean;minimumRevision?:number}={}):Promise<{vault:OpenVault;mirror:MirrorResult}>{
+export async function saveStoredVault(namespace:string,data:VaultData,current:Pick<OpenVault,'key'|'envelope'>,expectedRevision:number|null,options:{rewriteObjects?:boolean;skipMirror?:boolean;minimumRevision?:number;previousEnvelope?:Envelope}={}):Promise<{vault:OpenVault;mirror:MirrorResult}>{
   vaultDataSchema.parse(data);
   if(options.minimumRevision!==undefined&&(!Number.isSafeInteger(options.minimumRevision)||options.minimumRevision<0))throw new Error('보관함 변경번호가 올바르지 않습니다.');
   const revision=Math.max(expectedRevision===null?0:expectedRevision+1,options.minimumRevision??0);const keyId=await keyIdForSalt(current.envelope.salt);
@@ -326,10 +326,29 @@ export async function saveStoredVault(namespace:string,data:VaultData,current:Pi
     tx.oncomplete=()=>resolve();tx.onabort=tx.onerror=()=>reject(new Error(conflict?'다른 창에서 장부가 바뀌었어요. 장부를 다시 열어 주세요.':'이 기기에 저장하지 못했어요. 저장 공간을 확인해 주세요.'));
   });}finally{db.close();}
   const objects=[...existing.values(),...created];
-  const mirror=options.skipMirror?{state:'not_configured' as const}:await mirrorEncryptedVaultToCompanyFolder(namespace,envelope,objects,current.envelope);
+  const mirror=options.skipMirror?{state:'not_configured' as const}:await mirrorEncryptedVaultToCompanyFolder(namespace,envelope,objects,options.previousEnvelope??current.envelope);
   if(!options.skipMirror)await recordMirrorQueueBestEffort(namespace,envelope,objects,mirror);
   if(typeof window!=='undefined')window.dispatchEvent(new CustomEvent('napum-vault-updated',{detail:namespace}));
   return {vault:{data,key:current.key,envelope},mirror};
+}
+/**
+ * 장부 비밀번호를 바꾼다. 새 salt 로 키를 다시 만들고 목록과 모든 원본을 새 키로 다시 봉인한다.
+ * saveStoredVault 가 같은 트랜잭션에서 예전 키로 봉인한 기기 사본을 지우고, 회사 폴더에서는 새 목록을
+ * 기록한 뒤 예전 키 사본을 지운다(removeStaleKeyObjects). 이미 내려받은 백업 파일은 예전 비밀번호로 열리므로
+ * 화면에서 새 백업을 받고 예전 백업을 지우도록 안내한다.
+ */
+export async function changeVaultPassphrase(namespace:string,current:OpenVault,currentPassphrase:string,nextPassphrase:string):Promise<{vault:OpenVault;mirror:MirrorResult}>{
+  const stored=await loadEnvelope(namespace);
+  if(!stored||stored.revision!==current.envelope.revision)throw new Error('다른 창에서 장부가 바뀌었어요. 장부를 다시 열어 주세요.');
+  // 열린 화면을 잠깐 비운 사이 다른 사람이 바꾸지 못하도록 지금 비밀번호를 다시 확인한다.
+  try{
+    if(stored.format==='napum-vault-v1')await openVault(stored,current.data.companyId,currentPassphrase);
+    else await decryptV2Manifest(stored,current.data.companyId,currentPassphrase);
+  }catch{throw new Error('지금 장부 비밀번호가 맞지 않아요.');}
+  if(nextPassphrase===currentPassphrase)throw new Error('지금과 다른 비밀번호를 정해 주세요.');
+  const salt=bytesToBase64(random(16));const key=await derive(nextPassphrase,salt);
+  const data={...current.data,activity:[...current.data.activity,{at:new Date().toISOString(),action:'vault.passphrase_changed'}].slice(-VAULT_ACTIVITY_LIMIT)};
+  return saveStoredVault(namespace,data,{key,envelope:{...current.envelope,salt}},stored.revision,{rewriteObjects:true,previousEnvelope:stored});
 }
 export async function openVaultBackup(input:unknown,companyId:string,passphrase:string):Promise<OpenVault>{
   if(input&&typeof input==='object'&&Reflect.get(input,'format')==='napum-vault-backup-v2'){

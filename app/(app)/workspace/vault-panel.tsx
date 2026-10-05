@@ -13,9 +13,10 @@ import { workspaceRequest } from '@/lib/security/api';
 import { multiplyMoney } from '@/lib/security/workspace';
 import {
   createVault, openStoredVault, openVaultBackup, openVaultBackupSelection, openVaultFolderBackup, loadEnvelope, saveStoredVault, exportVaultBackup, retryPendingCompanyFolderMirror, readAttachments, mergeAttachments, publicRecord,
-  downloadFile, verifiedAttachmentBytes, projectLegacy, scaledQuantity, VAULT_ACTIVITY_LIMIT, type OpenVault, type VaultData, type LocalTransaction, type Attachment,
+  changeVaultPassphrase, downloadFile, verifiedAttachmentBytes, projectLegacy, scaledQuantity, VAULT_ACTIVITY_LIMIT, type OpenVault, type VaultData, type LocalTransaction, type Attachment,
 } from '@/lib/local/vault';
 import { holdVault, lockVault, openVaultFor, subscribeVault, vaultGeneration } from '@/lib/local/vault-session';
+import { removeDraftsWithPrefix } from '@/lib/local/drafts';
 import { bytesToBase64, sha256Hex } from '@/lib/crypto';
 import { DOCUMENT_ACCEPT, DOCUMENT_HELP } from '@/lib/local/documents';
 import { pickCompanyFolderBackup } from '@/lib/local/company-folder';
@@ -59,6 +60,7 @@ export function VaultPanel({ companyId, userId, isAdmin, view }: { companyId:str
   const [adding,setAdding]=useState(false);
   const [draftDirty,setDraftDirty]=useState(false);
   const [acknowledge,setAcknowledge]=useState(false);
+  const [changing,setChanging]=useState(false);
   const writing=view==='inventory'&&vault?writeParam(params.get('write'),vault.data.transactions):null;
   /** 쓰기 화면을 연다. 브라우저 기록에 남겨 뒤로 가기로 목록에 돌아올 수 있게 한다(서버를 다시 부르지 않는다). */
   function openWriter(mode:'new'|'fix'|'cancel'|'copy',id=''){
@@ -210,6 +212,24 @@ export function VaultPanel({ companyId, userId, isAdmin, view }: { companyId:str
       setNotice('저장했어요.');
     });
   }
+  /** 장부 비밀번호 바꾸기. 퇴사자처럼 예전 비밀번호를 아는 사람이 있을 때 쓴다. */
+  function changePassphrase(event:React.FormEvent<HTMLFormElement>){
+    event.preventDefault();const form=event.currentTarget;const fields=new FormData(form);
+    const currentPassphrase=String(fields.get('currentPassphrase')??'');const next=String(fields.get('nextPassphrase')??'');
+    if(next!==String(fields.get('nextPassphraseConfirm')??'')){setNotice('새 비밀번호 두 개가 달라요. 같은 비밀번호를 두 번 입력해 주세요.','danger');return;}
+    form.reset();
+    run(async()=>{
+      const current=openVaultFor(namespace);if(!current)throw new Error('장부가 잠겼어요. 다시 열어 주세요.');
+      const gen=vaultGeneration();const oldSalt=current.envelope.salt;
+      await workspaceRequest('client_event',{action:'vault.unlocked'}); // 바꾸기 전에 지금 구성원인지 확인한다.
+      const saved=await changeVaultPassphrase(namespace,current,currentPassphrase,next);
+      if(gen===vaultGeneration())activate(saved.vault);
+      // 예전 키로 봉인한 임시 저장은 새 키로 열 수 없고 예전 비밀번호로만 열리므로 지운다.
+      await removeDraftsWithPrefix(`${namespace}:${oldSalt}:`).catch(()=>{});
+      setFolderWarning(mirrorWarning(saved.mirror.state));setChanging(false);
+      setNotice('장부 비밀번호를 바꿨어요. 예전에 받은 백업 파일은 예전 비밀번호로 열리니, 새 백업 파일을 받고 예전 파일은 지워 주세요. 다른 기기에 있는 장부는 따로 바꿔야 해요.');
+    });
+  }
   function backup(){run(async()=>{
     const current=openVaultFor(namespace);if(!current)return;
     await workspaceRequest('client_event',{action:'vault.backup'});
@@ -294,8 +314,19 @@ export function VaultPanel({ companyId, userId, isAdmin, view }: { companyId:str
     {/* 쓰기 화면에서는 장부 도구를 숨겨 한 가지 일에만 집중하게 한다. */}
     {!writing?<div className="ledger-tools">
       <Button variant="soft" size="sm" onClick={backup} disabled={pending}>백업 파일 받기</Button>
+      <Button variant="soft" size="sm" onClick={()=>setChanging(value=>!value)} aria-expanded={changing}>비밀번호 바꾸기</Button>
       <Button variant="soft" size="sm" onClick={lock}>잠그기</Button>
     </div>:null}
+    {changing&&!writing?<Box title="장부 비밀번호 바꾸기" id="change-passphrase">
+      {/* 비밀번호가 네트워크로 나가지 않도록 잠금 화면과 같은 dialog 방식만 쓴다. */}
+      <form method="dialog" onSubmit={changePassphrase} className="space-y-4">
+        <Field label="지금 장부 비밀번호"><Input name="currentPassphrase" type="password" minLength={16} maxLength={256} autoComplete="off" required /></Field>
+        <Field label="새 장부 비밀번호" hint="16자 이상 · 로그인 비밀번호와 다르게 정해 주세요."><Input name="nextPassphrase" type="password" minLength={16} maxLength={256} autoComplete="off" required /></Field>
+        <Field label="새 장부 비밀번호 다시 입력"><Input name="nextPassphraseConfirm" type="password" minLength={16} maxLength={256} autoComplete="off" required /></Field>
+        <p className="text-[14px] leading-6 text-muted">이 기기와 연결한 회사 폴더의 장부를 새 비밀번호로 다시 잠가요. 예전 비밀번호로 열리던 사본은 지워요. 이미 받은 백업 파일과 다른 기기의 장부는 바뀌지 않아요.</p>
+        <div className="flex gap-2"><Button size="lg" className="flex-1" disabled={pending}>{pending?'바꾸는 중…':'새 비밀번호로 바꾸기'}</Button><Button type="button" size="lg" variant="soft" onClick={()=>setChanging(false)}>닫기</Button></div>
+      </form>
+    </Box>:null}
     {folderWarning?<Alert tone="warn" onDismiss={()=>setFolderWarning('')}>{folderWarning}</Alert>:null}
     {backupReminder&&!folderWarning&&!writing?<div className="notice-line" role="status"><span>이 기기에만 저장돼요. 가끔 백업 파일을 받아 두세요.</span><button type="button" onClick={()=>setBackupReminder(false)}>닫기</button></div>:null}
     {notice?<Alert tone={notice.tone} onDismiss={()=>setNotice('')}>{notice.text}</Alert>:null}

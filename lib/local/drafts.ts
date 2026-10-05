@@ -57,3 +57,7 @@ export function loadDraft(scope: string, key: CryptoKey) {
   });
 }
 export function removeDraft(scope: string) { return ordered(scope, () => store(db => db.delete(scope), 'readwrite')); }
+/** 장부 비밀번호를 바꾸면 예전 키로 봉인한 임시 저장(범위가 예전 salt 를 포함한다)을 지운다. */
+export function removeDraftsWithPrefix(prefix: string) {
+  return store(db => db.delete(IDBKeyRange.bound(prefix, `${prefix}￿`)), 'readwrite');
+}

@@ -109,6 +109,46 @@ struct VaultCompatibilityTests {
         #expect(throws: (any Error).self) { try VaultEngine.openV1(envelope, companyId: companyId, passphrase: "wrong-passphrase-0000") }
     }
 
+    /// 암구문 바꾸기: 지금 암구문이 틀리면 그대로 두고, 바꾸면 새 키로만 열리며 예전 키 원본 파일이 남지 않는다(웹 시험과 같은 기준).
+    @Test func passphraseChangeResealsEverythingAndDropsOldKeyFiles() async throws {
+        let root = FileManager.default.temporaryDirectory.appending(path: "vault-rekey-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: root) }
+        let company = VaultCrypto.uuid()
+        let (oldSecret, newSecret) = ("old-swift-passphrase-2026!", "new-swift-passphrase-2026!")
+        let store = VaultStore(namespace: "\(company):\(VaultCrypto.uuid())", root: root)
+        let salt = try VaultCrypto.randomBytes(16).base64EncodedString()
+        let key = try VaultCrypto.deriveKey(passphrase: oldSecret, saltBase64: salt)
+        let keyId = VaultCrypto.keyId(salt: salt)
+        let pdf = try PendingFile(name: "명세서.pdf", bytes: Data("%PDF-1.7\n1 0 obj<<>>endobj\n%%EOF\nREKEY".utf8))
+        var manifest = VaultManifest(companyId: company)
+        manifest.documents = [pdf.reference]
+        let envelope = try VaultEngine.sealManifest(manifest, key: key, salt: salt, revision: 0)
+        let object = try VaultEngine.sealObject(bytes: pdf.bytes, hash: pdf.hash, companyId: company, keyId: keyId, key: key)
+        try await store.commit(envelope: envelope, newObjects: [object], keep: manifest.referencedHashes, expectedRevision: nil)
+        let opened = OpenedVault(manifest: manifest, key: key, envelope: envelope)
+
+        await #expect(throws: (any Error).self) {
+            _ = try await VaultSession.rekey(store: store, companyId: company, vault: opened, current: "wrong-swift-passphrase-2026", next: newSecret)
+        }
+        await #expect(throws: (any Error).self) {
+            _ = try await VaultSession.rekey(store: store, companyId: company, vault: opened, current: oldSecret, next: oldSecret)
+        }
+        #expect(await store.hasObject(keyId: keyId, hash: pdf.hash))
+
+        let rekeyed = try await VaultSession.rekey(store: store, companyId: company, vault: opened, current: oldSecret, next: newSecret)
+        #expect(rekeyed.envelope.keyId != keyId && rekeyed.envelope.revision == 1)
+        #expect(!(await store.hasObject(keyId: keyId, hash: pdf.hash)))
+        guard case .v2(let stored)? = try await store.loadEnvelope() else { Issue.record("저장된 목록이 없습니다"); return }
+        #expect(throws: (any Error).self) {
+            _ = try VaultEngine.openManifest(stored, companyId: company, key: VaultCrypto.deriveKey(passphrase: oldSecret, saltBase64: stored.salt))
+        }
+        let newKey = try VaultCrypto.deriveKey(passphrase: newSecret, saltBase64: stored.salt)
+        let reopened = try VaultEngine.openManifest(stored, companyId: company, key: newKey)
+        #expect(reopened.documents == manifest.documents && reopened.activity.last?.action == "vault.passphrase_changed")
+        let resealed = try #require(await store.readObject(keyId: stored.keyId, hash: pdf.hash))
+        #expect(try VaultEngine.openObject(resealed, companyId: company, keyId: stored.keyId, key: newKey) == pdf.bytes)
+    }
+
     /// iOS 가 처음부터 만든 보관함을 웹 코드가 열 수 있는지: 백업과 기대값을 MOARC_FIXTURE_OUT 에 쓴다.
     /// 이어서 `node scripts/ios-vault-fixtures.mjs verify <경로>` 로 웹 쪽 검증을 한다.
     @Test func swiftVaultRoundTripsThroughDiskAndBackup() async throws {

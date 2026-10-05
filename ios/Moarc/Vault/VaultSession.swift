@@ -240,6 +240,64 @@ final class VaultSession {
         activate(restored.0)
     }
 
+    /// 암구문을 바꾼다(웹 changeVaultPassphrase 와 같은 결과). 현재 소속을 확인한 뒤 rekey 로 다시 봉인하고,
+    /// 예전 키를 담은 Face ID 항목을 지운다. 이미 내보낸 백업 파일은 예전 암구문으로 열린다.
+    func changePassphrase(current: String, next: String) async throws {
+        let (store, companyId, workspace) = try context()
+        guard let start = opened else { throw AppError.message("보관함을 먼저 열어 주세요.") }
+        let gen = generation
+        try await workspace.report(.vaultUnlocked)
+        guard gen == generation, let latest = opened, latest.envelope.revision == start.envelope.revision else {
+            throw AppError.message("보관함이 잠겼거나 변경되었습니다. 다시 열어 주세요.")
+        }
+        let rekeyed = try await Self.rekey(store: store, companyId: companyId, vault: latest, current: current, next: next)
+        // Face ID 항목은 예전 키를 담고 있으므로 지운다. 다시 켜면 새 키로 저장한다.
+        Keychain.delete(service: Self.biometricService)
+        biometricsEnabled = false
+        guard gen == generation else { return }
+        opened = rekeyed
+        lastActivity = Date()
+    }
+
+    /// 새 salt 로 키를 다시 만들고 목록과 모든 원본을 새 키로 다시 봉인한다. 원본은 하나씩 읽고 써서 메모리에 모두 올리지 않으며,
+    /// 마지막 commit 이 예전 키로 봉인한 파일을 지운다. 세션 상태와 분리해 단위 시험에서 임시 저장소로 확인한다.
+    static func rekey(store: VaultStore, companyId: String, vault latest: OpenedVault, current: String, next: String) async throws -> OpenedVault {
+        guard VaultCrypto.isAcceptable(passphrase: next) else { throw VaultCrypto.Failure.weakPassphrase }
+        guard next != current else { throw AppError.message("지금과 다른 암구문을 정해 주세요.") }
+        guard case .v2(let stored)? = try await store.loadEnvelope(), stored.revision == latest.envelope.revision else {
+            throw AppError.message("보관함이 변경되었습니다. 다시 열어 주세요.")
+        }
+        // 열린 화면을 잠깐 비운 사이 다른 사람이 바꾸지 못하도록 지금 암구문을 다시 확인한다.
+        let rekey = try await Task.detached(priority: .userInitiated) { () -> (salt: String, keyId: String, key: SymmetricKey) in
+            let currentKey = try VaultCrypto.deriveKey(passphrase: current, saltBase64: stored.salt)
+            do { _ = try VaultEngine.openManifest(stored, companyId: companyId, key: currentKey) } catch { throw AppError.message("지금 암구문이 맞지 않습니다.") }
+            let salt = try VaultCrypto.randomBytes(16).base64EncodedString()
+            return (salt, VaultCrypto.keyId(salt: salt), try VaultCrypto.deriveKey(passphrase: next, saltBase64: salt))
+        }.value
+        let oldKey = latest.key, oldKeyId = stored.keyId
+        for hash in latest.manifest.referencedHashes.sorted() {
+            guard let object = try await store.readObject(keyId: oldKeyId, hash: hash) else {
+                throw AppError.message("기기 보관함의 원본 일부가 없습니다. 검증된 백업에서 복구해 주세요.")
+            }
+            let resealed = try await Task.detached(priority: .userInitiated) {
+                let bytes = try VaultEngine.openObject(object, companyId: companyId, keyId: oldKeyId, key: oldKey)
+                return try VaultEngine.sealObject(bytes: bytes, hash: hash, companyId: companyId, keyId: rekey.keyId, key: rekey.key)
+            }.value
+            try await store.writeObject(resealed)
+        }
+        var manifest = latest.manifest
+        manifest.activity.append(ActivityEntry(at: Timestamp.iso(), action: "vault.passphrase_changed", id: nil))
+        if manifest.activity.count > VaultLimits.maxActivity {
+            manifest.activity.removeFirst(manifest.activity.count - VaultLimits.maxActivity)
+        }
+        let finalManifest = manifest
+        let envelope = try await Task.detached(priority: .userInitiated) {
+            try VaultEngine.sealManifest(finalManifest, key: rekey.key, salt: rekey.salt, revision: stored.revision + 1)
+        }.value
+        try await store.commit(envelope: envelope, newObjects: [], keep: finalManifest.referencedHashes, expectedRevision: stored.revision)
+        return OpenedVault(manifest: finalManifest, key: rekey.key, envelope: envelope)
+    }
+
     // MARK: Face ID
 
     static var biometryLabel: String? {

@@ -311,11 +311,41 @@ export async function writeEncryptedVaultSet(
   await writeExact(handle,filename,details.serialized);return details.revision;
 }
 
+/**
+ * 장부 비밀번호를 바꾸면 원본이 새 키로 다시 봉인돼 파일 이름의 keyId 가 바뀐다. 예전 키 사본이 폴더에 남으면
+ * 예전 비밀번호로 계속 열 수 있으므로, 새 목록을 기록한 뒤 이 사용자의 다른 keyId 원본 파일을 지운다.
+ * 한 폴더에는 이어지는 사본 하나만 기록되므로(guardFolderRevision) 다른 keyId 파일은 쓰이지 않는 사본이다.
+ */
+export async function removeStaleKeyObjects(
+  handle: Pick<FileSystemDirectoryHandle, 'removeEntry'> & { keys(): AsyncIterable<string> },
+  namespace: string,
+  keyId: string,
+): Promise<number> {
+  requireNamespace(namespace);
+  if (!/^[0-9a-f]{64}$/.test(keyId)) throw new Error('암호화 원본 식별자가 올바르지 않습니다.');
+  const [companyId, userId] = namespace.split(':');
+  const prefix = `napum-vault-object-${companyId}-${userId}-`;
+  const stale: string[] = [];
+  for await (const name of handle.keys()) {
+    const match = name.startsWith(prefix) ? /^([0-9a-f]{64})-[0-9a-f]{64}\.json$/.exec(name.slice(prefix.length)) : null;
+    if (match && match[1] !== keyId) stale.push(name);
+  }
+  for (const name of stale) await handle.removeEntry(name);
+  return stale.length;
+}
+
 async function writeConnectionEnvelope(connection: StoredConnection, envelope: unknown, objects?:unknown[], previousEnvelope?:unknown): Promise<CompanyFolderStatus> {
   const expectedHash=connection.lastEnvelopeHash??(previousEnvelope?await sha256Hex(new TextEncoder().encode(JSON.stringify(previousEnvelope))):undefined);
   const revision = objects
     ? await writeEncryptedVaultSet(connection.handle,connection.namespace,connection.filename,envelope,objects,expectedHash)
     : await writeEncryptedEnvelope(connection.handle, connection.filename, envelope,expectedHash);
+  if (objects) {
+    const keyId = Reflect.get(envelope as object, 'keyId');
+    if (typeof keyId === 'string') {
+      try { await removeStaleKeyObjects(connection.handle as unknown as Parameters<typeof removeStaleKeyObjects>[0], connection.namespace, keyId); }
+      catch { throw new Error('새 백업은 기록했지만 예전 비밀번호로 열리는 사본을 지우지 못했어요. 회사 폴더 권한을 확인해 주세요.'); }
+    }
+  }
   const updated: StoredConnection = {
     ...connection, lastBackupAt: new Date().toISOString(), lastRevision: revision,
     lastEnvelopeHash: await sha256Hex(new TextEncoder().encode(JSON.stringify(envelope))), lastError: undefined,
