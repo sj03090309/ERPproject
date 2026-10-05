@@ -122,6 +122,13 @@ export async function checkDraftAndTable({ page, open, engine }) {
   page.once('dialog', dialog => dialog.accept());
   await page.getByRole('button', { name: '모두 지우기', exact: true }).click();
   assert.equal(await page.getByLabel('품목명', { exact: true }).inputValue(), '');
+  // 지우기는 IndexedDB 에 비동기로 끝난다. 운영 빌드는 다음 화면이 빨리 와서 지우기가 끝나기 전에 문서를 내릴 수 있으니
+  // 실제로 지워진 것을 본 뒤 새로 연다(사람은 이 몇 ms 사이에 다시 열지 못한다).
+  await page.waitForFunction(() => new Promise((resolve, reject) => {
+    const request = indexedDB.open('moarc-device-drafts', 1);
+    request.onsuccess = () => { const db = request.result; const read = db.transaction('drafts').objectStore('drafts').getAllKeys(); read.onsuccess = () => { db.close(); resolve(!read.result.some(key => String(key).endsWith(':items'))); }; read.onerror = reject; };
+    request.onerror = reject;
+  }), undefined, { timeout: 5000 });
   await open('/items');
   assert.equal(await page.getByRole('button', { name: '이어서 쓰기', exact: true }).count(), 0);
   console.log('Convenience: encrypted draft recovery, discard and navigation guard verified.');
