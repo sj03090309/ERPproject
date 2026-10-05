@@ -1014,6 +1014,17 @@ export type Database = {
           role: Database["public"]["Enums"]["user_role"]
         }[]
       }
+      list_company_invitations: {
+        Args: never
+        Returns: {
+          created_at: string
+          email: string
+          expires_at: string
+          id: string
+          role: Database["public"]["Enums"]["user_role"]
+          status: string
+        }[]
+      }
       invite_user: {
         Args: {
           p_email: string

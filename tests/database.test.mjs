@@ -525,3 +525,43 @@ test('invitations preserve tenant/admin isolation and require MFA plus verified 
     assert.ok((await db.query('select revoked_at from public.user_invitations where id=$1',[unverifiedInvitation])).rows[0].revoked_at);
   }finally{await db.close();}
 });
+
+test('보낸 초대 목록: 같은 회사의 활성 관리자만, 다른 회사·담당자·끝난 세션은 막는다',async()=>{
+  const db=await testDatabase();
+  const admin=randomUUID(),staff=randomUUID(),otherAdmin=randomUUID(),company=randomUUID(),other=randomUUID();
+  const adminSession=randomUUID(),staffSession=randomUUID();
+  async function as(user,session){
+    await db.exec('reset role');
+    await db.query("select set_config('request.jwt.claims',$1,false)",[JSON.stringify({sub:user,aal:'aal2',session_id:session})]);
+    await db.exec('set role authenticated');
+  }
+  try{
+    await db.query("insert into auth.users(id,email,email_confirmed_at,is_anonymous) values($1,'admin@test.local',now(),false),($2,'staff@test.local',now(),false),($3,'other@test.local',now(),false)",[admin,staff,otherAdmin]);
+    await db.query("insert into public.companies(id,name,business_registration_number,representative_name,company_type) values($1,'고객사','8881112222','대표','supplier'),($2,'다른 회사','9992223331','대표','buyer')",[company,other]);
+    await db.query("insert into public.users(id,company_id,name,email,role) values($1,$2,'관리자','admin@test.local','admin'),($3,$2,'담당자','staff@test.local','staff'),($4,$5,'남','other@test.local','admin')",[admin,company,staff,otherAdmin,other]);
+    await db.query("insert into public.user_invitations(company_id,email,role,invited_by,created_at,expires_at) values($1,'new@test.local','staff',$2,now()-interval '1 hour',now()+interval '6 days'),($1,'late@test.local','staff',$2,now()-interval '8 days',now()-interval '1 day'),($3,'theirs@test.local','staff',$4,now(),now()+interval '7 days')",[company,admin,other,otherAdmin]);
+    // 처리된 지난 초대는 guard 트리거가 직접 기록을 막으므로, 시험 자료를 넣는 동안에만 트리거를 끈다.
+    await db.exec("set session_replication_role = replica");
+    await db.query("insert into public.user_invitations(company_id,email,role,invited_by,created_at,revoked_at) values($1,'gone@test.local','admin',$2,now()-interval '3 days',now()-interval '2 days'),($1,'old@test.local','admin',$2,now()-interval '41 days',now()-interval '40 days')",[company,admin]);
+    await db.exec("set session_replication_role = origin");
+    await db.query('insert into auth.sessions(id,user_id) values($1,$2),($3,$4)',[adminSession,admin,staffSession,staff]);
+
+    await as(admin,adminSession);await db.query('select public.security_session_touch()');
+    const rows=(await db.query('select email,status from public.list_company_invitations() order by email')).rows;
+    assert.deepEqual(rows,[{email:'gone@test.local',status:'revoked'},{email:'late@test.local',status:'expired'},{email:'new@test.local',status:'pending'}],
+      '다른 회사 초대와 30일 지난 처리 이력은 보이지 않는다');
+    // 표에서 바로 취소: 기존 revoke_invitation 을 그대로 쓴다.
+    const pending=(await db.query("select id from public.list_company_invitations() where email='new@test.local'")).rows[0].id;
+    await db.query('select public.revoke_invitation($1)',[pending]);
+    assert.equal((await db.query("select status from public.list_company_invitations() where email='new@test.local'")).rows[0].status,'revoked');
+
+    await as(staff,staffSession);await db.query('select public.security_session_touch()');
+    await assert.rejects(()=>db.query('select * from public.list_company_invitations()'),e=>e.code==='42501','담당자는 볼 수 없다');
+    await as(admin,randomUUID());
+    await assert.rejects(()=>db.query('select * from public.list_company_invitations()'),e=>e.code==='42501','끝난(없는) 세션은 볼 수 없다');
+    for(const role of ['anon','napum_gateway']){
+      await db.exec(`reset role; set role ${role}`);
+      await assert.rejects(()=>db.query('select * from public.list_company_invitations()'),e=>e.code==='42501');
+    }
+  }finally{await db.close();}
+});

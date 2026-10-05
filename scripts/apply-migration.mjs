@@ -1,0 +1,90 @@
+/**
+ * 저장소의 번호 붙은 마이그레이션 하나를 테스트 또는 운영 DB 에 적용한다(apply-session-lifetime.mjs 를 일반화).
+ *
+ *   node scripts/apply-migration.mjs test 0063_company_invitations_list.sql            # 확인만(적용 뒤 되돌림)
+ *   node scripts/apply-migration.mjs test 0063_company_invitations_list.sql --apply    # 적용
+ *
+ * - 접속 정보는 .env.migration.local(소유자만 읽기)에서 읽고, 고정된 테스트·운영 프로젝트 주소가 아니면 거부한다.
+ * - 바로 앞 번호가 기록돼 있고 이 번호가 없을 때만 적용한다(순서·중복 방지). 같은 잠금으로 동시 적용을 막는다.
+ * - 한 트랜잭션에서 실행 → 사후 확인 → 이력 기록. 하나라도 실패하면 되돌린다. 확인만 할 때도 끝에서 되돌린다.
+ * - 테스트 DB 는 예전 SQL Editor 적용 때문에 0044~0058 이력이 비어 있지만 0059 부터는 번호로 기록돼 있다.
+ */
+import { readFile, stat } from 'node:fs/promises';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { Client } from 'pg';
+
+/** 마이그레이션별 사후 확인. true 를 돌려주는 SQL 이어야 한다. */
+const POSTCHECKS = {
+  '0063': `select to_regprocedure('public.list_company_invitations()') is not null
+    and has_function_privilege('authenticated','public.list_company_invitations()','execute')
+    and not has_function_privilege('anon','public.list_company_invitations()','execute') ok`,
+};
+
+const root = fileURLToPath(new URL('../', import.meta.url));
+const [target, file] = process.argv.slice(2);
+const apply = process.argv.includes('--apply');
+if (!['test', 'prod'].includes(target) || !/^\d{4}_[a-z0-9_]+\.sql$/.test(file ?? '')) {
+  throw new Error('Usage: node scripts/apply-migration.mjs test|prod NNNN_name.sql [--apply]');
+}
+const version = file.slice(0, 4);
+const previous = String(Number(version) - 1).padStart(4, '0');
+const name = file.slice(5, -4);
+const postcheck = POSTCHECKS[version];
+if (!postcheck) throw new Error(`No post-check registered for ${version}; add one to POSTCHECKS first.`);
+
+const configPath = join(root, '.env.migration.local');
+const info = await stat(configPath);
+if (!info.isFile() || (info.mode & 0o077) !== 0) throw new Error('Credential file must be owner-only (0600).');
+const values = Object.fromEntries((await readFile(configPath, 'utf8')).split(/\r?\n/)
+  .filter((line) => line && !line.startsWith('#') && line.includes('='))
+  .map((line) => [line.slice(0, line.indexOf('=')).trim(), line.slice(line.indexOf('=') + 1).trim()]));
+const ref = target === 'test' ? 'mjawogjncaxksgjrxput' : 'PROD_PROJECT_REF_REDACTED';
+const region = target === 'test' ? 'ap-northeast-1' : 'ap-northeast-2';
+const raw = values[target === 'test' ? 'ERP_TEST_DATABASE_URL' : 'ERP_PROD_DATABASE_URL'];
+if (!raw || raw.includes('[YOUR-PASSWORD]')) throw new Error('Database password is missing.');
+const url = raw.includes('://') ? new URL(raw) : new URL(`postgresql://postgres.${ref}:${encodeURIComponent(raw)}@aws-0-${region}.pooler.supabase.com:5432/postgres`);
+if (!['postgres:', 'postgresql:'].includes(url.protocol) || url.username !== `postgres.${ref}` ||
+    !url.password || url.hostname !== `aws-0-${region}.pooler.supabase.com` ||
+    url.port !== '5432' || url.pathname !== '/postgres') {
+  throw new Error('Connection does not match the pinned Supabase project.');
+}
+const ca = await readFile(join(root, 'services/security-gateway/certs/supabase-prod-ca-2021.crt'), 'utf8');
+const sql = (await readFile(join(root, 'supabase/migrations', file), 'utf8')).replace(/^begin;\s*/m, '').replace(/commit;\s*$/, '');
+const client = new Client({
+  host: url.hostname, port: 5432, database: 'postgres',
+  user: decodeURIComponent(url.username), password: decodeURIComponent(url.password),
+  ssl: { ca, rejectUnauthorized: true, servername: url.hostname },
+  connectionTimeoutMillis: 12_000, statement_timeout: 60_000,
+});
+
+try {
+  await client.connect();
+  await client.query('begin');
+  try {
+    await client.query("select pg_advisory_xact_lock(70610924); set local lock_timeout='5s'");
+    const { rows } = await client.query('select version from supabase_migrations.schema_migrations where version = any($1)', [[previous, version]]);
+    const recorded = new Set(rows.map((row) => row.version));
+    if (recorded.has(version)) throw new Error(`${version} is already recorded; no changes made.`);
+    if (!recorded.has(previous)) throw new Error(`Expected ${previous} before ${version}; refusing to apply out of order.`);
+    await client.query(sql);
+    const checked = await client.query(postcheck);
+    if (!checked.rows[0]?.ok) throw new Error(`Post-check for ${version} failed.`);
+    await client.query('insert into supabase_migrations.schema_migrations(version,name,statements) values($1,$2,$3)', [version, name, [sql]]);
+    if (apply) {
+      await client.query('commit');
+      console.log(`${target}: ${version} ${name} committed and recorded; post-check passed.`);
+    } else {
+      await client.query('rollback');
+      console.log(`${target}: ${version} ${name} dry run passed (post-check ok) and was rolled back. Add --apply to commit.`);
+    }
+  } catch (error) {
+    await client.query('rollback').catch(() => {});
+    throw error;
+  }
+} catch (error) {
+  console.error(`${target}: migration stopped: ${error instanceof Error ? error.message.replace(/postgresql?:\/\/\S+/g, '[redacted]') : 'unknown error'}`);
+  process.exitCode = 1;
+} finally {
+  await client.end().catch(() => {});
+}

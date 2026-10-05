@@ -17,37 +17,16 @@ import type { User, UserInvitation } from '@/types/erp';
 
 export type MyInvitation = Database['public']['Functions']['get_my_invitations']['Returns'][number];
 
-/** 같은 기업 구성원 목록 */
-export async function listCompanyMembers(): Promise<ActionResult<User[]>> {
-  const context = await resolveActionContext();
-  if (!context.ok) return context;
+export type CompanyInvitation = Database['public']['Functions']['list_company_invitations']['Returns'][number];
 
-  const { supabase, companyId } = context.data;
-
-  const { data, error } = await supabase
-    .from('users')
-    .select('*')
-    .eq('company_id', companyId)
-    .order('created_at', { ascending: true });
-
-  if (error) return { ok: false, error: toActionError(error) };
-  return ok(data ?? []);
-}
-
-/** 자사가 보낸 초대 목록 (수락·취소된 것까지 이력으로 남는다) */
-export async function listInvitations(): Promise<ActionResult<UserInvitation[]>> {
-  const context = await resolveActionContext();
-  if (!context.ok) return context;
-
-  const { supabase, companyId } = context.data;
-
-  const { data, error } = await supabase
-    .from('user_invitations')
-    .select('*')
-    .eq('company_id', companyId)
-    .order('created_at', { ascending: false })
-    .limit(100);
-
+/**
+ * 자사가 보낸 초대 목록(관리자만). 0045 가 표 직접 조회를 막았으므로 DB 함수(0063)로만 읽는다.
+ * 대기 중인 초대와 최근 30일 안에 수락·취소된 초대, 최대 100건.
+ */
+export async function listInvitations(): Promise<ActionResult<CompanyInvitation[]>> {
+  // 관리자·추가 인증·로그인 수명 검사는 DB 함수가 직접 한다. 설정 화면을 열 때 세션 조회를 한 번 더 늘리지 않는다.
+  const supabase = await createSupabaseServerClient();
+  const { data, error } = await supabase.rpc('list_company_invitations');
   if (error) return { ok: false, error: toActionError(error) };
   return ok(data ?? []);
 }

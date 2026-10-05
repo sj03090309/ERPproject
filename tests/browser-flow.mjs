@@ -61,6 +61,7 @@ for(const user of Object.values(users)){
   await db.query("select set_config('request.jwt.claims',$1,false)",[JSON.stringify({sub:user.id,aal:'aal2',session_id:user.sessionId})]);
   profiles[user.id]=(await db.query('select public.security_profile() value')).rows[0].value;
 }
+const invitationState=[{id:randomUUID(),email:'new-hire@company.test',role:'staff',created_at:new Date().toISOString(),expires_at:new Date(Date.now()+6*86_400_000).toISOString(),status:'pending'}];
 const incidentState={
   held:false,
   changedAt:null,
@@ -124,7 +125,7 @@ const backendHandler=async(req,res)=>{
   if(path==='/rest/v1/companies'&&req.method==='GET'&&user){res.end(JSON.stringify({encryption_salt:null,public_key_jwk:null,public_key_registered_at:null}));return;}
   if(path.startsWith('/rest/v1/rpc/')&&user){
     const name=path.split('/').at(-1);
-    if(!['platform_admin_session','platform_admin_console','platform_admin_active_incidents','platform_admin_incident_target','platform_admin_incident_history','platform_admin_block_user_sessions','platform_admin_set_company_hold','platform_admin_set_customer_user_active','platform_admin_set_active','security_profile','security_session','security_session_touch','secure_workspace'].includes(name)){res.statusCode=404;res.end('{}');return;}
+    if(!['platform_admin_session','platform_admin_console','platform_admin_active_incidents','platform_admin_incident_target','platform_admin_incident_history','platform_admin_block_user_sessions','platform_admin_set_company_hold','platform_admin_set_customer_user_active','platform_admin_set_active','security_profile','security_session','security_session_touch','secure_workspace','list_company_invitations','revoke_invitation'].includes(name)){res.statusCode=404;res.end('{}');return;}
     requests.push({name,body});
     if(name==='security_session_touch'){
       const now=Date.now(),admin=user.id===users.operator.id;
@@ -139,6 +140,9 @@ const backendHandler=async(req,res)=>{
     if(name==='platform_admin_incident_history'){if(user.id!==users.operator.id){res.statusCode=403;res.end('{}');return;}res.end(JSON.stringify({entries:[{action:'platform.customer_sessions_blocked',occurredAt:new Date().toISOString(),reasonCode:'suspected_account_takeover',actorName:'플랫폼 운영자',userId:users.supplier.id}],truncated:false}));return;}
     if(name==='platform_admin_block_user_sessions'){if(user.id!==users.operator.id){res.statusCode=403;res.end('{}');return;}res.end(JSON.stringify({userId:body.p_user_id,companyId:users.supplier.company,changedAt:new Date().toISOString(),reasonCode:body.p_reason_code,incidentReference:body.p_incident_reference}));return;}
     if(name==='platform_admin_set_active'){res.end(JSON.stringify({userId:body.p_user_id,active:body.p_active}));return;}
+    // 보낸 초대 목록·취소: DB 함수(0063·0044)의 권한 규칙은 tests/database.test.mjs 가 실제 SQL 로 확인하고, 여기서는 화면만 본다.
+    if(name==='list_company_invitations'){res.end(JSON.stringify(user.id===users.supplier.id?invitationState:[]));return;}
+    if(name==='revoke_invitation'){const invitation=invitationState.find(row=>row.id===body.p_invitation_id&&row.status==='pending');if(!invitation||user.id!==users.supplier.id){res.statusCode=403;res.end(JSON.stringify({code:'42501',message:'invitation_not_found'}));return;}invitation.status='revoked';res.end(JSON.stringify({id:invitation.id}));return;}
     if(name==='secure_workspace'){res.statusCode=403;res.end(JSON.stringify({code:'42501',message:'permission denied for function secure_workspace'}));return;}
     res.end(JSON.stringify(name==='security_profile'?profiles[user.id]:{provisioned:Boolean(profiles[user.id]),suspended:false}));return;
   }
@@ -299,6 +303,11 @@ try{
   assert.equal(requests.filter(request=>request.name==='platform_admin_session').length-sessionReadsBeforeSettings.admin,1);
   assert.equal(requests.filter(request=>request.name==='security_session').length-sessionReadsBeforeSettings.access,1);
   assert.equal(requests.filter(request=>request.name==='security_profile').length-sessionReadsBeforeSettings.profile,1);
+  // 관리자는 보낸 초대를 보고 기다리는 초대를 취소할 수 있다.
+  const sentInvitation=page.getByRole('list',{name:'보낸 초대 목록'}).locator(':scope > li').filter({hasText:'new-hire@company.test'});
+  await expect(sentInvitation).toContainText('기다리는 중');await sentInvitation.locator('summary').click();
+  page.once('dialog',dialog=>void dialog.accept());await sentInvitation.getByRole('button',{name:'초대 취소',exact:true}).click();
+  await page.getByText('new-hire@company.test 초대를 취소했어요.',{exact:true}).waitFor();await expect(sentInvitation).toContainText('취소함');
   await page.screenshot({path:'/tmp/erp-company-folder-settings.png',fullPage:true});
   await logout();
   await login('supplierStaff');
