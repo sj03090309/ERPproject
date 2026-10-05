@@ -35,6 +35,19 @@ struct SubmissionTests {
         #expect(!csv.contains(sale.eventHash) && !csv.contains(sale.documentHash))
     }
 
+    /// 한 번에 확인: 받은 거래 중 아직 확인하지 않은 것만, 최대 50건 (tests/convenience-helpers.test.mjs 와 같은 규칙)
+    @Test func bulkConfirmableMatchesWeb() {
+        let received = event(id: "00000000-0000-4000-8000-000000000031")
+        let decided = event(id: "00000000-0000-4000-8000-000000000032")
+        let sent = LedgerEvent(id: "00000000-0000-4000-8000-000000000033", supplierId: "b-company", buyerId: "other", supplierNumber: "9992223331",
+                               buyerNumber: "8881112222", amount: "1.0000", deliveredOn: "2026-09-20", dueOn: "2026-12-20", previousId: nil,
+                               reasonCode: .initial, documentHash: hash("d"), evidenceHashes: [], createdBy: "u", createdAt: "2026-09-21T01:02:03.000Z", eventHash: hash("e"))
+        let confirmed = Decision(eventId: decided.id, decision: .confirmed, reasonCode: "accepted", decidedAt: "2026-09-22T00:00:00.000Z", actorId: "b")
+        #expect(Analytics.bulkConfirmable([received, decided, sent], decisions: [decided.id: confirmed], companyId: "b-company").map(\.id) == [received.id])
+        let many = (0..<70).map { event(id: String(format: "00000000-0000-4000-8000-%012d", 100 + $0)) }
+        #expect(Analytics.bulkConfirmable(many, decisions: [:], companyId: "b-company").count == Analytics.bulkConfirmLimit)
+    }
+
     @Test func confirmationRequestMatchesWeb() throws {
         // tests/convenience-helpers.test.mjs '확인 요청 문구' 와 같은 입력·같은 결과
         let sent = LedgerEvent(id: "00000000-0000-4000-8000-000000000021", supplierId: "s-company", buyerId: "b-company", supplierNumber: "8881112222",

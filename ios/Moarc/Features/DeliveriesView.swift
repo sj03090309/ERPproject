@@ -4,9 +4,14 @@ import UniformTypeIdentifiers
 /// 상대방 거래 확인 목록 (ledger-panel 의 deliveries 화면)
 struct DeliveriesView: View {
     @Environment(WorkspaceStore.self) private var store
+    @Environment(AppModel.self) private var model
     let profile: SessionProfile
     @State private var filter: Confirmation?
     @State private var query = ""
+    @State private var bulkTargets: [LedgerEvent] = []
+    @State private var bulkConfirming = false
+    @State private var bulkPending = false
+    @State private var bulkNotice: (String, Tone)?
 
     var body: some View {
         let side: CompanySide = profile.isBuyer ? .buyer : .supplier
@@ -16,6 +21,7 @@ struct DeliveriesView: View {
             (filter == nil || Confirmation(decisions[event.id]) == filter)
                 && (query.isEmpty || matches(event, query: query))
         }
+        let bulk = profile.isBuyer ? Analytics.bulkConfirmable(visible, decisions: decisions, companyId: profile.company.id) : []
         List {
             Section {
                 Picker("확인 상태", selection: $filter) {
@@ -38,6 +44,31 @@ struct DeliveriesView: View {
             if store.state?.truncated == true {
                 Section { NoticeBox(text: "최근 거래 1,000건만 보여 드려요.", tone: .warn) }
                     .listRowBackground(Color.clear)
+            }
+            if let bulkNotice {
+                Section { NoticeBox(text: bulkNotice.0, tone: bulkNotice.1).accessibilityIdentifier("deliveries.bulkNotice") }
+                    .listRowBackground(Color.clear)
+            }
+            if bulk.count >= 2 {
+                Section {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text("확인 전 \(bulk.count)건 · 합계 \(Money.format(Money.sum(bulk.map(\.amount))))")
+                            .font(.subheadline.weight(.semibold))
+                        Text(bulk.count == Analytics.bulkConfirmLimit
+                             ? "한 번에 \(Analytics.bulkConfirmLimit)건까지 확인할 수 있어요."
+                             : "지금 보이는 확인 전 거래가 모두 맞으면 한 번에 확인할 수 있어요.")
+                            .font(.footnote).foregroundStyle(Color.moarcMuted)
+                    }
+                    Button {
+                        bulkTargets = bulk
+                        bulkConfirming = true
+                    } label: {
+                        if bulkPending { ProgressView() } else { Text("\(bulk.count)건 모두 맞아요") }
+                    }
+                    .buttonStyle(PrimaryButtonStyle())
+                    .disabled(bulkPending)
+                    .accessibilityIdentifier("deliveries.bulkConfirm")
+                }
             }
             Section {
                 if store.state == nil && store.phase != .error {
@@ -65,6 +96,13 @@ struct DeliveriesView: View {
         .refreshable { await store.refresh() }
         .navigationTitle("거래 확인")
         .navigationDestination(for: LedgerEvent.self) { DeliveryDetailView(event: $0, profile: profile) }
+        // 확인은 고칠 수 없으므로 건수·합계·공급 회사 수·납품 기간을 다시 보여 준다(웹 confirmAll 과 같은 문구).
+        .confirmationDialog("확인 전 거래 \(bulkTargets.count)건이 모두 받은 내용과 맞나요?", isPresented: $bulkConfirming, titleVisibility: .visible) {
+            Button("\(bulkTargets.count)건 모두 맞아요, 보내기") { confirmAll(bulkTargets) }
+            Button("취소", role: .cancel) {}
+        } message: {
+            Text(bulkSummary(bulkTargets))
+        }
         .toolbar {
             ToolbarItem(placement: .topBarLeading) {
                 // 웹 '엑셀용 목록 내려받기'와 같은 파일. 지금 보이는(필터·검색 적용) 목록만 담는다.
@@ -80,6 +118,33 @@ struct DeliveriesView: View {
                     NavigationLink { SubmissionView(profile: profile) } label: { Label("제출 서류", systemImage: "doc.zipper") }
                 }
             }
+        }
+    }
+
+    private func bulkSummary(_ targets: [LedgerEvent]) -> String {
+        let days = targets.map(\.deliveredOn).sorted()
+        let suppliers = Set(targets.map(\.supplierNumber)).count
+        return "합계 \(Money.format(Money.sum(targets.map(\.amount)))) · 공급 회사 \(suppliers)곳\n납품일 \(days.first ?? "") ~ \(days.last ?? "")\n보낸 뒤에는 바꿀 수 없어요. 하나라도 다르면 취소하고 그 거래만 ‘문제가 있어요’를 눌러 주세요."
+    }
+
+    /// 하나씩 보내고, 중간에 실패하면 몇 건까지 확인했는지 알려 준다.
+    private func confirmAll(_ targets: [LedgerEvent]) {
+        guard let workspace = model.workspace, !targets.isEmpty else { return }
+        bulkPending = true
+        bulkNotice = nil
+        Task {
+            defer { bulkPending = false }
+            var done = 0
+            do {
+                for event in targets {
+                    try await workspace.decide(eventId: event.id, reason: .accepted)
+                    done += 1
+                }
+                bulkNotice = ("\(done)건을 확인했어요. 공급 회사에 알려 드렸어요.", .ok)
+            } catch {
+                bulkNotice = ("\(targets.count)건 중 \(done)건을 확인했어요. 나머지는 확인하지 못했어요. \(AppError.describe(error))", .danger)
+            }
+            await store.refresh()
         }
     }
 

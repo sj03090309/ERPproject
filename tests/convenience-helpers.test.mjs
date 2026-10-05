@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import 'fake-indexeddb/auto';
-import { daysBetween, seoulDay, shiftDay } from '../lib/security/analytics.ts';
+import { BULK_CONFIRM_LIMIT, bulkConfirmable, daysBetween, seoulDay, shiftDay } from '../lib/security/analytics.ts';
 import { confirmationRequestText, deliveryListCsv } from '../lib/security/delivery-export.ts';
 import { isValidBusinessRegistrationNumber } from '../lib/business-number.ts';
 import { createVault, loadEnvelope, openStoredVault, readAttachment, saveStoredVault, VAULT_ACTIVITY_LIMIT } from '../lib/local/vault.ts';
@@ -82,4 +82,15 @@ test('보관함 저장: 새 원본만 검증해 봉인하고, 작업 기록 상�
   await assert.rejects(() => saveStoredVault(namespace, { ...second.vault.data, activity: [...full, { at, action: 'one-too-many' }] }, second.vault, 1));
   const trimmed = await saveStoredVault(namespace, { ...second.vault.data, activity: [...full, { at, action: 'latest' }].slice(-VAULT_ACTIVITY_LIMIT) }, second.vault, 1);
   assert.equal(trimmed.vault.data.activity.at(-1).action, 'latest');
+});
+
+test('한 번에 확인: 받은 거래 중 아직 확인하지 않은 것만, 최대 50건', () => {
+  const ours = randomUUID();
+  const make = (buyer) => ({ id: randomUUID(), supplier_id: randomUUID(), buyer_id: buyer, supplier_number: '8881112222', buyer_number: '9992223331',
+    amount: '1.0000', delivered_on: '2026-09-01', due_on: '2026-10-01', previous_id: null, reason_code: 'initial', document_hash: 'a'.repeat(64),
+    evidence_hashes: [], created_by: randomUUID(), created_at: '2026-09-01T00:00:00Z', event_hash: 'b'.repeat(64) });
+  const received = make(ours), decided = make(ours), sent = make(randomUUID());
+  const decisions = new Map([[decided.id, { event_id: decided.id, decision: 'confirmed', reason_code: 'accepted', decided_at: '2026-09-02T00:00:00Z', actor_id: randomUUID() }]]);
+  assert.deepEqual(bulkConfirmable([received, decided, sent], decisions, ours).map(event => event.id), [received.id]);
+  assert.equal(bulkConfirmable(Array.from({ length: 70 }, () => make(ours)), new Map(), ours).length, BULK_CONFIRM_LIMIT);
 });

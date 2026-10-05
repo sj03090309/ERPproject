@@ -24,6 +24,7 @@ export async function checkTransactionCharts(page, appBase, engine) {
   await expect(rows).toHaveCount(1);
   await expect(rows.first()).toContainText('1,200.1234원');
   await expect(page.getByRole('button', { name: '맞아요', exact: true })).toHaveCount(0);
+  await expect(page.getByRole('group', { name: '한 번에 확인' })).toHaveCount(0);
   await chips.getByRole('link', { name: /^전체/ }).click();
   await expect(rows).toHaveCount(2);
 

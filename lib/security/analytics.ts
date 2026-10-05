@@ -110,3 +110,14 @@ export function deliveryFilter(params: Pick<URLSearchParams, 'get'>): { confirma
     ...(datesValid ? { from: from || undefined, to: to || undefined } : {}),
   };
 }
+
+/** 한 번에 확인할 수 있는 최대 건수. 업무 요청 상한(분당 120회) 안에서 자동 새로고침과 함께 쓰도록 여유를 둔다. iOS 와 같은 값. */
+export const BULK_CONFIRM_LIMIT = 50;
+
+/**
+ * 구매기업이 '모두 맞아요'로 한 번에 확인할 거래: 지금 보이는(필터·기간 적용) 목록 중 아직 확인하지 않은 받은 거래.
+ * events 는 companyEvents 결과(정정된 이전 기록·취소 기록 제외)여야 한다. 확인은 고칠 수 없으므로 화면이 합계와 기간을 다시 보여 준다.
+ */
+export function bulkConfirmable(events: LedgerEvent[], decisions: Map<string, Decision>, companyId: string): LedgerEvent[] {
+  return events.filter(event => event.buyer_id === companyId && !decisions.has(event.id)).slice(0, BULK_CONFIRM_LIMIT);
+}

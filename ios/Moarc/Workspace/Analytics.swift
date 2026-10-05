@@ -115,6 +115,15 @@ enum Analytics {
         return owned.filter { !superseded.contains($0.id) && $0.reasonCode != .cancellation }
     }
 
+    /// 한 번에 확인할 수 있는 최대 건수 (웹 BULK_CONFIRM_LIMIT 와 같은 값). 업무 요청 상한 안에서 자동 새로고침과 함께 쓰도록 여유를 둔다.
+    static let bulkConfirmLimit = 50
+
+    /// 구매기업이 '모두 맞아요'로 한 번에 확인할 거래 (웹 bulkConfirmable 과 같은 규칙).
+    /// events 는 companyEvents 결과(정정된 이전 기록·취소 기록 제외)여야 한다.
+    static func bulkConfirmable(_ events: [LedgerEvent], decisions: [String: Decision], companyId: String) -> [LedgerEvent] {
+        Array(events.filter { $0.buyerId == companyId && decisions[$0.id] == nil }.prefix(bulkConfirmLimit))
+    }
+
     /// 한 거래의 정정 계보 (현재 → 이전 순). 순환·누락이 있으면 확인된 범위까지만.
     static func lineage(of event: LedgerEvent, in events: [LedgerEvent]) -> [LedgerEvent] {
         let byId = Dictionary(events.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })

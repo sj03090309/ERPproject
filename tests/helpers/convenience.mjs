@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { expect } from '@playwright/test';
+import { randomUUID } from 'node:crypto';
 
 // This exercises the real MFA UI and SDK against the local test auth adapter.
 // It does not certify hosted TOTP enrollment or deliver a real authentication key.
@@ -181,4 +182,45 @@ export async function checkTransactionConvenience({ page, appBase, open, engine 
   await expect(chips.getByRole('link', { name: /^전체/ })).toHaveAttribute('aria-current', 'true');
   await open('/inventory');
   console.log('Convenience: copy-as-new review, kept payment term, due-date shortcuts, back navigation, home summary and status chips verified.');
+}
+
+/**
+ * 구매기업 '모두 맞아요': 확인 전 받은 거래가 여러 건이면 건수·합계·기간을 다시 보여 주고, 하나씩 확인 요청을 보낸다.
+ * 서버 응답은 이 시험 안에서만 흉내 낸다(실제 DB 에 가짜 확인을 남기지 않는다).
+ */
+export async function checkBulkConfirm({ page, appBase, buyerCompany }) {
+  const supplier = randomUUID();
+  const event = (amount, day) => ({ id: randomUUID(), supplier_id: supplier, buyer_id: buyerCompany, supplier_number: '8881112222', buyer_number: '9992223331',
+    amount, delivered_on: day, due_on: '2099-12-31', previous_id: null, reason_code: 'initial', document_hash: 'a'.repeat(64), evidence_hashes: [],
+    created_by: randomUUID(), created_at: `${day}T00:00:00Z`, event_hash: 'b'.repeat(64) });
+  const events = [event('1000.0000', '2026-09-01'), event('2000.5000', '2026-09-02'), event('3000.0000', '2026-09-03')];
+  const decisions = [];
+  const fixture = async route => {
+    const body = route.request().postDataJSON();
+    if (body?.operation === 'state') return route.fulfill({ json: { events, decisions } });
+    if (body?.operation === 'decide') {
+      decisions.push({ event_id: body.payload.eventId, decision: body.payload.decision, reason_code: body.payload.reasonCode, decided_at: new Date().toISOString(), actor_id: randomUUID() });
+      return route.fulfill({ json: { ok: true } });
+    }
+    return route.continue();
+  };
+  await page.route('**/api/workspace', fixture);
+  try {
+    await page.goto(`${appBase}/deliveries`);
+    const bulk = page.getByRole('group', { name: '한 번에 확인' });
+    await expect(bulk).toContainText('확인 전 3건');
+    await expect(bulk).toContainText('6,000.5원');
+    let prompt = '';
+    page.once('dialog', dialog => { prompt = dialog.message(); void dialog.dismiss(); });
+    await bulk.getByRole('button', { name: '3건 모두 맞아요', exact: true }).click();
+    assert.match(prompt, /확인 전 거래 3건이 모두 받은 내용과 맞나요\?[\s\S]*합계 6,000\.5원 · 공급 회사 1곳[\s\S]*2026-09-01 ~ 2026-09-03[\s\S]*바꿀 수 없어요/);
+    assert.equal(decisions.length, 0, 'Cancelling the bulk confirmation recorded a decision');
+    page.once('dialog', dialog => void dialog.accept());
+    await bulk.getByRole('button', { name: '3건 모두 맞아요', exact: true }).click();
+    await page.getByText('3건을 확인했어요. 공급 회사에 알려 드렸어요.', { exact: true }).waitFor();
+    assert.deepEqual(decisions.map(row => row.event_id).sort(), events.map(row => row.id).sort());
+    assert.ok(decisions.every(row => row.decision === 'confirmed' && row.reason_code === 'accepted'));
+    await expect(bulk).toHaveCount(0);
+  } finally { await page.unroute('**/api/workspace', fixture); }
+  console.log('Convenience: buyer bulk confirmation shows count/total/period, sends one decision per transaction and cancels cleanly.');
 }

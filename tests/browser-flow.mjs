@@ -20,7 +20,7 @@ import { pdfBytes,officeBytes,hwpxBytes } from './helpers/documents.mjs';
 import { resolveGoBinary } from '../scripts/lib/go-binary.mjs';
 import { checkAdminNavigation, checkMobileUI } from './helpers/mobile-ui.mjs';
 import { checkTransactionCharts } from './helpers/transaction-charts.mjs';
-import { checkMfaConvenience, checkLoginConvenience, checkDraftAndTable, dropDocuments, checkTransactionConvenience } from './helpers/convenience.mjs';
+import { checkBulkConfirm, checkMfaConvenience, checkLoginConvenience, checkDraftAndTable, dropDocuments, checkTransactionConvenience } from './helpers/convenience.mjs';
 import { checkWorkspaceLive } from './helpers/workspace-live.mjs';
 import { companyBackupFilename,companyObjectFilename } from '../lib/local/company-folder.ts';
 
@@ -485,6 +485,7 @@ try{
   await page.getByRole('button',{name:'돌아가기',exact:true}).click();
   page.once('dialog',dialog=>void dialog.accept());await page.getByRole('button',{name:'맞아요',exact:true}).click();await page.getByText('확인했어요. 공급 회사에 알려 드렸어요.').waitFor();
   await page.getByRole('list',{name:'거래 목록'}).getByText('확인 완료',{exact:true}).waitFor();
+  await checkBulkConfirm({page,appBase,buyerCompany:users.buyer.company});
   await logout();
   await login('supplier');await page.goto(`${appBase}/financing`);await page.getByRole('list',{name:'낼 수 있는 거래'}).waitFor();await page.getByLabel(/제출 선택$/).check();
   await page.locator('.action-bar-note').getByText('1건',{exact:true}).waitFor();

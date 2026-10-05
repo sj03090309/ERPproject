@@ -4,7 +4,8 @@ import { useEffect, useState, useTransition } from 'react';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { CopyButton } from '@/components/copy-button';
-import { companyEvents, confirmationOf, deliveryFilter, inPeriod, seoulDay } from '@/lib/security/analytics';
+import { BULK_CONFIRM_LIMIT, bulkConfirmable, companyEvents, confirmationOf, deliveryFilter, inPeriod, seoulDay } from '@/lib/security/analytics';
+import { sumRecordAmounts } from '@/lib/security/finance';
 import { Alert, Box, Button, EmptyState, Row, RowDetail, Rows, formatBusinessNumber, formatDateTime } from '@/components/ui';
 import { workspaceRequest } from '@/lib/security/api';
 import { useWorkspaceState } from '@/components/use-workspace-state';
@@ -152,6 +153,32 @@ export function LedgerPanel({ companyId, companyName, userId, view, companySide 
     });
   }
 
+  /**
+   * 받은 거래 여러 건을 한 번에 '맞아요'로 확인한다. 고칠 수 없는 기록이므로 건수·합계·공급 회사 수·납품 기간을
+   * 다시 보여 주고 확인받는다. 하나씩 보내고, 중간에 실패하면 몇 건까지 확인했는지 알려 준다.
+   */
+  function confirmAll(targets: LedgerEvent[]) {
+    const days = targets.map(event => event.delivered_on).toSorted();
+    const suppliers = new Set(targets.map(event => event.supplier_number)).size;
+    const total = formatRecordAmount(sumRecordAmounts(targets.map(event => event.amount)));
+    if (!window.confirm(`확인 전 거래 ${targets.length}건이 모두 받은 내용과 맞나요?\n\n합계 ${total} · 공급 회사 ${suppliers}곳\n납품일 ${days[0]} ~ ${days[days.length - 1]}\n\n보낸 뒤에는 바꿀 수 없어요. 하나라도 다르면 취소하고 그 거래만 ‘문제가 있어요’를 눌러 주세요.`)) return;
+    run(async () => {
+      let done = 0;
+      try {
+        for (const event of targets) {
+          await workspaceRequest('decide', { eventId: event.id, decision: 'confirmed', reasonCode: 'accepted' });
+          done += 1;
+        }
+        setNotice({ tone: 'ok', text: `${done}건을 확인했어요. 공급 회사에 알려 드렸어요.` });
+      } catch (error) {
+        setNotice({ tone: 'danger', text: `${targets.length}건 중 ${done}건을 확인했어요. 나머지는 확인하지 못했어요. ${error instanceof Error ? error.message : ''}`.trim() });
+      } finally {
+        await refresh();
+      }
+    });
+  }
+  const bulk = isBuyer ? bulkConfirmable(visible, decisions, companyId) : [];
+
   return (
     <div className="stack">
       <WorkspaceSyncStatus readAt={readAt} phase={phase} refresh={refresh} />
@@ -170,6 +197,12 @@ export function LedgerPanel({ companyId, companyName, userId, view, companySide 
         <span>{filter.from === filter.to && filter.from ? `${shortDate(filter.from, thisYear)} 납품만 보는 중` : `${filter.from ? shortDate(filter.from, thisYear) : '처음'} ~ ${filter.to ? shortDate(filter.to, thisYear) : '오늘'} 납품만 보는 중`}</span>
         <Link href={filter.confirmation ? `/deliveries?confirmation=${filter.confirmation}` : '/deliveries'} prefetch={false} scroll={false}>모든 날짜 보기</Link>
       </p> : null}
+      {bulk.length >= 2 ? <div className="bulk-confirm box" role="group" aria-label="한 번에 확인">
+        <p className="text-[15px] leading-6"><strong>확인 전 {bulk.length}건</strong> · 합계 <strong className="tnum">{formatRecordAmount(sumRecordAmounts(bulk.map(event => event.amount)))}</strong>
+          {bulk.length === BULK_CONFIRM_LIMIT ? <span className="text-muted"> (한 번에 {BULK_CONFIRM_LIMIT}건까지)</span> : null}</p>
+        <p className="mt-1 text-[14px] leading-6 text-muted">지금 보이는 확인 전 거래가 모두 맞으면 한 번에 확인할 수 있어요. 기간을 골라 나눠 확인해도 돼요.</p>
+        <Button className="mt-3 w-full" disabled={pending} onClick={() => confirmAll(bulk)}>{bulk.length}건 모두 맞아요</Button>
+      </div> : null}
       <Box>
         {!state ? <p role="status" className="py-8 text-center text-[16px] text-muted">거래를 불러오는 중…</p>
           : !visible.length ? <EmptyState title={filter.confirmation || filter.from || filter.to ? '여기에 맞는 거래가 없어요' : isBuyer ? '아직 받은 거래가 없어요' : '아직 보낸 거래가 없어요'}
