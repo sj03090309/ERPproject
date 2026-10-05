@@ -120,6 +120,7 @@ func validate(r request) bool {
 		"record":        "id buyerNumber amount deliveredOn dueOn previousId reasonCode documentHash evidenceHashes",
 		"decide":        "eventId decision reasonCode",
 		"member_access": "userId role active", "client_event": "action", "legacy_receipt": "exportId payloadHash backupHash",
+		"history": "beforeAt beforeId",
 	}
 	allowed, ok := fields[r.Operation]
 	if !ok {
@@ -137,7 +138,7 @@ func validate(r request) bool {
 		}
 	}
 	str := func(k string) string { var s string; _ = json.Unmarshal(p[k], &s); return s }
-	for _, k := range []string{"id", "eventId", "grantId", "userId", "exportId"} {
+	for _, k := range []string{"id", "eventId", "grantId", "userId", "exportId", "beforeId"} {
 		if _, ok := p[k]; ok && !uuid.MatchString(str(k)) {
 			return false
 		}
@@ -172,7 +173,15 @@ func validate(r request) bool {
 	case "member_access":
 		return one(str("role"), "admin", "staff") && one(string(p["active"]), "true", "false")
 	case "client_event":
-		return one(str("action"), "vault.unlocked", "vault.backup", "vault.restored", "vault.download", "session.started", "session.ended")
+		return one(str("action"), "vault.unlocked", "vault.backup", "vault.restored", "vault.download", "session.started", "session.ended", "deliveries.exported")
+	case "history":
+		// 화면이 가진 가장 오래된 거래의 created_at(PostgreSQL JSON 시각)과 id. DB 가 다시 검사한다.
+		at := str("beforeAt")
+		if len(at) < 20 || len(at) > 40 {
+			return false
+		}
+		_, e := time.Parse(time.RFC3339Nano, at)
+		return e == nil
 	case "audit":
 		return len(p) == 0 || digits.MatchString(str("beforeId"))
 	}

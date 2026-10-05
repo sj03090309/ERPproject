@@ -6,7 +6,7 @@ import Foundation
 /// → DB 업무 함수(소속·권한·중복·정정 최종 판정). 앱은 게이트웨이나 DB 에 직접 연결하지 않는다.
 struct WorkspaceClient: Sendable {
     enum Operation: String, Sendable {
-        case state, record, decide, audit, members
+        case state, record, decide, audit, members, history
         case memberAccess = "member_access"
         case clientEvent = "client_event"
     }
@@ -19,6 +19,8 @@ struct WorkspaceClient: Sendable {
         case vaultDownload = "vault.download"
         case sessionStarted = "session.started"
         case sessionEnded = "session.ended"
+        /// 거래 목록 CSV 내보내기 (DB 0064)
+        case deliveriesExported = "deliveries.exported"
     }
 
     let environment: AppEnvironment
@@ -33,6 +35,14 @@ struct WorkspaceClient: Sendable {
 
     func state() async throws -> WorkspaceState {
         try await JSONDecoder.server.decode(WorkspaceState.self, from: send(.state, payload: .object([])))
+    }
+
+    /// 최근 1,000건보다 오래된 거래를 500건씩 (DB 0064, 웹 ledger-panel loadOlder 와 같은 요청).
+    /// 화면이 가진 가장 오래된 거래의 created_at(서버가 준 문자열 그대로)과 id 를 커서로 쓴다.
+    func history(before event: LedgerEvent) async throws -> WorkspaceState {
+        try await JSONDecoder.server.decode(WorkspaceState.self, from: send(.history, payload: .object([
+            ("beforeAt", .string(event.createdAt)), ("beforeId", .string(event.id)),
+        ])))
     }
 
     func record(_ record: PublicRecord) async throws {

@@ -17,7 +17,9 @@ export const operationSchemas = {
   audit: z.strictObject({ beforeId: z.string().regex(/^\d+$/).optional() }),
   members: z.strictObject({}),
   member_access: z.strictObject({ userId: uuid, role: z.enum(['admin', 'staff']), active: z.boolean() }),
-  client_event: z.strictObject({ action: z.enum(['vault.unlocked', 'vault.backup', 'vault.restored', 'vault.download', 'session.started', 'session.ended']) }),
+  client_event: z.strictObject({ action: z.enum(['vault.unlocked', 'vault.backup', 'vault.restored', 'vault.download', 'session.started', 'session.ended', 'deliveries.exported']) }),
+  // 최근 1,000건보다 오래된 거래를 500건씩(0064). 화면이 가진 가장 오래된 거래의 created_at·id 를 커서로 쓴다.
+  history: z.strictObject({ beforeAt: z.iso.datetime({ offset: true }), beforeId: uuid }),
   legacy_export: z.strictObject({}),
   legacy_receipt: z.strictObject({ exportId: uuid, payloadHash: hash, backupHash: hash }),
 };

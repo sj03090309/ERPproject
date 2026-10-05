@@ -19,6 +19,11 @@ const POSTCHECKS = {
   '0063': `select to_regprocedure('public.list_company_invitations()') is not null
     and has_function_privilege('authenticated','public.list_company_invitations()','execute')
     and not has_function_privilege('anon','public.list_company_invitations()','execute') ok`,
+  '0064': `select position('deliveries.exported' in p.prosrc)>0 and position('''history''' in p.prosrc)>0
+    and has_function_privilege('napum_gateway','public.secure_workspace(text,jsonb)','execute')
+    and not has_function_privilege('authenticated','public.secure_workspace(text,jsonb)','execute')
+    and not has_function_privilege('anon','public.secure_workspace(text,jsonb)','execute') ok
+    from pg_proc p where p.oid='public.secure_workspace(text,jsonb)'::regprocedure`,
 };
 
 const root = fileURLToPath(new URL('../', import.meta.url));

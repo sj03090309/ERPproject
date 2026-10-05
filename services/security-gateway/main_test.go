@@ -67,6 +67,11 @@ func TestGatewayBoundary(t *testing.T) {
 		{"oversize", strings.Repeat("x", bodyLimit+1), "valid", key, 400},
 		{"null", `{"operation":"state","payload":null}`, "valid", key, 400},
 		{"trailing", `{"operation":"state","payload":{}} {}`, "valid", key, 400},
+		{"history bad time", `{"operation":"history","payload":{"beforeAt":"yesterday","beforeId":"fff0eb01-558b-4314-91d6-9f8b3012875a"}}`, "valid", key, 400},
+		{"history bad id", `{"operation":"history","payload":{"beforeAt":"2026-09-21T01:02:03.123456+00:00","beforeId":"x"}}`, "valid", key, 400},
+		{"history missing id", `{"operation":"history","payload":{"beforeAt":"2026-09-21T01:02:03.123456+00:00"}}`, "valid", key, 400},
+		{"history extra", `{"operation":"history","payload":{"beforeAt":"2026-09-21T01:02:03.123456+00:00","beforeId":"fff0eb01-558b-4314-91d6-9f8b3012875a","limit":5000}}`, "valid", key, 400},
+		{"unknown client action", `{"operation":"client_event","payload":{"action":"deliveries.deleted"}}`, "valid", key, 400},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			r := httptest.NewRequest("POST", "/v1/workspace", strings.NewReader(tc.body))
@@ -83,6 +88,24 @@ func TestGatewayBoundary(t *testing.T) {
 	if executed != 1 {
 		t.Fatalf("unauthorized request reached DB: %d", executed)
 	}
+	// 이전 거래 보기·CSV 내려받기 기록은 정확한 형식이면 DB 로 간다.
+	for _, body := range []string{
+		`{"operation":"history","payload":{"beforeAt":"2026-09-21T01:02:03.123456+00:00","beforeId":"fff0eb01-558b-4314-91d6-9f8b3012875a"}}`,
+		`{"operation":"history","payload":{"beforeAt":"2026-09-21T01:02:03Z","beforeId":"fff0eb01-558b-4314-91d6-9f8b3012875a"}}`,
+		`{"operation":"client_event","payload":{"action":"deliveries.exported"}}`,
+	} {
+		before := executed
+		r := httptest.NewRequest("POST", "/v1/workspace", strings.NewReader(body))
+		r.Header.Set("Content-Type", "application/json")
+		r.Header.Set("Authorization", "Bearer valid")
+		r.Header.Set("X-Gateway-Key", key)
+		w := httptest.NewRecorder()
+		g.ServeHTTP(w, r)
+		if w.Code != 200 || executed != before+1 {
+			t.Fatalf("valid request rejected: %s status=%d", body, w.Code)
+		}
+	}
+	executed = 1
 	g.allowTestAAL1 = true
 	r := httptest.NewRequest("POST", "/v1/workspace", strings.NewReader(`{"operation":"state","payload":{}}`))
 	r.Header.Set("Content-Type", "application/json")

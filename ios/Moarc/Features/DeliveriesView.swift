@@ -12,11 +12,12 @@ struct DeliveriesView: View {
     @State private var bulkConfirming = false
     @State private var bulkPending = false
     @State private var bulkNotice: (String, Tone)?
+    @State private var olderPending = false
 
     var body: some View {
         let side: CompanySide = profile.isBuyer ? .buyer : .supplier
-        let decisions = store.decisions
-        let events = store.events(side: side)
+        let decisions = store.decisionsIncludingOlder
+        let events = store.eventsIncludingOlder(side: side)
         let visible = events.filter { event in
             (filter == nil || Confirmation(decisions[event.id]) == filter)
                 && (query.isEmpty || matches(event, query: query))
@@ -42,8 +43,25 @@ struct DeliveriesView: View {
                     .listRowBackground(Color.clear)
             }
             if store.state?.truncated == true {
-                Section { NoticeBox(text: "최근 거래 1,000건만 보여 드려요.", tone: .warn) }
-                    .listRowBackground(Color.clear)
+                Section {
+                    NoticeBox(text: store.olderStale ? "새 거래가 들어와 목록이 밀렸어요. 이전 거래를 처음부터 다시 불러와 주세요."
+                              : "최근 거래 1,000건만 먼저 보여 드려요. 아래에서 이전 거래를 더 불러올 수 있어요.", tone: .warn)
+                        .listRowBackground(Color.clear)
+                    if let older = store.older, !store.olderStale, older.done {
+                        Text("가장 오래된 거래까지 모두 불러왔어요. (이전 거래 \(older.events.count)건)")
+                            .font(.footnote).foregroundStyle(Color.moarcMuted)
+                    } else {
+                        Button {
+                            loadOlder()
+                        } label: {
+                            if olderPending { ProgressView() } else {
+                                Text(store.olderStale ? "이전 거래 처음부터 다시 보기" : "이전 거래 500건 더 보기")
+                            }
+                        }
+                        .disabled(olderPending)
+                        .accessibilityIdentifier("deliveries.loadOlder")
+                    }
+                }
             }
             if let bulkNotice {
                 Section { NoticeBox(text: bulkNotice.0, tone: bulkNotice.1).accessibilityIdentifier("deliveries.bulkNotice") }
@@ -111,6 +129,8 @@ struct DeliveriesView: View {
                     Label("엑셀용 목록", systemImage: "square.and.arrow.up")
                 }
                 .disabled(visible.isEmpty)
+                // 내보내기도 이용 기록에 남긴다(DB 0064). 공유 시트는 앞에서 막을 수 없어 누르는 순간 기록을 보낸다.
+                .simultaneousGesture(TapGesture().onEnded { Task { try? await model.workspace?.report(.deliveriesExported) } })
                 .accessibilityIdentifier("deliveries.export")
             }
             if !profile.isBuyer {
@@ -118,6 +138,14 @@ struct DeliveriesView: View {
                     NavigationLink { SubmissionView(profile: profile) } label: { Label("제출 서류", systemImage: "doc.zipper") }
                 }
             }
+        }
+    }
+
+    private func loadOlder() {
+        olderPending = true
+        Task {
+            defer { olderPending = false }
+            do { try await store.loadOlder() } catch { bulkNotice = (AppError.describe(error), .danger) }
         }
     }
 
@@ -172,10 +200,10 @@ struct DeliveryDetailView: View {
 
     var body: some View {
         let current = store.event(event.id) ?? event
-        let decision = store.decisions[current.id]
+        let decision = store.decisionsIncludingOlder[current.id]
         let status = Confirmation(decision)
         let today = CalendarDay.today(store.readAt ?? Date())
-        let lineage = Analytics.lineage(of: current, in: store.state?.events ?? [])
+        let lineage = Analytics.lineage(of: current, in: store.allEventsIncludingOlder)
         let canDecide = decision == nil && current.buyerId == profile.company.id && !store.isSuperseded(current.id)
             && current.reasonCode != .cancellation
 

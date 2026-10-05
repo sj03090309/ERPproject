@@ -565,3 +565,69 @@ test('보낸 초대 목록: 같은 회사의 활성 관리자만, 다른 회사�
     }
   }finally{await db.close();}
 });
+
+test('이전 거래 보기(history)는 커서 앞 거래를 500건씩, 자사 거래만 돌려주고 CSV 내려받기는 감사 기록에 남는다',async()=>{
+  const db=await testDatabase();
+  const supplier=randomUUID(),buyer=randomUUID(),outsider=randomUUID(),cs=randomUUID(),cb=randomUUID(),co=randomUUID();
+  async function login(id){
+    await db.exec('reset role');
+    const session_id=randomUUID();
+    await db.query('insert into auth.sessions(id,user_id) values($1,$2)',[session_id,id]);
+    await db.query("select set_config('request.jwt.claims',$1,false)",[JSON.stringify({sub:id,aal:'aal2',session_id})]);
+    await db.exec('set role authenticated');
+    await db.query('select public.security_session_touch()');
+  }
+  async function rpc(op,payload={}){await db.exec('reset role; set role napum_gateway');try{return (await db.query('select public.secure_workspace($1,$2) value',[op,JSON.stringify(payload)])).rows[0].value;}finally{await db.exec('reset role; set role authenticated');}}
+  try{
+    for(const [user,company,number,type] of [[supplier,cs,'8881112222','supplier'],[buyer,cb,'9992223331','buyer'],[outsider,co,'6667778881','supplier']]){
+      await db.query('insert into auth.users(id,email) values($1,$2)',[user,`${user}@test.local`]);
+      await db.query("insert into public.companies(id,name,business_registration_number,representative_name,company_type,business_verified_at) values($1,'테스트',$2,'대표',$3,now())",[company,number,type]);
+      await db.query("insert into public.users(id,company_id,name,email,role) values($1,$2,'관리자',$3,'admin')",[user,company,`${user}@test.local`]);
+    }
+    // 1,203건(공급사→구매사)과 다른 회사 거래 3건. 시각을 1초씩 달리해 순서를 고정한다.
+    await db.query(`insert into app.ledger_events(id,supplier_id,buyer_id,supplier_number,buyer_number,amount,delivered_on,due_on,reason_code,document_hash,created_by,created_at,event_hash)
+      select gen_random_uuid(),$1,$2,'8881112222','9992223331',g,'2026-01-01','2026-02-01','initial',repeat('a',64),$3,timestamptz '2026-01-01'+g*interval '1 second',repeat('b',64) from generate_series(1,1203) g`,[cs,cb,supplier]);
+    await db.query(`insert into app.ledger_events(id,supplier_id,buyer_id,supplier_number,buyer_number,amount,delivered_on,due_on,reason_code,document_hash,created_by,created_at,event_hash)
+      select gen_random_uuid(),$1,$2,'6667778881','9992223331',1,'2026-01-01','2026-02-01','initial',repeat('a',64),$3,timestamptz '2025-01-01'+g*interval '1 second',repeat('b',64) from generate_series(1,3) g`,[co,cb,outsider]);
+
+    await login(supplier);
+    const state=await rpc('state');
+    assert.equal(state.events.length,1000);assert.equal(state.truncated,true);
+    let oldest=state.events.at(-1);const seen=new Set(state.events.map(event=>event.id));
+    const first=await rpc('history',{beforeAt:oldest.created_at,beforeId:oldest.id});
+    assert.equal(first.events.length,203);assert.equal(first.truncated,false);
+    assert.ok(first.events.every(event=>event.supplier_id===cs&&!seen.has(event.id)),'자사 거래만, 이미 본 거래는 다시 오지 않는다');
+    assert.ok(first.events.every((event,index,list)=>index===0||Date.parse(list[index-1].created_at)>=Date.parse(event.created_at)),'최근 것부터');
+    oldest=first.events.at(-1);
+    assert.deepEqual((await rpc('history',{beforeAt:oldest.created_at,beforeId:oldest.id})).events,[]);
+
+    // 구매사는 같은 거래를 받은 쪽으로 보고, 다른 공급사 거래 3건까지 1,206건 중 오래된 것을 500건씩 받는다.
+    await login(buyer);
+    const buyerState=await rpc('state');
+    const page=await rpc('history',{beforeAt:buyerState.events.at(-1).created_at,beforeId:buyerState.events.at(-1).id});
+    assert.equal(page.events.length,206);assert.equal(page.truncated,false);
+    await login(supplier);
+    const big=await rpc('history',{beforeAt:'2099-01-01T00:00:00Z',beforeId:randomUUID()});
+    assert.equal(big.events.length,500);assert.equal(big.truncated,true);
+
+    for(const payload of [{},{beforeAt:'2026-01-01T00:00:00Z'},{beforeAt:'not a date',beforeId:randomUUID()},{beforeAt:'2026-01-01T00:00:00Z',beforeId:'x'},{beforeAt:1,beforeId:randomUUID()},{beforeAt:'2026-01-01T00:00:00Z',beforeId:randomUUID(),extra:1}]){
+      await assert.rejects(()=>rpc('history',payload),e=>e.code==='22023',JSON.stringify(payload));
+    }
+
+    // CSV 내려받기는 기기 보고로 기록되고, 다른 기기 보고·잘못된 행위는 예전 규칙 그대로다.
+    assert.deepEqual(await rpc('client_event',{action:'deliveries.exported'}),{ok:true});
+    assert.deepEqual(await rpc('client_event',{action:'vault.backup'}),{ok:true});
+    await assert.rejects(()=>rpc('client_event',{action:'deliveries.exported',extra:1}),e=>e.code==='22023');
+    // 예전 경로(secure_workspace_legacy)는 잘못된 행위를 오류 응답으로 돌려준다(기록하지 않는다).
+    assert.ok((await rpc('client_event',{action:'something.else'})).error);
+    await db.exec('reset role');
+    const logged=(await db.query("select metadata->>'action' action from app.security_events where action='client.reported' order by id")).rows.map(row=>row.action);
+    assert.deepEqual(logged,['deliveries.exported','vault.backup']);
+    assert.ok((await db.query("select count(*)::int count from app.security_events where action='workspace.read' and metadata->>'page'='history'")).rows[0].count>=4);
+
+    // 세션이 없으면 history 도 막힌다.
+    await db.query("select set_config('request.jwt.claims',$1,false)",[JSON.stringify({sub:supplier,aal:'aal2',session_id:randomUUID()})]);
+    await db.exec('set role authenticated');
+    await assert.rejects(()=>rpc('history',{beforeAt:'2099-01-01T00:00:00Z',beforeId:randomUUID()}),e=>e.code==='42501');
+  }finally{await db.close();}
+});

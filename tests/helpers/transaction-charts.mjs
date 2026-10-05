@@ -65,6 +65,20 @@ export async function checkTransactionCharts(page, appBase, engine) {
     await page.goto(`${appBase}/dashboard`);
     await expect(page.getByText(/최근 거래 1,000건만 보고 있어요/)).toBeVisible();
     await expect(trend.getByText(/최근 거래 1,000건 안에서만 셌어요/)).toBeVisible();
+    // 거래 확인: '이전 거래 더 보기'는 실제 게이트웨이·DB(0064 history)로 가고, 더 오래된 거래가 없으면 끝났다고 알린다.
+    await page.goto(`${appBase}/deliveries`);
+    await expect(page.getByText(/최근 거래 1,000건만 먼저 보여 드려요/)).toBeVisible();
+    const history = page.waitForResponse(response => response.url().endsWith('/api/workspace') && response.request().postDataJSON()?.operation === 'history');
+    await page.getByRole('button', { name: '이전 거래 500건 더 보기', exact: true }).click();
+    expect((await history).status()).toBe(200);
+    await expect(page.getByText('가장 오래된 거래까지 모두 불러왔어요.', { exact: true })).toBeVisible();
+    // 엑셀용 목록 내려받기는 이용 기록(client.reported · deliveries.exported)을 먼저 남긴 뒤 파일을 준다.
+    const exported = page.waitForResponse(response => response.url().endsWith('/api/workspace') && response.request().postDataJSON()?.payload?.action === 'deliveries.exported');
+    const download = page.waitForEvent('download');
+    await page.getByRole('button', { name: '엑셀용 목록 내려받기', exact: true }).click();
+    expect((await exported).status()).toBe(200);
+    expect((await download).suggestedFilename()).toMatch(/^거래목록-\d{4}-\d{2}-\d{2}\.csv$/);
+    await page.goto(`${appBase}/dashboard`);
     empty = true;
     await page.reload();
     await expect(page.getByRole('heading', { name: '지금 처리할 일이 없어요', exact: true })).toBeVisible();

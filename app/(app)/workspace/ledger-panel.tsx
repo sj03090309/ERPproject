@@ -10,7 +10,7 @@ import { Alert, Box, Button, EmptyState, Row, RowDetail, Rows, formatBusinessNum
 import { workspaceRequest } from '@/lib/security/api';
 import { useWorkspaceState } from '@/components/use-workspace-state';
 import { WorkspaceSyncStatus } from '@/components/workspace-sync-status';
-import { formatRecordAmount, type LedgerEvent, type SecurityEvent } from '@/lib/security/workspace';
+import { formatRecordAmount, type Decision, type LedgerEvent, type SecurityEvent, type WorkspaceState } from '@/lib/security/workspace';
 import { downloadFile } from '@/lib/local/download';
 import { confirmationRequestText, deliveryListCsv } from '@/lib/security/delivery-export';
 import { CONFIRMATION_LABEL, CONFIRMATION_TONE, DECISION_REASONS, DECISION_REASON_LABEL, shortDate, type ConfirmationKey } from '@/lib/labels';
@@ -72,6 +72,8 @@ export function LedgerPanel({ companyId, companyName, userId, view, companySide 
   const [moreLogs, setMoreLogs] = useState(false);
   const [notice, setNotice] = useState<{ tone: 'ok' | 'danger'; text: string } | null>(null);
   const [pending, start] = useTransition();
+  // 최근 1,000건보다 오래된 거래(0064 history). anchor 는 처음 더 불러올 때 첫 화면의 가장 오래된 거래다.
+  const [older, setOlder] = useState<{ anchorId: string; events: LedgerEvent[]; decisions: Decision[]; done: boolean } | null>(null);
 
   useEffect(() => {
     if (view !== 'audit') return;
@@ -126,9 +128,13 @@ export function LedgerPanel({ companyId, companyName, userId, view, companySide 
   }
 
   const isBuyer = companySide === 'buyer';
-  const current = companyEvents(state?.events ?? [], companyId, companySide)
+  const stateOldest = state?.events.at(-1);
+  // 더 불러온 뒤 새 거래가 들어와 첫 화면의 가장 오래된 거래가 바뀌면, 그 사이 거래가 빠질 수 있다. 처음부터 다시 보게 한다.
+  const olderStale = Boolean(older && stateOldest && older.anchorId !== stateOldest.id);
+  const merged = older && !olderStale ? [...(state?.events ?? []), ...older.events.filter(event => !state?.events.some(row => row.id === event.id))] : state?.events ?? [];
+  const current = companyEvents(merged, companyId, companySide)
     .toSorted((left, right) => right.delivered_on.localeCompare(left.delivered_on) || right.created_at.localeCompare(left.created_at));
-  const decisions = new Map((state?.decisions ?? []).map(decision => [decision.event_id, decision]));
+  const decisions = new Map([...(older && !olderStale ? older.decisions : []), ...(state?.decisions ?? [])].map(decision => [decision.event_id, decision]));
   const filter = deliveryFilter(params);
   const dated = current.filter(event => inPeriod(event.delivered_on, { key: 'filter', label: '', ...filter }));
   const visible = dated.filter(event => !filter.confirmation || confirmationOf(decisions.get(event.id)) === filter.confirmation);
@@ -150,6 +156,21 @@ export function LedgerPanel({ companyId, companyName, userId, view, companySide 
       await workspaceRequest('decide', { eventId: event.id, decision: accepted ? 'confirmed' : 'disputed', reasonCode: reason });
       setNotice({ tone: 'ok', text: accepted ? '확인했어요. 공급 회사에 알려 드렸어요.' : '문제가 있다고 알렸어요. 공급 회사가 거래를 고쳐 다시 보내요.' });
       await refresh();
+    });
+  }
+
+  /** 화면에 있는 가장 오래된 거래 앞의 거래를 500건씩 더 불러온다. */
+  function loadOlder() {
+    const anchor = state?.events.at(-1);
+    if (!anchor) return;
+    const fresh = !older || olderStale;
+    const cursor = !fresh && older.events.length ? older.events[older.events.length - 1] : anchor;
+    run(async () => {
+      const page = await workspaceRequest<WorkspaceState>('history', { beforeAt: cursor.created_at, beforeId: cursor.id });
+      setOlder(previous => {
+        const base = fresh || !previous ? { anchorId: anchor.id, events: [], decisions: [], done: false } : previous;
+        return { anchorId: base.anchorId, events: [...base.events, ...page.events], decisions: [...base.decisions, ...page.decisions], done: !page.truncated };
+      });
     });
   }
 
@@ -184,7 +205,7 @@ export function LedgerPanel({ companyId, companyName, userId, view, companySide 
       <WorkspaceSyncStatus readAt={readAt} phase={phase} refresh={refresh} />
       {error ? <Alert tone="danger">{error}{state ? ' 마지막으로 불러온 내용을 보여 드려요.' : ''}</Alert> : null}
       {notice ? <Alert tone={notice.tone} onDismiss={() => setNotice(null)}>{notice.text}</Alert> : null}
-      {state?.truncated ? <Alert tone="warn">최근 거래 1,000건만 보여 드려요.</Alert> : null}
+      {state?.truncated ? <Alert tone="warn">최근 거래 1,000건만 먼저 보여 드려요. 목록 아래 ‘이전 거래 더 보기’로 더 볼 수 있어요.</Alert> : null}
       <nav className="chips" aria-label="확인 상태로 보기">
         {FILTERS.map(item => {
           const active = (filter.confirmation ?? 'all') === item.key;
@@ -237,9 +258,17 @@ export function LedgerPanel({ companyId, companyName, userId, view, companySide 
               </RowDetail>;
             })}
           </Rows>}
-        {visible.length ? <button type="button" className="text-link mt-2" onClick={() => downloadFile(
-          new Blob([deliveryListCsv(visible, decisions, companyId)], { type: 'text/csv;charset=utf-8' }), `거래목록-${seoulDay()}.csv`,
-        )}>엑셀용 목록 내려받기</button> : null}
+        {visible.length ? <button type="button" className="text-link mt-2" disabled={pending} onClick={() => run(async () => {
+          // 내려받기도 이용 기록에 남긴다(0064). 기록하지 못하면 내려받지 않는다(원본 내려받기와 같은 순서).
+          await workspaceRequest('client_event', { action: 'deliveries.exported' });
+          downloadFile(new Blob([deliveryListCsv(visible, decisions, companyId)], { type: 'text/csv;charset=utf-8' }), `거래목록-${seoulDay()}.csv`);
+        })}>엑셀용 목록 내려받기</button> : null}
+        {state?.truncated ? <div className="mt-4 border-t border-line pt-4">
+          {olderStale ? <p className="mb-2 text-[14px] leading-6 text-warn">새 거래가 들어와 목록이 밀렸어요. 이전 거래를 처음부터 다시 불러와 주세요.</p> : null}
+          {older && !olderStale && older.done ? <p className="text-[14px] leading-6 text-muted">가장 오래된 거래까지 모두 불러왔어요.</p>
+            : <Button variant="soft" className="w-full" disabled={pending} onClick={loadOlder}>{olderStale ? '이전 거래 처음부터 다시 보기' : '이전 거래 500건 더 보기'}</Button>}
+          {older && !olderStale ? <p className="mt-2 text-[13px] leading-5 text-muted">이전 거래 {older.events.length.toLocaleString('ko-KR')}건을 더 불러왔어요. 위 목록·건수·엑셀 내려받기에 함께 들어가요.</p> : null}
+        </div> : null}
       </Box>
     </div>
   );
