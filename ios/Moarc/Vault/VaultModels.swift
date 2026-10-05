@@ -459,3 +459,31 @@ struct EncryptedObject: Sendable, Equatable {
         ])
     }
 }
+
+/// 품목·거래처 고치기·지우기 규칙 (웹 lib/local/masters.ts 와 같다).
+/// 상대 회사에 보낸 거래의 증빙값(documentHash)은 그 거래의 품목·거래처 전체로 만들므로, 보낸 거래가 쓰는 항목은
+/// 고치지도 지우지도 않는다. 보내지 않은 거래만 쓰면 고칠 수 있고, 어떤 거래도 쓰지 않으면 지울 수도 있다.
+struct MasterUsage: Equatable, Sendable {
+    let transactions: Int
+    let published: Int
+    var editable: Bool { published == 0 }
+    var removable: Bool { transactions == 0 }
+
+    var lockedReason: String? {
+        if published > 0 { return "상대 회사에 보낸 거래가 쓰고 있어 고치거나 지울 수 없습니다. 보낸 기록의 증빙값이 바뀌지 않게 하기 위해서입니다. 바뀐 내용은 새로 등록해 주세요." }
+        if transactions > 0 { return "거래가 쓰고 있어 지울 수 없습니다. 내용은 고칠 수 있습니다." }
+        return nil
+    }
+}
+
+extension VaultManifest {
+    func usage(itemId: String) -> MasterUsage {
+        let used = transactions.filter { $0.itemId == itemId }
+        return MasterUsage(transactions: used.count, published: used.filter(\.published).count)
+    }
+
+    func usage(partnerId: String) -> MasterUsage {
+        let used = transactions.filter { $0.partnerId == partnerId }
+        return MasterUsage(transactions: used.count, published: used.filter(\.published).count)
+    }
+}

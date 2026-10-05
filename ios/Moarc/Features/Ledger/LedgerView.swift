@@ -15,12 +15,15 @@ struct LedgerView: View {
     enum Sheet: Identifiable {
         case transaction(TransactionDraft)
         case item, partner, documents
+        case editItem(LocalItem), editPartner(LocalPartner)
         var id: String {
             switch self {
             case .transaction(let draft): "transaction-\(draft.previousId ?? "new")"
             case .item: "item"
             case .partner: "partner"
             case .documents: "documents"
+            case .editItem(let item): "item-\(item.id)"
+            case .editPartner(let partner): "partner-\(partner.id)"
             }
         }
     }
@@ -46,8 +49,8 @@ struct LedgerView: View {
                     }
                     switch section {
                     case .transactions: TransactionList(manifest: manifest, sheet: $sheet)
-                    case .items: ItemList(manifest: manifest)
-                    case .partners: PartnerList(manifest: manifest)
+                    case .items: ItemList(manifest: manifest, sheet: $sheet)
+                    case .partners: PartnerList(manifest: manifest, sheet: $sheet)
                     case .documents: DocumentList(manifest: manifest)
                     }
                 }
@@ -74,6 +77,8 @@ struct LedgerView: View {
             case .transaction(let draft): TransactionFormView(draft: draft)
             case .item: ItemFormView()
             case .partner: PartnerFormView()
+            case .editItem(let item): ItemFormView(editing: item)
+            case .editPartner(let partner): PartnerFormView(editing: partner)
             case .documents: DocumentIntakeView()
             }
         }
@@ -213,7 +218,10 @@ private struct TransactionList: View {
 // MARK: - 품목 · 거래처
 
 private struct ItemList: View {
+    @Environment(VaultSession.self) private var vault
     let manifest: VaultManifest
+    @Binding var sheet: LedgerView.Sheet?
+    @State private var removing: LocalItem?
 
     var body: some View {
         SwiftUI.Section {
@@ -221,20 +229,36 @@ private struct ItemList: View {
                 Text("등록된 품목이 없습니다.").font(.footnote).foregroundStyle(Color.moarcMuted)
             }
             ForEach(manifest.items) { item in
+                let usage = manifest.usage(itemId: item.id)
                 VStack(alignment: .leading, spacing: 3) {
                     HStack {
                         Text(item.name).font(.subheadline.weight(.semibold))
+                        if !usage.editable { Image(systemName: "lock.fill").font(.caption2).foregroundStyle(Color.moarcMuted).accessibilityLabel("고칠 수 없음") }
                         Spacer()
                         Text("재고 \(stock(item.id))").font(.footnote.monospacedDigit()).foregroundStyle(Color.moarcMuted)
                     }
                     Text([item.code, item.spec, item.unit].filter { !$0.isEmpty }.joined(separator: " · "))
                         .font(.footnote).foregroundStyle(Color.moarcMuted)
                 }
+                .contentShape(Rectangle())
+                .onTapGesture { if usage.editable { sheet = .editItem(item) } else { vault.notice = usage.lockedReason } }
+                .swipeActions(edge: .trailing) {
+                    if usage.removable { Button("지우기", role: .destructive) { removing = item } }
+                    if usage.editable { Button("고치기") { sheet = .editItem(item) }.tint(.moarcAccent) }
+                }
             }
         } header: {
             Text("품목 \(manifest.items.count)개")
         } footer: {
-            Text("재고는 이 기기에 기록한 입고·출고로 계산합니다.")
+            Text("재고는 이 기기에 기록한 입고·출고로 계산합니다. 눌러서 고치고, 밀어서 지울 수 있습니다. 상대 회사에 보낸 거래가 쓰는 품목(자물쇠)은 증빙값을 지키려고 고칠 수 없습니다.")
+        }
+        .confirmationDialog("‘\(removing?.name ?? "")’ 품목을 지울까요?", isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }), titleVisibility: .visible) {
+            Button("지우기", role: .destructive) {
+                guard let item = removing else { return }
+                Task { do { try await vault.removeItem(id: item.id) } catch { vault.notice = AppError.describe(error) } }
+            }
+        } message: {
+            Text("이 기기 장부에서 지워집니다.")
         }
     }
 
@@ -248,7 +272,10 @@ private struct ItemList: View {
 }
 
 private struct PartnerList: View {
+    @Environment(VaultSession.self) private var vault
     let manifest: VaultManifest
+    @Binding var sheet: LedgerView.Sheet?
+    @State private var removing: LocalPartner?
 
     var body: some View {
         SwiftUI.Section {
@@ -256,8 +283,12 @@ private struct PartnerList: View {
                 Text("등록된 거래처가 없습니다.").font(.footnote).foregroundStyle(Color.moarcMuted)
             }
             ForEach(manifest.partners) { partner in
+                let usage = manifest.usage(partnerId: partner.id)
                 VStack(alignment: .leading, spacing: 3) {
-                    Text(partner.name).font(.subheadline.weight(.semibold))
+                    HStack(spacing: 4) {
+                        Text(partner.name).font(.subheadline.weight(.semibold))
+                        if !usage.editable { Image(systemName: "lock.fill").font(.caption2).foregroundStyle(Color.moarcMuted).accessibilityLabel("고칠 수 없음") }
+                    }
                     Text(partner.businessNumber.isEmpty ? "사업자등록번호 없음 · 출고 등록 불가" : Analytics.formatBusinessNumber(partner.businessNumber))
                         .font(.footnote.monospacedDigit())
                         .foregroundStyle(partner.businessNumber.isEmpty ? Color.moarcWarn : Color.moarcMuted)
@@ -266,11 +297,25 @@ private struct PartnerList: View {
                             .font(.footnote).foregroundStyle(Color.moarcMuted)
                     }
                 }
+                .contentShape(Rectangle())
+                .onTapGesture { if usage.editable { sheet = .editPartner(partner) } else { vault.notice = usage.lockedReason } }
+                .swipeActions(edge: .trailing) {
+                    if usage.removable { Button("지우기", role: .destructive) { removing = partner } }
+                    if usage.editable { Button("고치기") { sheet = .editPartner(partner) }.tint(.moarcAccent) }
+                }
             }
         } header: {
             Text("거래처 \(manifest.partners.count)곳")
         } footer: {
-            HelpDisclosure(text: "연락처·결제 조건은 이 기기에만 저장합니다. 서버에는 출고 시 구매기업 사업자등록번호만 등록됩니다.")
+            HelpDisclosure(text: "연락처·결제 조건은 이 기기에만 저장합니다. 서버에는 출고 시 구매기업 사업자등록번호만 등록됩니다. 상대 회사에 보낸 거래가 쓰는 거래처(자물쇠)는 증빙값을 지키려고 고칠 수 없습니다.")
+        }
+        .confirmationDialog("‘\(removing?.name ?? "")’ 거래처를 지울까요?", isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }), titleVisibility: .visible) {
+            Button("지우기", role: .destructive) {
+                guard let partner = removing else { return }
+                Task { do { try await vault.removePartner(id: partner.id) } catch { vault.notice = AppError.describe(error) } }
+            }
+        } message: {
+            Text("이 기기 장부에서 지워집니다.")
         }
     }
 }
@@ -278,12 +323,21 @@ private struct PartnerList: View {
 struct ItemFormView: View {
     @Environment(VaultSession.self) private var vault
     @Environment(\.dismiss) private var dismiss
+    var editing: LocalItem? = nil
     @State private var name = ""
     @State private var code = ""
     @State private var unit = "EA"
     @State private var spec = ""
     @State private var pending = false
     @State private var error: String?
+
+    init(editing: LocalItem? = nil) {
+        self.editing = editing
+        _name = State(initialValue: editing?.name ?? "")
+        _code = State(initialValue: editing?.code ?? "")
+        _unit = State(initialValue: editing?.unit ?? "EA")
+        _spec = State(initialValue: editing?.spec ?? "")
+    }
 
     var body: some View {
         NavigationStack {
@@ -298,7 +352,7 @@ struct ItemFormView: View {
                 }
                 if let error { Section { NoticeBox(text: error, tone: .danger) } }
             }
-            .navigationTitle("품목 추가")
+            .navigationTitle(editing == nil ? "품목 추가" : "품목 고치기")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("취소") { dismiss() } }
@@ -315,7 +369,11 @@ struct ItemFormView: View {
         Task {
             defer { pending = false }
             do {
-                try await vault.addItem(name: name, code: code, unit: unit, spec: spec)
+                if let editing {
+                    try await vault.updateItem(id: editing.id, name: name, code: code, unit: unit, spec: spec)
+                } else {
+                    try await vault.addItem(name: name, code: code, unit: unit, spec: spec)
+                }
                 dismiss()
             } catch { self.error = AppError.describe(error) }
         }
@@ -325,12 +383,21 @@ struct ItemFormView: View {
 struct PartnerFormView: View {
     @Environment(VaultSession.self) private var vault
     @Environment(\.dismiss) private var dismiss
+    var editing: LocalPartner? = nil
     @State private var name = ""
     @State private var number = ""
     @State private var contact = ""
     @State private var terms = ""
     @State private var pending = false
     @State private var error: String?
+
+    init(editing: LocalPartner? = nil) {
+        self.editing = editing
+        _name = State(initialValue: editing?.name ?? "")
+        _number = State(initialValue: editing?.businessNumber ?? "")
+        _contact = State(initialValue: editing?.contact ?? "")
+        _terms = State(initialValue: editing?.terms ?? "")
+    }
 
     var body: some View {
         NavigationStack {
@@ -355,7 +422,7 @@ struct PartnerFormView: View {
                 }
                 if let error { Section { NoticeBox(text: error, tone: .danger) } }
             }
-            .navigationTitle("거래처 추가")
+            .navigationTitle(editing == nil ? "거래처 추가" : "거래처 고치기")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("취소") { dismiss() } }
@@ -372,7 +439,11 @@ struct PartnerFormView: View {
         Task {
             defer { pending = false }
             do {
-                try await vault.addPartner(name: name, businessNumber: number, contact: contact, terms: terms)
+                if let editing {
+                    try await vault.updatePartner(id: editing.id, name: name, businessNumber: number, contact: contact, terms: terms)
+                } else {
+                    try await vault.addPartner(name: name, businessNumber: number, contact: contact, terms: terms)
+                }
                 dismiss()
             } catch { self.error = AppError.describe(error) }
         }

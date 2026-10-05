@@ -17,6 +17,7 @@ import {
 } from '@/lib/local/vault';
 import { holdVault, lockVault, openVaultFor, subscribeVault, vaultGeneration } from '@/lib/local/vault-session';
 import { removeDraftsWithPrefix } from '@/lib/local/drafts';
+import { removeMaster, updateItem, updatePartner } from '@/lib/local/masters';
 import { bytesToBase64, sha256Hex } from '@/lib/crypto';
 import { DOCUMENT_ACCEPT, DOCUMENT_HELP } from '@/lib/local/documents';
 import { pickCompanyFolderBackup } from '@/lib/local/company-folder';
@@ -212,6 +213,19 @@ export function VaultPanel({ companyId, userId, isAdmin, view }: { companyId:str
       setNotice('저장했어요.');
     });
   }
+  /** 품목·거래처 고치기·지우기. 성공하면 true(고치기 칸을 닫는다), 실패하면 안내를 보이고 false. */
+  async function changeMaster(change:(data:VaultData)=>VaultData,action:string,id:string,done:string):Promise<boolean>{
+    let saved=false;
+    await new Promise<void>(finish=>run(async()=>{
+      try{
+        if(!openVaultFor(namespace))throw new Error('장부가 잠겼어요. 다시 열어 주세요.');
+        await workspaceRequest('client_event',{action:'vault.unlocked'}); // 바꾸기 전에 지금 구성원인지 확인한다.
+        const latest=openVaultFor(namespace);if(!latest)throw new Error('장부가 잠겼어요. 다시 열어 주세요.');
+        await persist(change(latest.data),action,id);saved=true;setNotice(done);
+      }finally{finish();}
+    }));
+    return saved;
+  }
   /** 장부 비밀번호 바꾸기. 퇴사자처럼 예전 비밀번호를 아는 사람이 있을 때 쓴다. */
   function changePassphrase(event:React.FormEvent<HTMLFormElement>){
     event.preventDefault();const form=event.currentTarget;const fields=new FormData(form);
@@ -369,8 +383,12 @@ export function VaultPanel({ companyId, userId, isAdmin, view }: { companyId:str
           <p className="text-[14px] leading-6 text-muted">{view==='evidence'||view==='tax-invoices'?'파일은 바꾸지 않고 이 기기에만 잠가서 저장해요. 서버로 보내지 않아요.':'이 기기에만 잠가서 저장해요.'}</p>
         </DraftForm>
       </div>:<Button size="lg" variant="soft" className="mb-3 w-full" onClick={()=>setAdding(true)}>+ {addLabel}</Button>}
-      {view==='items'?<ItemList data={data}/>:null}
-      {view==='partners'?<PartnerList data={data}/>:null}
+      {view==='items'?<ItemList data={data} pending={pending}
+        onSave={(id,fields)=>changeMaster(d=>updateItem(d,id,fields),'item.updated',id,`‘${fields.name.trim()}’ 품목을 고쳤어요.`)}
+        onRemove={id=>{void changeMaster(d=>removeMaster(d,'item',id),'item.removed',id,'품목을 지웠어요.');}}/>:null}
+      {view==='partners'?<PartnerList data={data} pending={pending}
+        onSave={(id,fields)=>changeMaster(d=>updatePartner(d,id,fields),'partner.updated',id,`‘${fields.name.trim()}’ 거래처를 고쳤어요.`)}
+        onRemove={id=>{void changeMaster(d=>removeMaster(d,'partner',id),'partner.removed',id,'거래처를 지웠어요.');}}/>:null}
       {view==='evidence'||view==='tax-invoices'?<DocumentList files={data.documents} pending={pending} onDownload={downloadAttachment}/>:null}
     </Box>:null}
 

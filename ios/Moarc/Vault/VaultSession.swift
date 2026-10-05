@@ -386,6 +386,62 @@ final class VaultSession {
         }
     }
 
+    /// 품목 고치기. 보낸 거래가 쓰는 품목은 막는다(MasterUsage). 저장 직전의 최신 목록으로 다시 검사한다.
+    func updateItem(id: String, name: String, code: String, unit: String, spec: String) async throws {
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { throw AppError.message("품목명을 입력해 주세요.") }
+        try Self.checkText([trimmed, code, unit, spec])
+        try await mutate(action: "item.updated", id: id, verifyMembership: true) { manifest in
+            guard let index = manifest.items.firstIndex(where: { $0.id == id }) else { throw AppError.message("품목을 찾지 못했습니다.") }
+            let usage = manifest.usage(itemId: id)
+            guard usage.editable else { throw AppError.message(usage.lockedReason ?? "고칠 수 없습니다.") }
+            manifest.items[index] = LocalItem(id: id, name: trimmed, code: code.trimmingCharacters(in: .whitespacesAndNewlines),
+                                              unit: unit.trimmingCharacters(in: .whitespacesAndNewlines), spec: spec.trimmingCharacters(in: .whitespacesAndNewlines))
+        }
+    }
+
+    /// 거래처 고치기. 번호 검증·중복 확인은 추가할 때와 같다.
+    func updatePartner(id: String, name: String, businessNumber: String, contact: String, terms: String) async throws {
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        let number = businessNumber.filter(\.isASCIIDigit)
+        guard !trimmed.isEmpty else { throw AppError.message("거래처명을 입력해 주세요.") }
+        guard number.isEmpty || number.count == 10 else { throw AppError.message("사업자등록번호는 숫자 10자리입니다.") }
+        guard number.isEmpty || Analytics.isValidBusinessNumber(number) else {
+            throw AppError.message("사업자등록번호 10자리를 확인해 주세요. 검증번호가 맞지 않습니다.")
+        }
+        try Self.checkText([trimmed, contact, terms])
+        try await mutate(action: "partner.updated", id: id, verifyMembership: true) { manifest in
+            guard let index = manifest.partners.firstIndex(where: { $0.id == id }) else { throw AppError.message("거래처를 찾지 못했습니다.") }
+            let usage = manifest.usage(partnerId: id)
+            guard usage.editable else { throw AppError.message(usage.lockedReason ?? "고칠 수 없습니다.") }
+            if !number.isEmpty, let duplicate = manifest.partners.first(where: { $0.id != id && $0.businessNumber == number }) {
+                throw AppError.message("이미 ‘\(duplicate.name)’ 거래처로 등록된 사업자등록번호입니다.")
+            }
+            manifest.partners[index] = LocalPartner(id: id, name: trimmed, businessNumber: number,
+                                                    contact: contact.trimmingCharacters(in: .whitespacesAndNewlines), terms: terms.trimmingCharacters(in: .whitespacesAndNewlines))
+        }
+    }
+
+    /// 어떤 거래도 쓰지 않는 품목만 지운다.
+    func removeItem(id: String) async throws {
+        try await mutate(action: "item.removed", id: id, verifyMembership: true) { manifest in
+            let usage = manifest.usage(itemId: id)
+            guard usage.removable else { throw AppError.message(usage.lockedReason ?? "지울 수 없습니다.") }
+            guard manifest.items.contains(where: { $0.id == id }) else { throw AppError.message("품목을 찾지 못했습니다.") }
+            manifest.items.removeAll { $0.id == id }
+        }
+    }
+
+    /// 어떤 거래도 쓰지 않는 거래처만 지운다.
+    func removePartner(id: String) async throws {
+        try await mutate(action: "partner.removed", id: id, verifyMembership: true) { manifest in
+            let usage = manifest.usage(partnerId: id)
+            guard usage.removable else { throw AppError.message(usage.lockedReason ?? "지울 수 없습니다.") }
+            guard manifest.partners.contains(where: { $0.id == id }) else { throw AppError.message("거래처를 찾지 못했습니다.") }
+            manifest.partners.removeAll { $0.id == id }
+        }
+    }
+
     /// 원본 보관함에 파일 추가. 같은 내용은 한 번만 보관한다.
     @discardableResult
     func addDocuments(_ files: [PendingFile]) async throws -> (added: Int, duplicates: Int) {

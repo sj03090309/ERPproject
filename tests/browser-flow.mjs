@@ -320,6 +320,16 @@ try{
     'A passphrase form can submit over the network without JavaScript');
   assert.equal(noJsPage.url(),`${appBase}/evidence`);await noJs.close();
   await open('/items');await checkDraftAndTable({page,open,engine:requestedBrowser});await page.getByLabel('품목명',{exact:true}).fill('SensitiveWidget-PRIVATE');await page.getByLabel('품목 코드 (선택)',{exact:true}).fill('SECRET-CODE');await page.getByRole('button',{name:'저장하기',exact:true}).click();await page.getByRole('list',{name:'품목 목록'}).getByText('SensitiveWidget-PRIVATE',{exact:true}).waitFor();
+  // 아직 거래에 쓰지 않은 품목은 고치고 지울 수 있다(보낸 거래가 쓰는 품목은 lib/local/masters.ts 가 막는다).
+  await page.getByRole('button',{name:'+ 품목 추가하기',exact:true}).click();await page.getByLabel('품목명',{exact:true}).fill('Typo-Item');await page.getByRole('button',{name:'저장하기',exact:true}).click();
+  const itemRows=page.getByRole('list',{name:'품목 목록'}).locator(':scope > li');
+  const typoRow=itemRows.filter({hasText:'Typo-Item'});await typoRow.locator('summary').click();
+  await typoRow.getByRole('button',{name:'고치기',exact:true}).click();await typoRow.getByLabel('품목명',{exact:true}).fill('Fixed-Item');
+  await typoRow.getByRole('button',{name:'고친 내용 저장',exact:true}).click();await page.getByText('‘Fixed-Item’ 품목을 고쳤어요.',{exact:true}).waitFor();
+  const fixedRow=itemRows.filter({hasText:'Fixed-Item'});await expect(fixedRow).toHaveCount(1);
+  if(!await fixedRow.getByRole('button',{name:'지우기',exact:true}).isVisible())await fixedRow.locator('summary').click();
+  page.once('dialog',dialog=>dialog.accept());await fixedRow.getByRole('button',{name:'지우기',exact:true}).click();
+  await page.getByText('품목을 지웠어요.',{exact:true}).waitFor();await expect(itemRows.filter({hasText:'Fixed-Item'})).toHaveCount(0);
   await open('/partners');await page.getByLabel('거래처명',{exact:true}).fill('PrivateBuyerName');
   // 붙여 넣은 번호의 하이픈은 지우고, 검증번호가 틀린 번호는 저장하지 않는다.
   await page.getByLabel('사업자등록번호',{exact:true}).fill('999-22-23332');await page.getByRole('button',{name:'저장하기',exact:true}).click();await page.getByText('사업자등록번호 10자리를 다시 확인해 주세요.').first().waitFor();

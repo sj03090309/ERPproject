@@ -109,6 +109,29 @@ struct VaultCompatibilityTests {
         #expect(throws: (any Error).self) { try VaultEngine.openV1(envelope, companyId: companyId, passphrase: "wrong-passphrase-0000") }
     }
 
+    /// 품목·거래처 고치기·지우기 규칙이 웹(tests/masters.test.mjs)과 같은지: 보낸 거래가 쓰면 막고, 안 쓰면 지울 수 있다.
+    @Test func masterUsageMatchesWebRule() throws {
+        var manifest = VaultManifest(companyId: VaultCrypto.uuid())
+        let sold = LocalItem(id: VaultCrypto.uuid(), name: "브레이크 패드", code: "BP-1", unit: "EA", spec: "")
+        let draft = LocalItem(id: VaultCrypto.uuid(), name: "볼트", code: "", unit: "EA", spec: "")
+        let unused = LocalItem(id: VaultCrypto.uuid(), name: "오타 품목", code: "", unit: "EA", spec: "")
+        let buyer = LocalPartner(id: VaultCrypto.uuid(), name: "대성모빌리티", businessNumber: "9992223331", contact: "", terms: "")
+        func transaction(_ itemId: String, published: Bool) throws -> LocalTransaction {
+            LocalTransaction(id: VaultCrypto.uuid(), itemId: itemId, partnerId: buyer.id, kind: .outbound, quantity: "1", unitPrice: "100",
+                             date: "2026-10-05", dueDate: "2026-11-04", memo: "", reason: "", previousId: nil, reasonCode: .initial,
+                             nonce: try VaultCrypto.nonce(), attachments: [], createdAt: Timestamp.iso(), published: published)
+        }
+        manifest.items = [sold, draft, unused]
+        manifest.partners = [buyer]
+        manifest.transactions = [try transaction(sold.id, published: true), try transaction(draft.id, published: false)]
+        #expect(manifest.usage(itemId: sold.id) == MasterUsage(transactions: 1, published: 1))
+        #expect(!manifest.usage(itemId: sold.id).editable && !manifest.usage(itemId: sold.id).removable)
+        #expect(manifest.usage(itemId: draft.id).editable && !manifest.usage(itemId: draft.id).removable)
+        #expect(manifest.usage(itemId: unused.id).editable && manifest.usage(itemId: unused.id).removable)
+        #expect(manifest.usage(itemId: unused.id).lockedReason == nil)
+        #expect(!manifest.usage(partnerId: buyer.id).editable)
+    }
+
     /// 암구문 바꾸기: 지금 암구문이 틀리면 그대로 두고, 바꾸면 새 키로만 열리며 예전 키 원본 파일이 남지 않는다(웹 시험과 같은 기준).
     @Test func passphraseChangeResealsEverythingAndDropsOldKeyFiles() async throws {
         let root = FileManager.default.temporaryDirectory.appending(path: "vault-rekey-\(UUID().uuidString)")
