@@ -10,6 +10,7 @@ struct SettingsView: View {
     @State private var notice: (String, Tone)?
     @State private var confirmSignOut = false
     @State private var confirmDelete = false
+    @State private var resettingPassword = false
 
     var body: some View {
         List {
@@ -22,6 +23,9 @@ struct SettingsView: View {
                 LabeledContent("사업자등록번호", value: Analytics.formatBusinessNumber(profile.company.businessRegistrationNumber))
                 LabeledContent("구분", value: profile.isBuyer ? "구매기업" : "협력사")
                 LabeledContent("권한", value: profile.isAdmin ? "관리자" : "담당자")
+                // 지금 비밀번호로 다시 로그인시키면 추가 인증을 마친 세션이 바뀌므로, 웹과 같이 재설정 메일을 쓴다.
+                Button("비밀번호 바꾸기 메일 받기") { resettingPassword = true }
+                    .accessibilityIdentifier("settings.passwordReset")
             } header: {
                 Text("계정")
             }
@@ -101,6 +105,7 @@ struct SettingsView: View {
         .scrollContentBackground(.hidden)
         .moarcScreen()
         .navigationTitle("설정")
+        .sheet(isPresented: $resettingPassword) { PasswordResetSheet(initialEmail: profile.email) }
         .confirmationDialog("로그아웃할까요?", isPresented: $confirmSignOut, titleVisibility: .visible) {
             Button("로그아웃", role: .destructive) { Task { await model.signOut() } }
         } message: {

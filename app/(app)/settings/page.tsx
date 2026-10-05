@@ -2,6 +2,7 @@ import { getSessionProfile, signOut } from '@/app/actions/auth';
 import { Box, Button, COMPANY_TYPE_LABEL, PageHeader, Row, Rows, formatBusinessNumber } from '@/components/ui';
 import { StorageReadiness } from '../workspace/storage-readiness';
 import { CompanyFolderSettings } from './company-folder-settings';
+import { PasswordChange } from './password-change';
 import { SecureMembers } from './secure-members';
 import { StorageHealth } from './storage-health';
 import { ThemeToggle } from '@/components/theme-toggle';
@@ -29,6 +30,8 @@ export default async function SettingsPage() {
             <div><dt>사용 방식</dt><dd>{onPrem ? '회사 서버에서 사용' : '무설치 웹 사용'}</dd></div>
           </dl>
         </Box>
+
+        <PasswordChange email={profile.email} />
 
         <div id="backup" className="stack scroll-mt-6">
           <StorageReadiness companyId={profile.company.id} userId={profile.userId} />

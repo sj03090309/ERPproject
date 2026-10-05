@@ -292,6 +292,8 @@ try{
   };
   await page.goto(`${appBase}/settings`);
   await page.getByText('무설치 웹 사용',{exact:true}).waitFor();
+  // 로그인 비밀번호는 설정에서 재설정 메일로 바꾼다(지금 세션을 다시 로그인시키지 않는다).
+  await page.getByRole('button',{name:'비밀번호 바꾸기 메일 받기',exact:true}).waitFor();
   await page.getByText('회사 폴더에 자동으로 백업하기',{exact:true}).click();
   await page.getByText(/여러 사람이 함께 편집하는 기능은 아니에요/).waitFor();
   assert.equal(requests.filter(request=>request.name==='platform_admin_session').length-sessionReadsBeforeSettings.admin,1);
