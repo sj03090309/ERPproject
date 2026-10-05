@@ -446,7 +446,7 @@ export async function requestPasswordReset(input: { email: string }): Promise<Ac
 }
 
 /** 재설정 링크로 들어와 세션이 생긴 상태에서 새 비밀번호를 지정한다 */
-export async function updatePassword(input: { password: string }): Promise<ActionResult<null>> {
+export async function updatePassword(input: { password: string }): Promise<ActionResult<{ othersSignedOut: boolean }>> {
   const parsed = parseInput(newPasswordSchema, input);
   if (!parsed.ok) return parsed;
 
@@ -460,7 +460,10 @@ export async function updatePassword(input: { password: string }): Promise<Actio
   const { error } = await supabase.auth.updateUser({ password: parsed.data.password });
   if (error) return describeAuthError(error);
 
-  return ok(null);
+  // 비밀번호를 바꿨으면 이 세션을 뺀 다른 기기의 로그인을 끝낸다. Auth 가 다른 세션 행을 지우면
+  // DB 판정(app.session_access_allowed 가 auth.sessions 행을 요구)도 다음 요청부터 바로 거부한다.
+  const { error: signOutError } = await supabase.auth.signOut({ scope: 'others' });
+  return ok({ othersSignedOut: !signOutError });
 }
 
 /**

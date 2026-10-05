@@ -12,6 +12,7 @@ export function ResetPasswordForm() {
   const [confirm, setConfirm] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState(false);
+  const [othersSignedOut, setOthersSignedOut] = useState(false);
   const [pending, startTransition] = useTransition();
 
   function submit(event: React.FormEvent<HTMLFormElement>) {
@@ -31,6 +32,7 @@ export function ResetPasswordForm() {
         return;
       }
 
+      setOthersSignedOut(result.data.othersSignedOut);
       setDone(true);
       router.refresh();
     });
@@ -39,9 +41,10 @@ export function ResetPasswordForm() {
   if (done) {
     return (
       <Card title="비밀번호를 바꿨어요">
-        <Alert tone="ok">
-          새 비밀번호로 로그인돼 있어요. 다른 기기의 로그인은 그대로 남아 있으니,
-          누가 내 계정을 썼을까 걱정되면 그 기기에서도 로그아웃해 주세요.
+        <Alert tone={othersSignedOut ? 'ok' : 'warn'}>
+          {othersSignedOut
+            ? '새 비밀번호로 로그인돼 있어요. 다른 기기에서 로그인돼 있던 곳은 모두 로그아웃했어요.'
+            : '새 비밀번호로 로그인돼 있어요. 다른 기기의 로그인을 끝내지 못했어요. 누가 내 계정을 썼을까 걱정되면 그 기기에서도 로그아웃해 주세요.'}
         </Alert>
         <Button className="mt-4" onClick={() => router.replace('/dashboard')}>
           대시보드로 이동
