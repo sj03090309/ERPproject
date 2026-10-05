@@ -1,114 +1,39 @@
 'use client';
 
 import Link from 'next/link';
-import { ConfirmationChart, DeliveryTrend } from '@/components/transaction-charts';
-import { companyEvents, seoulDay } from '@/lib/security/analytics';
-import { NavigationIcon } from '@/components/navigation-icon';
+import { DeliveryTrend } from '@/components/transaction-charts';
+import { companyEvents, confirmationOf, seoulDay } from '@/lib/security/analytics';
 import { useWorkspaceState } from '@/components/use-workspace-state';
 import { WorkspaceSyncStatus } from '@/components/workspace-sync-status';
-import {
-  Alert,
-  Badge,
-  Button,
-  Table,
-  formatBusinessNumber,
-} from '@/components/ui';
+import { Alert, Box, Button, Row, Rows, formatBusinessNumber } from '@/components/ui';
 import { receivableReadiness, sumRecordAmounts } from '@/lib/security/finance';
-import {
-  formatRecordAmount,
-  type WorkspaceState,
-} from '@/lib/security/workspace';
+import { formatRecordAmount } from '@/lib/security/workspace';
+import { CONFIRMATION_LABEL, CONFIRMATION_TONE, shortDate } from '@/lib/labels';
+import { BackupReminder } from './backup-reminder';
 import type { CompanyType, UserRole } from '@/types/erp';
 
 type Props = {
   companyId: string;
-  companyName: string;
+  userId: string;
   companyType: CompanyType;
   role: UserRole;
   userName: string;
 };
 
-type Task = {
-  title: string;
-  count: number;
-  href: string;
-  tone: 'accent' | 'warn' | 'danger' | 'neutral';
-};
-
-const actionLinkClass =
-  'motion-action inline-flex min-h-12 items-center justify-center rounded-[10px] border border-line-strong bg-surface px-5 text-[16px] font-semibold text-foreground hover:border-accent/40 hover:bg-accent-soft hover:text-accent';
-const primaryActionLinkClass =
-  'motion-action inline-flex min-h-12 items-center justify-center rounded-[10px] border border-accent bg-accent px-5 text-[16px] font-semibold text-accent-foreground hover:bg-accent-hover';
-
-function decisionLabel(decision: WorkspaceState['decisions'][number] | undefined) {
-  if (decision?.decision === 'confirmed') return <Badge tone="ok">확인 완료</Badge>;
-  if (decision?.decision === 'disputed') return <Badge tone="danger">이의 확인</Badge>;
-  return <Badge tone="warn">확인 대기</Badge>;
-}
-
-type Figure = { label: string; value: string; hint?: string };
+type Task = { title: string; count: number; href: string; tone: 'accent' | 'warn' | 'danger' };
 
 /**
- * 장부의 합계처럼: 첫 숫자는 크게 쓰고 아래에 이중 밑줄(회계에서 최종 합계를 뜻하는 표시)을 긋는다.
- * 나머지 숫자는 아이콘 없이 이름과 값만 한 줄씩.
+ * 홈. 맨 위에 '지금 할 일'을 한 문장으로, 그 아래 할 일 목록과 주 버튼 하나, 합계, 최근 거래 순서다.
+ * 숫자를 해석하지 않아도 무엇을 눌러야 하는지 알 수 있게 한다.
  */
-function LedgerStatement({ figures }: { figures: Figure[] }) {
-  const [total, ...rest] = figures;
-  return <section aria-label="거래 요약" className="ledger-statement">
-    <div className="ledger-total">
-      <p className="ledger-total-label">{total.label}</p>
-      <p className="ledger-total-value tnum">{total.value}</p>
-      {total.hint ? <p className="ledger-total-hint">{total.hint}</p> : null}
-    </div>
-    <dl className="ledger-figures">
-      {rest.map((figure) => <div key={figure.label}><dt>{figure.label}</dt><dd className="tnum">{figure.value}</dd></div>)}
-    </dl>
-  </section>;
-}
-
-function Chevron() {
-  return <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className="size-5 shrink-0"><path d="m8 5 5 5-5 5" /></svg>;
-}
-
-/** 홈의 첫 구획. 지금 손이 가야 하는 일만 보여 주고, 없으면 없다고 분명히 말한다. */
-function TodoList({ tasks, emptyHref, emptyLabel }: { tasks: Task[]; emptyHref: string; emptyLabel: string }) {
-  const activeTasks = tasks.filter((task) => task.count > 0);
-  return (
-    <section className="dashboard-section dashboard-todo" aria-labelledby="tasks-title">
-      <div className="dashboard-section-heading">
-        <h2 id="tasks-title">지금 할 일</h2>
-      </div>
-      {activeTasks.length ? <ul>
-        {activeTasks.map((task) => (
-          <li key={task.title}>
-            <Link href={task.href} prefetch={false} className="dashboard-task">
-              <span className={`dashboard-task-count tnum ${
-                task.tone === 'danger' ? 'text-danger'
-                  : task.tone === 'warn' ? 'text-warn'
-                    : task.tone === 'accent' ? 'text-accent'
-                      : 'text-muted'
-              }`}>{task.count.toLocaleString('ko-KR')}건</span>
-              <span className="dashboard-task-title min-w-0 flex-1">{task.title}</span>
-              <Chevron />
-            </Link>
-          </li>
-        ))}
-      </ul> : <div className="dashboard-done" role="status">
-        <p><span className="dashboard-done-icon" aria-hidden="true">✓</span>지금 처리할 일이 없습니다</p>
-        <Link href={emptyHref} prefetch={false}>{emptyLabel}</Link>
-      </div>}
-    </section>
-  );
-}
-
-export function RoleDashboard({ companyId, companyType, role }: Props) {
+export function RoleDashboard({ companyId, userId, companyType, role, userName }: Props) {
   const { state, readAt, error, phase, refresh } = useWorkspaceState(companyId);
   const isAdmin = role === 'admin';
   const isBuyer = companyType === 'buyer';
 
   if (!state || !readAt) {
-    if (error || phase === 'offline') return <Alert tone="danger" title="업무 현황을 불러오지 못했습니다">{error || '네트워크 연결을 확인해 주세요.'}<Button className="mt-3" variant="secondary" onClick={refresh}>다시 불러오기</Button></Alert>;
-    return <div role="status" className="skeleton-stack space-y-4"><span className="sr-only">업무 화면을 불러오는 중입니다.</span><div className="skeleton h-20 rounded-xl" /><div className="skeleton h-28 rounded-xl" /><div className="skeleton h-80 rounded-xl" /></div>;
+    if (error || phase === 'offline') return <Alert tone="danger" title="거래 현황을 불러오지 못했어요">{error || '인터넷 연결을 확인해 주세요.'}<Button className="mt-3" variant="secondary" onClick={refresh}>다시 불러오기</Button></Alert>;
+    return <div role="status" className="skeleton-stack space-y-4"><span className="sr-only">홈 화면을 불러오는 중이에요.</span><div className="skeleton h-24 rounded-[20px]" /><div className="skeleton h-40 rounded-[20px]" /><div className="skeleton h-64 rounded-[20px]" /></div>;
   }
 
   const decisions = new Map(state.decisions.map((decision) => [decision.event_id, decision]));
@@ -116,68 +41,67 @@ export function RoleDashboard({ companyId, companyType, role }: Props) {
     .toSorted((left, right) => right.created_at.localeCompare(left.created_at));
   const waiting = related.filter((event) => !decisions.has(event.id));
   const disputed = related.filter((event) => decisions.get(event.id)?.decision === 'disputed');
+  const confirmed = related.filter((event) => decisions.get(event.id)?.decision === 'confirmed');
   const needsEvidence = related.filter((event) => event.reason_code !== 'cancellation' && event.evidence_hashes.length === 0);
   const today = seoulDay(readAt);
   const readyForSubmission = related.filter((event) => receivableReadiness(event, decisions.get(event.id), today).ready);
-  const recentEvents = related.slice(0, 6);
-  const count = (value: number) => `${value.toLocaleString('ko-KR')}건`;
-  const metrics = isBuyer
+  const tasks: Task[] = (isBuyer
     ? [
-        { label: '받은 거래', value: count(related.length) },
-        { label: '확인할 거래', value: count(waiting.length) },
-        { label: '이의를 남긴 거래', value: count(disputed.length) },
+        { title: '확인해 줄 거래', count: waiting.length, href: '/deliveries?confirmation=pending', tone: 'accent' as const },
+        { title: '문제가 있다고 한 거래', count: disputed.length, href: '/deliveries?confirmation=disputed', tone: 'danger' as const },
       ]
     : [
-        { label: '등록한 거래 금액', value: formatRecordAmount(sumRecordAmounts(related.map((event) => event.amount))), hint: count(related.length) },
-        { label: '상대방 확인 대기', value: count(waiting.length) },
-        { label: '제출할 수 있는 거래', value: count(readyForSubmission.length) },
-      ];
-  const tasks: Task[] = isBuyer
-    ? [
-        { title: '확인할 거래', count: waiting.length, href: '/deliveries?confirmation=pending', tone: 'accent' },
-        { title: '이의를 남긴 거래', count: disputed.length, href: '/deliveries?confirmation=disputed', tone: 'danger' },
-      ]
-    : [
-        { title: '이의가 남은 거래', count: disputed.length, href: '/deliveries?confirmation=disputed', tone: 'danger' },
-        { title: '원본 파일을 연결할 거래', count: needsEvidence.length, href: '/inventory', tone: 'warn' },
-        { title: isAdmin ? '제출할 수 있는 거래' : '관리자 내려받기를 기다리는 거래', count: readyForSubmission.length, href: '/financing', tone: 'accent' },
-      ];
+        { title: '상대 회사가 문제가 있다고 한 거래', count: disputed.length, href: '/deliveries?confirmation=disputed', tone: 'danger' as const },
+        { title: '서류를 붙여야 하는 거래', count: needsEvidence.length, href: '/inventory', tone: 'warn' as const },
+        { title: isAdmin ? '은행에 낼 수 있는 거래' : '관리자가 제출 서류를 만들 수 있는 거래', count: readyForSubmission.length, href: '/financing', tone: 'accent' as const },
+      ]).filter((task) => task.count > 0);
+  const headline = tasks.length
+    ? `할 일이 ${tasks.reduce((sum, task) => sum + task.count, 0).toLocaleString('ko-KR')}건 있어요`
+    : '지금 처리할 일이 없어요';
+  const thisYear = today.slice(0, 4);
 
   return (
-    <div className="dashboard">
-      <header className="dashboard-heading" aria-labelledby="role-dashboard-title">
-        <div className="min-w-0"><h1 id="role-dashboard-title">업무 현황</h1><WorkspaceSyncStatus readAt={readAt} phase={phase} refresh={refresh} /></div>
-        <div className="dashboard-heading-actions">
-          <Link href="/imports" prefetch={false} className={actionLinkClass}>파일 가져오기</Link>
-          <Link href={isBuyer ? '/deliveries' : '/inventory'} prefetch={false} className={primaryActionLinkClass}><NavigationIcon name={isBuyer ? 'deliveries' : 'inventory'} />{isBuyer ? '거래 확인하기' : '입출고 기록하기'}</Link>
-        </div>
+    <div className="home">
+      <header className="home-head" aria-labelledby="home-title">
+        <p className="home-hello">{userName}님, 안녕하세요</p>
+        <h1 id="home-title" className="page-title">{headline}</h1>
+        <WorkspaceSyncStatus readAt={readAt} phase={phase} refresh={refresh} />
       </header>
-      {error ? <Alert tone="danger">{error} 이전 조회 결과를 표시하고 있습니다.</Alert> : null}
-      {state.truncated ? <Alert tone="warn">최근 1,000건 기준 요약입니다. 이전 거래는 이 화면의 합계에 포함되지 않으며, 과거 정정 이력이 필요한 제출은 제한될 수 있습니다.</Alert> : null}
-      <div className="dashboard-top">
-        <LedgerStatement figures={metrics} />
-        <TodoList tasks={tasks} emptyHref={isBuyer ? '/deliveries' : '/inventory'} emptyLabel={isBuyer ? '거래 확인 화면 열기' : '입출고 기록하기'} />
-      </div>
-      <div className="dashboard-analytics">
-        <DeliveryTrend events={related} today={today} truncated={state.truncated} />
-        <ConfirmationChart events={related} decisions={decisions} truncated={state.truncated} />
-      </div>
-      <section className="dashboard-section dashboard-recent" aria-labelledby="recent-work-title">
-        <div className="dashboard-section-heading">
-          <h2 id="recent-work-title">최근 거래</h2>
-          <Link href="/deliveries" prefetch={false}>전체 보기</Link>
-        </div>
-        {recentEvents.length ? <Table head={<><th>납품일</th><th>거래 상대방</th><th className="text-right">금액</th><th>확인 상태</th></>}>
-          {recentEvents.map((event) => (
-            <tr key={event.id}>
-              <td className="tnum whitespace-nowrap">{event.delivered_on}</td>
-              <td>{formatBusinessNumber(isBuyer ? event.supplier_number : event.buyer_number)}</td>
-              <td className="tnum whitespace-nowrap text-right font-semibold">{formatRecordAmount(event.amount)}<p className="mt-1 text-[13px] font-normal text-muted">지급예정 {event.due_on}</p></td>
-              <td>{decisionLabel(decisions.get(event.id))}</td>
-            </tr>
-          ))}
-        </Table> : <div className="dashboard-empty"><p className="font-semibold text-foreground">아직 등록된 거래가 없습니다</p><p className="mt-1">{isBuyer ? '공급기업이 거래를 등록하면 여기에서 확인할 수 있습니다.' : '입출고를 기록하거나 기존 파일을 가져와 첫 거래를 시작하세요.'}</p></div>}
-      </section>
+      {error ? <Alert tone="danger">{error} 마지막으로 불러온 내용을 보여 드려요.</Alert> : null}
+      {state.truncated ? <Alert tone="warn">최근 거래 1,000건만 보고 있어요. 그보다 오래된 거래는 합계에 들어가지 않아요.</Alert> : null}
+
+      <Box>
+        {tasks.length ? <Rows label="지금 할 일">
+          {tasks.map((task) => <Row key={task.title} href={task.href} title={task.title} value={`${task.count.toLocaleString('ko-KR')}건`} />)}
+        </Rows> : <p className="home-done" role="status"><span aria-hidden="true">✓</span>{isBuyer ? '확인해 줄 거래가 없어요.' : '새 거래를 기록하면 상대 회사가 확인할 수 있어요.'}</p>}
+        <Link href={isBuyer ? '/deliveries' : '/inventory?write=new'} prefetch={false} className="home-cta">{isBuyer ? '받은 거래 확인하기' : '+ 납품 기록하기'}</Link>
+      </Box>
+
+      <BackupReminder namespace={`${companyId}:${userId}`} />
+
+      <Box title={isBuyer ? '받은 거래' : '보낸 거래'} id="home-summary">
+        <p className="home-total-label">{isBuyer ? '받은 거래 금액' : '기록한 거래 금액'}</p>
+        <p className="big-amount">{formatRecordAmount(sumRecordAmounts(related.map((event) => event.amount)))}</p>
+        <dl className="home-figures" aria-label="거래 요약">
+          <div><dt>전체</dt><dd>{related.length.toLocaleString('ko-KR')}건</dd></div>
+          <div><dt>{isBuyer ? '확인해 줄 거래' : '확인 기다리는 중'}</dt><dd>{waiting.length.toLocaleString('ko-KR')}건</dd></div>
+          <div><dt>확인 완료</dt><dd>{confirmed.length.toLocaleString('ko-KR')}건</dd></div>
+        </dl>
+      </Box>
+
+      <Box title="최근 거래" id="home-recent" action={related.length ? <Link href="/deliveries" prefetch={false} className="box-link">전체 보기</Link> : undefined}>
+        {related.length ? <Rows label="최근 거래">
+          {related.slice(0, 5).map((event) => {
+            const status = confirmationOf(decisions.get(event.id));
+            return <Row key={event.id} href={`/deliveries?from=${event.delivered_on}&to=${event.delivered_on}`}
+              title={formatBusinessNumber(isBuyer ? event.supplier_number : event.buyer_number)}
+              sub={`${shortDate(event.delivered_on, thisYear)} 납품`}
+              value={formatRecordAmount(event.amount)} note={CONFIRMATION_LABEL[status]} tone={CONFIRMATION_TONE[status]} />;
+          })}
+        </Rows> : <div className="empty"><p className="empty-title">아직 거래가 없어요</p><p className="empty-body">{isBuyer ? '거래하는 회사가 납품을 기록하면 여기에 보여요.' : '납품을 기록하면 여기에 보여요.'}</p></div>}
+      </Box>
+
+      {!isBuyer && related.length ? <DeliveryTrend events={related} today={today} truncated={state.truncated} /> : null}
     </div>
   );
 }

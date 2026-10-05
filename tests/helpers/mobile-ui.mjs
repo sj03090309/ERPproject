@@ -67,15 +67,17 @@ export async function checkMobileUI({ browser, engine, appBase, ignoreHTTPSError
     const page = await customer.newPage();
     page.on('pageerror', error => errors.push(error.message));
     await page.goto(`${appBase}/dashboard`);
-    await page.getByRole('heading', { name: '업무 현황', exact: true }).waitFor();
+    await page.getByText('님, 안녕하세요').waitFor();
     // macOS WebKit emulates touch/pointer media and tap events while reporting
     // maxTouchPoints=0, so verify the actual input mode and event instead.
     assert.ok(await page.evaluate(() => matchMedia('(pointer: coarse)').matches && matchMedia('(hover: none)').matches));
     const viewport = await page.locator('meta[name="viewport"]').getAttribute('content');
     assert.match(viewport, /width=device-width/);
     assert.doesNotMatch(viewport, /user-scalable=no|maximum-scale=1(?:,|$)/);
-    const menu = page.locator('.mobile-navigation');
-    await touchTarget(menu.locator('summary'));
+    // 메뉴는 아래 탭 다섯 개뿐이다. 모두 손가락으로 누르기 충분히 크다.
+    const tabs = page.getByRole('navigation', { name: '자주 쓰는 메뉴' });
+    for (const label of ['홈', '장부', '거래 확인', '제출 서류', '설정']) await touchTarget(tabs.getByRole('link', { name: label, exact: true }));
+    await touchTarget(page.locator('.home-cta'));
     await page.goto(`${appBase}/settings`);
     await page.getByRole('button', { name: '다크 모드', exact: true }).filter({ visible: true }).evaluate(element => element.scrollIntoView());
     await touchTarget(page.getByRole('button', { name: '다크 모드', exact: true }).filter({ visible: true }));
@@ -83,64 +85,72 @@ export async function checkMobileUI({ browser, engine, appBase, ignoreHTTPSError
     await page.evaluate(() => document.addEventListener('touchstart', () => {
       document.documentElement.dataset.testTouchReceived = 'true';
     }, { once: true, passive: true }));
-    await menu.locator('summary').tap();
+    await tabs.getByRole('link', { name: '장부', exact: true }).tap();
     await expect(page.locator('html')).toHaveAttribute('data-test-touch-received', 'true');
-    await menu.getByRole('link', { name: '품목', exact: true }).tap();
+    await page.waitForURL('**/inventory');
+    await expect(tabs.getByRole('link', { name: '장부', exact: true })).toHaveAttribute('aria-current', 'page');
+    const ledgerTabs = page.getByRole('navigation', { name: '장부 메뉴' });
+    await touchTarget(ledgerTabs.getByRole('link', { name: '품목', exact: true }));
+    await ledgerTabs.getByRole('link', { name: '품목', exact: true }).tap();
     await page.waitForURL('**/items');
-    await expect(menu).not.toHaveAttribute('open');
-    const passphrase = page.getByLabel('보관함 암구문');
+    await expect(tabs.getByRole('link', { name: '장부', exact: true })).toHaveAttribute('aria-current', 'page');
+    const passphrase = page.getByLabel('장부 비밀번호', { exact: true });
     await readableInput(passphrase);
+    await expect(page.getByRole('button', { name: /^(장부 열기|장부 만들기)$/ })).toBeEnabled();
     await passphrase.fill('mobile-fixture-private-passphrase-2026!');
-    await page.getByRole('button', { name: /^(보관함 열기|새 빈 보관함 만들기)$/ }).tap();
+    // 새 장부는 비밀번호를 두 번 받는다.
+    const confirm = page.getByLabel('장부 비밀번호 다시 입력', { exact: true });
+    if (await confirm.count()) {
+      await readableInput(confirm);
+      await confirm.fill('mobile-fixture-private-passphrase-2026!');
+    }
+    await page.getByRole('button', { name: /^(장부 열기|장부 만들기)$/ }).tap();
     await page.getByLabel('품목명').waitFor();
     await readableInput(page.getByLabel('품목명'));
     await page.getByLabel('품목명').tap();
     await expect(page.getByLabel('품목명')).toBeFocused();
     await noOverflow(page, `${engine} item form`);
-    const table = page.locator('.ui-table').first();
-    assert.ok(await table.evaluate(element => { element.scrollLeft = 120; return element.scrollLeft > 0; }), 'Wide tables must scroll inside their container');
     await page.setViewportSize({ width: 320, height: 568 });
     for (const path of ['/items', '/partners', '/inventory', '/evidence']) {
       await page.goto(appBase + path);
-      await page.getByLabel('보관함 암구문').fill('mobile-fixture-private-passphrase-2026!');
-      await page.getByRole('button', { name: /^(보관함 열기|새 빈 보관함 만들기)$/ }).tap();
-      await page.getByRole('button', { name: '암호화해 저장', exact: true }).waitFor();
+      await page.getByLabel('장부 비밀번호', { exact: true }).fill('mobile-fixture-private-passphrase-2026!');
+      await page.getByRole('button', { name: /^(장부 열기|장부 만들기)$/ }).tap();
+      await page.getByRole('button', { name: '잠그기', exact: true }).waitFor();
       await noOverflow(page, `${engine} ${path} 320px`);
-      if (path === '/inventory') await readableInput(page.getByLabel('거래일', { exact: true }));
-      if (path === '/evidence') await readableInput(page.getByLabel('기기에 보관할 원본'));
+      if (path === '/inventory') await touchTarget(page.getByRole('link', { name: /품목 등록/ }));
+      if (path === '/evidence') await readableInput(page.getByLabel('올릴 서류'));
     }
     // Rotation, smaller phones, and tablet widths, without launching more browsers.
-    await page.goto(`${appBase}/dashboard`);
     for (const viewport of [{ width: 320, height: 568 }, { width: 375, height: 667 }, { width: 844, height: 390 }, { width: 768, height: 1024 }]) {
       await page.setViewportSize(viewport);
+      await page.goto(`${appBase}/dashboard`);
       await noOverflow(page, `${engine} customer ${viewport.width}`);
-      await menu.locator('summary').tap();
-      await touchTarget(menu.getByRole('link', { name: '홈', exact: true }));
-      await menu.getByRole('link', { name: '홈', exact: true }).tap();
-      await expect(menu).not.toHaveAttribute('open');
+      await touchTarget(tabs.getByRole('link', { name: '홈', exact: true }));
+      // 개발 서버의 Next.js 표시가 왼쪽 아래(홈 탭 자리)를 덮으므로 가운데 탭으로 이동을 확인한다.
+      await tabs.getByRole('link', { name: '거래 확인', exact: true }).tap();
+      await page.waitForURL('**/deliveries');
       await page.waitForLoadState('networkidle');
+      await noOverflow(page, `${engine} deliveries ${viewport.width}`);
     }
+    await page.goto(`${appBase}/dashboard`);
     await page.setViewportSize({ width: 390, height: 844 });
-    const trend = page.getByRole('region', { name: '납품 추이', exact: true });
-    await trend.getByRole('button', { name: '월별', exact: true }).waitFor();
-    await touchTarget(trend.getByRole('button', { name: '월별', exact: true }));
-    await trend.getByRole('button', { name: '월별', exact: true }).tap();
-    await expect(trend.getByRole('button', { name: '월별', exact: true })).toHaveAttribute('aria-pressed', 'true');
+    const trend = page.getByRole('region', { name: '월별 납품', exact: true });
+    await touchTarget(trend.getByRole('link').last());
     await trend.getByRole('link').last().tap();
     await page.waitForURL(url => url.pathname === '/deliveries' && url.searchParams.has('from') && url.searchParams.has('to'));
-    await expect(page.getByRole('status').filter({ hasText: '납품일' })).toBeVisible();
-    await expect(page.getByRole('table').locator('tbody tr')).toHaveCount(2);
+    await expect(page.getByRole('status').filter({ hasText: '납품만 보는 중' })).toBeVisible();
+    await expect(page.getByRole('list', { name: '거래 목록' }).locator(':scope > li')).toHaveCount(2);
+    for (const chip of ['전체', '확인 전', '확인 완료', '문제 있음']) await touchTarget(page.getByRole('navigation', { name: '확인 상태로 보기' }).getByRole('link', { name: new RegExp(`^${chip}`) }));
     await page.waitForLoadState('networkidle');
-    await noOverflow(page, `${engine} chart-filtered deliveries`);
+    await noOverflow(page, `${engine} month-filtered deliveries`);
     await page.goto(`${appBase}/financing`);
-    const due = page.getByRole('region', { name: '지급예정일별 등록 금액', exact: true });
-    await due.getByRole('button', { name: /기준일 이전/ }).tap();
-    await expect(page.getByRole('table').locator('tbody tr')).toHaveCount(0);
+    await page.getByRole('list', { name: '낼 수 있는 거래' }).waitFor();
+    await touchTarget(page.getByRole('button', { name: '제출 서류 만들기', exact: true }));
     await page.setViewportSize({ width: 320, height: 568 });
-    await noOverflow(page, `${engine} due chart at 320px`);
+    await noOverflow(page, `${engine} submission at 320px`);
     await page.goto(`${appBase}/dashboard`);
-    await trend.getByRole('button', { name: '월별', exact: true }).waitFor();
-    await noOverflow(page, `${engine} loaded charts at 320px`);
+    await trend.waitFor();
+    await noOverflow(page, `${engine} home at 320px`);
     await page.setViewportSize({ width: 390, height: 844 });
     await page.screenshot({ path: `/tmp/erp-charts-${engine}-mobile.png`, fullPage: true });
     await page.screenshot({ path: `/tmp/erp-mobile-${engine}-customer.png` });
@@ -195,7 +205,7 @@ export async function checkMobileUI({ browser, engine, appBase, ignoreHTTPSError
     await expect(nav.locator('[aria-current="location"]')).toHaveText('서비스 상태');
     await operator.screenshot({ path: `/tmp/erp-mobile-${engine}-service-selected.png` });
     assert.deepEqual(errors, []);
-    console.log(`Mobile UI passed (${engine}): touch, 320/375/390/768px, landscape, input focus, menu closure, section selection/history/scroll, light/dark, reduced motion.`);
+    console.log(`Mobile UI passed (${engine}): touch, five bottom tabs, ledger tabs, 320/375/390/768px, landscape, input focus, section selection/history/scroll, light/dark, reduced motion.`);
   } finally {
     await customer.close();
     await admin.close();

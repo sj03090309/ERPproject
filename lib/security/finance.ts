@@ -17,13 +17,14 @@ export type ReadinessCode='ready'|'future_delivery'|'waiting_confirmation'|'disp
 export interface ReceivableReadiness {code:ReadinessCode;ready:boolean;label:string;detail:string}
 
 export function receivableReadiness(event:LedgerEvent,decision:Decision|undefined,today:string):ReceivableReadiness {
-  if(event.reason_code==='cancellation'||scaledMoney(event.amount)===0n)return {code:'cancelled',ready:false,label:'취소 거래',detail:'취소 기록은 금융 검토 대상으로 제공하지 않습니다.'};
-  if(event.delivered_on>today)return {code:'future_delivery',ready:false,label:'납품일 확인 필요',detail:'미래 납품일로 기록된 거래입니다. 실제 납품 후에 검토 자료를 준비할 수 있습니다.'};
-  if(decision?.decision==='disputed')return {code:'disputed',ready:false,label:'이의 확인 필요',detail:'상대 기업이 이의를 제기했습니다. 정정 또는 분쟁 처리가 먼저입니다.'};
-  if(decision?.decision!=='confirmed')return {code:'waiting_confirmation',ready:false,label:'상대방 확인 대기',detail:'구매기업의 거래 사실 확인이 필요합니다.'};
-  if(event.evidence_hashes.length===0)return {code:'missing_original',ready:false,label:'원본 연결 필요',detail:'기기에 보관한 거래명세·세금계산서 등 원본을 연결한 새 기록이 필요합니다.'};
-  if(event.due_on<today)return {code:'matured',ready:false,label:'만기 경과 확인',detail:'이미 지급됐는지 연체 중인지 플랫폼이 알 수 없습니다. 현재 채권 상태를 확인해 주세요.'};
-  return {code:'ready',ready:true,label:'제출 자료 준비',detail:'거래 확인과 원본 해시가 있어 제출 묶음에 포함할 수 있습니다.'};
+  // 화면에 그대로 보이는 말이다. 누구나 이해할 수 있게 짧게 쓴다(iOS Analytics.readiness 와 같은 말).
+  if(event.reason_code==='cancellation'||scaledMoney(event.amount)===0n)return {code:'cancelled',ready:false,label:'취소됨',detail:'취소한 거래는 제출할 수 없어요.'};
+  if(event.delivered_on>today)return {code:'future_delivery',ready:false,label:'납품 전',detail:'납품일이 아직 오지 않았어요. 납품한 뒤에 제출할 수 있어요.'};
+  if(decision?.decision==='disputed')return {code:'disputed',ready:false,label:'문제 있음',detail:'상대 회사가 문제가 있다고 했어요. 거래를 고친 뒤 다시 확인받아야 해요.'};
+  if(decision?.decision!=='confirmed')return {code:'waiting_confirmation',ready:false,label:'확인 전',detail:'상대 회사가 아직 확인하지 않았어요.'};
+  if(event.evidence_hashes.length===0)return {code:'missing_original',ready:false,label:'서류 없음',detail:'거래명세서나 세금계산서 같은 서류를 붙여서 다시 기록해야 해요.'};
+  if(event.due_on<today)return {code:'matured',ready:false,label:'결제일 지남',detail:'결제일이 지났어요. 이미 받은 돈인지 먼저 확인해 주세요.'};
+  return {code:'ready',ready:true,label:'제출 가능',detail:'상대 회사가 확인했고 서류도 붙어 있어요.'};
 }
 
 export interface SubmissionPacket {

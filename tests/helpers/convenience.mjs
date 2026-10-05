@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { expect } from '@playwright/test';
 
 // This exercises the real MFA UI and SDK against the local test auth adapter.
 // It does not certify hosted TOTP enrollment or deliver a real authentication key.
@@ -32,7 +33,7 @@ export async function checkMfaConvenience({ browser, appBase, email, productionB
     assert.ok(await page.evaluate(() => window.testCopiedValue === document.querySelector('code')?.textContent));
     await page.evaluate(() => { window.testClipboardBlocked = true; });
     await page.getByRole('button', { name: '인증 설정 키 복사', exact: true }).click();
-    await page.getByText('복사를 허용하지 않은 브라우저입니다. 값을 직접 선택해 복사해 주세요.', { exact: true }).waitFor();
+    await page.getByText('이 브라우저는 복사를 막고 있어요. 직접 골라서 복사해 주세요.', { exact: true }).waitFor();
     await page.getByLabel('6자리 인증번호', { exact: true }).evaluate(input => {
       const clipboard = new DataTransfer(); clipboard.setData('text', ' 123-456\n');
       input.dispatchEvent(new ClipboardEvent('paste', { bubbles: true, clipboardData: clipboard }));
@@ -51,6 +52,12 @@ export async function checkLoginConvenience({ page, context, appBase, email }) {
   await page.getByRole('button', { name: '계정이 없으신가요? 계정 만들기', exact: true }).click();
   await page.getByLabel('이메일', { exact: true }).fill(email);
   await page.getByLabel('비밀번호', { exact: true }).fill('a'.repeat(32));
+  // 약관 동의 없이는 브라우저가 제출을 막는다. 동의하면 서버가 비밀번호 규칙을 다시 검사한다.
+  const terms = page.getByRole('checkbox', { name: '이용약관에 동의해요 (필수)', exact: true });
+  await page.getByRole('button', { name: '계정 만들기', exact: true }).click();
+  assert.equal(await terms.evaluate(input => input.matches(':invalid')), true);
+  assert.equal(await page.locator('input[name=password][aria-invalid=true]').count(), 0);
+  await terms.check();
   await page.getByRole('button', { name: '계정 만들기', exact: true }).click();
   await page.locator('input[name=password][aria-invalid=true]').waitFor();
   assert.ok(await page.getByLabel('비밀번호', { exact: true }).evaluate(input => input === document.activeElement));
@@ -69,7 +76,7 @@ export async function checkLoginConvenience({ page, context, appBase, email }) {
   let auth = (await context.cookies()).filter(cookie => /^sb-.*-auth-token/.test(cookie.name));
   assert.ok(auth.length > 0);
   assert.ok(auth.every(cookie => cookie.expires > Date.now()/1000 + 11*3600 && cookie.expires < Date.now()/1000 + 13*3600));
-  await page.getByRole('button', { name: '로그아웃', exact: true }).click();
+  await page.getByRole('button', { name: '로그아웃', exact: true }).first().click();
   await page.waitForURL('**/login');
   await page.waitForFunction(email => document.querySelector('input[name=email]')?.value === email, email);
   await page.getByLabel('이메일 기억하기', { exact: true }).uncheck();
@@ -83,15 +90,15 @@ export async function checkLoginConvenience({ page, context, appBase, email }) {
   await page.waitForURL('**/inventory');
   auth = (await context.cookies()).filter(cookie => /^sb-.*-auth-token/.test(cookie.name));
   assert.ok(auth.length > 0 && auth.every(cookie => cookie.expires === -1));
-  await page.getByRole('button', { name: '로그아웃', exact: true }).click();
+  await page.getByRole('button', { name: '로그아웃', exact: true }).first().click();
   await page.waitForURL('**/login');
   console.log('Convenience: email remember/clear, password toggle, cookie lifetime and login return verified.');
 }
 
 export async function checkDraftAndTable({ page, open, engine }) {
   await page.getByLabel('품목명', { exact: true }).fill('PRIVATE-UNSAVED-DRAFT');
-  await page.getByLabel('규격', { exact: true }).fill('PRIVATE-DRAFT-SPEC');
-  await page.getByText('작성 중인 내용을 이 기기에 암호화해 임시 저장했습니다.', { exact: false }).waitFor();
+  await page.getByLabel('규격 (선택)', { exact: true }).fill('PRIVATE-DRAFT-SPEC');
+  await page.getByText('쓰던 내용을 이 기기에 잠가서 임시 저장했어요.', { exact: false }).waitFor();
   const stored = await page.evaluate(() => new Promise((resolve, reject) => {
     const request = indexedDB.open('moarc-device-drafts', 1);
     request.onsuccess = () => { const db = request.result; const read = db.transaction('drafts').objectStore('drafts').getAll(); read.onsuccess = () => { db.close(); resolve(read.result); }; read.onerror = reject; };
@@ -99,33 +106,24 @@ export async function checkDraftAndTable({ page, open, engine }) {
   }));
   assert.ok(stored.length > 0);
   assert.ok(!JSON.stringify(stored).includes('PRIVATE-UNSAVED-DRAFT'));
-  const leave = page.getByRole('navigation', { name: '주요 메뉴' }).filter({ visible: true }).getByRole('link', { name: '거래처', exact: true });
+  // 장부 안의 탭(거래 · 품목 · 거래처 · 서류)도 저장하지 않은 내용이 있으면 한 번 묻는다.
+  const leave = page.getByRole('navigation', { name: '장부 메뉴' }).getByRole('link', { name: '거래처', exact: true });
   page.once('dialog', dialog => dialog.dismiss());
   await leave.click();
   assert.ok(page.url().endsWith('/items'));
   page.once('dialog', dialog => dialog.accept());
   await leave.click(); await page.waitForURL('**/partners');
   await open('/items');
-  await page.getByRole('button', { name: '이어서 작성', exact: true }).click();
+  await page.getByRole('button', { name: '이어서 쓰기', exact: true }).click();
   assert.equal(await page.getByLabel('품목명', { exact: true }).inputValue(), 'PRIVATE-UNSAVED-DRAFT');
-  assert.equal(await page.getByLabel('규격', { exact: true }).inputValue(), 'PRIVATE-DRAFT-SPEC');
+  assert.equal(await page.getByLabel('규격 (선택)', { exact: true }).inputValue(), 'PRIVATE-DRAFT-SPEC');
   await page.screenshot({ path: `/tmp/moarc-draft-${engine}.png`, fullPage: true });
   page.once('dialog', dialog => dialog.accept());
-  await page.getByRole('button', { name: '입력 초기화', exact: true }).click();
+  await page.getByRole('button', { name: '모두 지우기', exact: true }).click();
   assert.equal(await page.getByLabel('품목명', { exact: true }).inputValue(), '');
-  await page.getByText('표 표시 설정', { exact: true }).click();
-  await page.getByLabel('코드 열 표시', { exact: true }).uncheck();
-  await page.getByRole('button', { name: '규격 열 앞으로', exact: true }).click();
-  await page.getByLabel('표시 행 수', { exact: true }).selectOption('10');
   await open('/items');
-  assert.equal(await page.getByRole('columnheader', { name: '코드', exact: true }).count(), 0);
-  assert.deepEqual(await page.getByRole('columnheader').allTextContents(), ['품목', '규격', '단위']);
-  assert.equal(await page.getByLabel('표시 행 수', { exact: true }).inputValue(), '10');
-  assert.equal(await page.getByRole('button', { name: '이어서 작성', exact: true }).count(), 0);
-  await page.getByText('표 표시 설정', { exact: true }).click();
-  await page.getByRole('button', { name: '기본 표시로 되돌리기', exact: true }).click();
-  await page.getByText('표 표시 설정', { exact: true }).click();
-  console.log('Convenience: encrypted draft recovery, discard, navigation guard and scoped table preferences verified.');
+  assert.equal(await page.getByRole('button', { name: '이어서 쓰기', exact: true }).count(), 0);
+  console.log('Convenience: encrypted draft recovery, discard and navigation guard verified.');
 }
 
 export async function dropDocuments(page, files) {
@@ -134,46 +132,53 @@ export async function dropDocuments(page, files) {
     for (const file of files) data.items.add(new File([Uint8Array.from(file.bytes)], file.name, { type: file.mimeType }));
     return data;
   }, files.map(file => ({ name: file.name, mimeType: file.mimeType, bytes: [...file.buffer] })));
-  await page.getByText('파일을 여기에 끌어놓거나 선택하세요.', { exact: true }).locator('..').dispatchEvent('drop', { dataTransfer: transfer });
+  await page.getByText('파일을 여기에 끌어다 놓거나 골라 주세요.', { exact: true }).locator('..').dispatchEvent('drop', { dataTransfer: transfer });
   await transfer.dispose();
-  assert.equal(await page.getByLabel('기기에 보관할 원본', { exact: true }).evaluate(input => input.files.length), files.length);
+  assert.equal(await page.getByLabel('올릴 서류', { exact: true }).evaluate(input => input.files.length), files.length);
 }
 
 export async function checkTransactionConvenience({ page, appBase, open, engine }) {
-  await page.getByRole('button', { name: '이 거래로 새로 작성', exact: true }).first().click();
-  assert.equal(await page.getByLabel('구분', { exact: true }).inputValue(), 'outbound');
+  const rows = page.getByRole('list', { name: '거래 목록' }).locator(':scope > li');
+  const sent = rows.filter({ hasText: '보냄' }).first();
+  // 앞 단계에서 이미 펼쳐 둔 줄일 수 있으므로 누르는 대신 펼친 상태로 맞춘다.
+  await sent.locator('details').evaluate(details => { details.open = true; });
+  await sent.getByRole('button', { name: '복사해서 새로 쓰기', exact: true }).click();
+  await page.waitForURL(url => url.searchParams.get('write')?.startsWith('copy:'));
+  assert.equal(await page.getByRole('radio', { name: /^납품/ }).isChecked(), true);
   assert.equal(await page.getByLabel('수량', { exact: true }).inputValue(), '2');
-  assert.equal(await page.getByLabel('단가', { exact: true }).inputValue(), '17.3519');
-  assert.equal(await page.getByLabel('새 거래의 날짜와 금액을 확인했습니다.', { exact: true }).isChecked(), false);
+  assert.equal(await page.getByLabel('단가 (1개 값)', { exact: true }).inputValue(), '17.3519');
+  assert.equal(await page.getByLabel('날짜와 금액을 다시 확인했어요.', { exact: true }).isChecked(), false);
   assert.equal(await page.locator('input[name=file]').evaluate(input => input.files.length), 0);
   assert.equal(await page.locator('input[name=documentId]:checked').count(), 0);
-  assert.ok(await page.locator('select[name=itemId] optgroup[label="최근 사용"] option').count() > 0);
+  assert.ok(await page.locator('select[name=itemId] optgroup[label="최근 거래"] option').count() > 0);
+  // 지급 기간(거래일~결제일)을 그대로 이어 받고, 단축 버튼으로 바꿀 수 있다.
+  const date = await page.getByLabel('거래일', { exact: true }).inputValue();
+  await page.getByRole('button', { name: '지급예정일을 거래일 60일 후로', exact: true }).click();
+  const due = await page.getByLabel('결제일', { exact: true }).inputValue();
+  assert.equal((Date.parse(due) - Date.parse(date)) / 86400000, 60);
   await page.screenshot({ path: `/tmp/moarc-copy-transaction-${engine}.png`, fullPage: true });
   page.once('dialog', dialog => dialog.accept());
-  await page.getByRole('button', { name: '입력 초기화', exact: true }).click();
-  await page.getByRole('button', { name: '빈 양식으로 전환', exact: true }).click();
-  const shortcuts = page.getByText('빠른 이동').filter({ visible: true });
-  await shortcuts.click();
-  await page.getByRole('button', { name: '☆ 이 화면 즐겨찾기', exact: true }).filter({ visible: true }).click();
-  await page.getByRole('button', { name: '★ 즐겨찾기에서 빼기', exact: true }).filter({ visible: true }).waitFor();
-  await shortcuts.click();
+  await page.getByRole('button', { name: '모두 지우기', exact: true }).click();
+  await page.getByRole('button', { name: '빈 칸으로 새로 쓰기', exact: true }).click();
+  await page.waitForURL(url => url.searchParams.get('write') === 'new');
+  // 뒤로 가기를 누르면 서버를 다시 부르지 않고 목록으로 돌아온다.
+  await page.goBack(); await page.goBack();
+  await page.getByRole('button', { name: '+ 거래 기록하기', exact: true }).waitFor();
   await page.setViewportSize({ width: 320, height: 740 });
-  await shortcuts.click();
-  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), 'Quick navigation overflows on small mobile screens');
-  await page.screenshot({ path: `/tmp/moarc-shortcuts-mobile-${engine}.png` });
-  await shortcuts.click();
+  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), 'Ledger list overflows on small mobile screens');
+  await page.screenshot({ path: `/tmp/moarc-ledger-mobile-${engine}.png` });
   await page.setViewportSize({ width: 1280, height: 900 });
+  // 예전 알림 주소는 홈으로 간다. 홈에는 확인 기다리는 거래가 숫자로 보인다.
   await page.goto(`${appBase}/inbox`);
-  await page.getByText('상대방 확인을 기다리고 있어요', { exact: true }).waitFor();
-  await page.screenshot({ path: `/tmp/moarc-inbox-${engine}.png`, fullPage: true });
-  await page.getByRole('link', { name: '거래 보기', exact: true }).click();
-  await page.waitForURL('**/deliveries?confirmation=pending');
-  await page.getByRole('link', { name: '필터 해제', exact: true }).waitFor();
-  await page.goto(`${appBase}/dashboard`);
-  await page.goto(`${appBase}/deliveries`);
-  await page.waitForURL('**/deliveries?confirmation=pending');
-  await page.getByRole('link', { name: '필터 해제', exact: true }).click();
-  await page.waitForURL('**/deliveries');
+  await page.waitForURL('**/dashboard');
+  await page.getByRole('list', { name: '최근 거래' }).getByText('확인 전', { exact: true }).first().waitFor();
+  await page.screenshot({ path: `/tmp/moarc-home-${engine}.png`, fullPage: true });
+  await page.goto(`${appBase}/deliveries?confirmation=pending`);
+  const chips = page.getByRole('navigation', { name: '확인 상태로 보기' });
+  await expect(chips.getByRole('link', { name: /^확인 전/ })).toHaveAttribute('aria-current', 'true');
+  await chips.getByRole('link', { name: /^전체/ }).click();
+  await page.waitForURL(url => url.pathname === '/deliveries' && !url.search);
+  await expect(chips.getByRole('link', { name: /^전체/ })).toHaveAttribute('aria-current', 'true');
   await open('/inventory');
-  console.log('Convenience: duplicate-as-new review, recent choices, favorites, live inbox and saved filters verified.');
+  console.log('Convenience: copy-as-new review, kept payment term, due-date shortcuts, back navigation, home summary and status chips verified.');
 }

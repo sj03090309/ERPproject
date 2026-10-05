@@ -1,41 +1,30 @@
 import Link from 'next/link';
 import { headers } from 'next/headers';
 import { safeReturnPath } from '@/lib/security/return-path';
-import { WorkspaceShortcuts } from '@/components/workspace-shortcuts';
 import { redirect } from 'next/navigation';
 import { getSessionProfile, signOut } from '@/app/actions/auth';
 import { RouteMotion } from '@/components/route-motion';
-import { COMPANY_TYPE_LABEL, formatBusinessNumber } from '@/components/ui';
+import { COMPANY_TYPE_LABEL } from '@/components/ui';
 import { Brand } from '@/components/brand';
 import { BRAND } from '@/lib/brand';
-import { AppearanceSetting } from '@/components/appearance-setting';
-import { ThemeToggle } from '@/components/theme-toggle';
 import { NavLink } from './nav-link';
-import { MobileNavigation } from './mobile-navigation';
 import { SessionGuard } from '@/components/session-guard';
+import { VaultLockBoundary } from '@/components/vault-lock-boundary';
+import { LEDGER_PATHS } from '@/lib/navigation';
 
-interface NavItem { href: string; label: string }
+interface NavItem { href: string; label: string; icon: string; match?: string[] }
 
 /**
- * 역할과 회사 유형에 관계없이 모두 같은 메뉴를 쓴다. 자주 쓰는 네 가지를 앞에 두고
- * 나머지는 '더보기'로 묶는다. 순서는 iOS 앱 탭(홈 · 장부 · 거래 확인 · 설정)과 맞춘다.
+ * 메뉴는 다섯 개뿐이다. 품목·거래처·서류·파일 가져오기는 '장부' 안의 탭으로, 이용 기록·알림은 '설정'과
+ * '홈'으로 옮겼다. 역할·회사 유형과 관계없이 같은 메뉴이며, 순서는 iOS 앱 탭(홈 · 장부 · 거래 확인 · 설정)과 맞춘다.
  */
-const MAIN_MENU: NavItem[] = [
-  { href: '/dashboard', label: '홈' },
-  { href: '/inventory', label: '입출고' },
-  { href: '/deliveries', label: '거래 확인' },
-  { href: '/financing', label: '제출 자료' },
+const MENU: NavItem[] = [
+  { href: '/dashboard', label: '홈', icon: 'dashboard', match: ['/inbox'] },
+  { href: '/inventory', label: '장부', icon: 'ledger', match: LEDGER_PATHS },
+  { href: '/deliveries', label: '거래 확인', icon: 'deliveries' },
+  { href: '/financing', label: '제출 서류', icon: 'financing' },
+  { href: '/settings', label: '설정', icon: 'settings', match: ['/audit'] },
 ];
-const MORE_MENU: NavItem[] = [
-  { href: '/partners', label: '거래처' },
-  { href: '/items', label: '품목' },
-  { href: '/tax-invoices', label: '세금계산서' },
-  { href: '/evidence', label: '원본 보관' },
-  { href: '/inbox', label: '알림' },
-  { href: '/audit', label: '이용 기록' },
-  { href: '/settings', label: '설정' },
-];
-const ALL_MENU = [...MAIN_MENU, ...MORE_MENU];
 
 export default async function AppLayout({ children }: LayoutProps<'/'>) {
   const session = await getSessionProfile();
@@ -56,6 +45,7 @@ export default async function AppLayout({ children }: LayoutProps<'/'>) {
   return (
     <div className="workspace-shell">
       <SessionGuard />
+      <VaultLockBoundary />
       <a
         href="#main-content"
         className="sr-only z-50 rounded-lg bg-accent px-4 py-2 text-accent-foreground focus:not-sr-only focus:fixed focus:left-4 focus:top-4"
@@ -70,25 +60,14 @@ export default async function AppLayout({ children }: LayoutProps<'/'>) {
 
         <div className="workspace-company">
           <p className="workspace-company-name truncate" title={profile.company.name}>{profile.company.name}</p>
-          <p className="workspace-company-meta">{COMPANY_TYPE_LABEL[profile.company.company_type]}{profile.company.tier ? ` · ${profile.company.tier}차` : ''} · {roleLabel}</p>
-          <p className="workspace-company-number tnum">{formatBusinessNumber(profile.company.business_registration_number)}</p>
+          <p className="workspace-company-meta">{COMPANY_TYPE_LABEL[profile.company.company_type]} · {roleLabel}</p>
         </div>
 
         <nav className="min-h-0 flex-1 overflow-y-auto overscroll-contain" aria-label="주요 메뉴">
           <ul className="nav-main space-y-1">
-            {MAIN_MENU.map((item) => <li key={item.href}><NavLink href={item.href}>{item.label}</NavLink></li>)}
-          </ul>
-          <p className="nav-group-label">더보기</p>
-          <ul className="nav-more space-y-0.5">
-            {MORE_MENU.map((item) => <li key={item.href}><NavLink href={item.href}>{item.label}</NavLink></li>)}
+            {MENU.map((item) => <li key={item.href}><NavLink href={item.href} icon={item.icon} match={item.match}>{item.label}</NavLink></li>)}
           </ul>
         </nav>
-
-        <div className="workspace-sidebar-tools">
-          <WorkspaceShortcuts scope={`${profile.company.id}:${profile.userId}`} menus={ALL_MENU} placement="up" />
-          <AppearanceSetting />
-          <Link href="/trust" prefetch={false}>서비스 안내</Link>
-        </div>
 
         <div className="workspace-user">
           <span className="workspace-avatar" aria-hidden="true">{profile.name.slice(0, 1)}</span>
@@ -104,43 +83,18 @@ export default async function AppLayout({ children }: LayoutProps<'/'>) {
 
       <div className="flex min-h-dvh min-w-0 flex-col">
         <header className="mobile-header lg:hidden">
-          <div className="min-w-0 flex-1">
-            <Link href="/dashboard" prefetch={false} aria-label={`${BRAND.name} 홈`}><Brand compact /></Link>
-            <p className="mobile-header-company" title={profile.company.name}>{profile.company.name} · {roleLabel}</p>
-          </div>
-          <WorkspaceShortcuts scope={`${profile.company.id}:${profile.userId}`} menus={ALL_MENU} />
+          <Link href="/dashboard" prefetch={false} aria-label={`${BRAND.name} 홈`}><Brand compact /></Link>
+          <p className="mobile-header-company" title={profile.company.name}>{profile.company.name}</p>
         </header>
 
-        <main
-          id="main-content"
-          className="workspace-content"
-        >
+        <main id="main-content" className="workspace-content">
           <RouteMotion>{children}</RouteMotion>
         </main>
-
       </div>
 
-      <div className="mobile-tabbar lg:hidden">
-        <nav aria-label="자주 쓰는 메뉴" className="mobile-tabbar-main">
-          {MAIN_MENU.map((item) => <NavLink key={item.href} href={item.href} variant="tab">{item.label}</NavLink>)}
-        </nav>
-        <MobileNavigation
-          footer={
-            <div className="mobile-sheet-footer">
-              <div className="mobile-sheet-row"><span>화면 표시</span><ThemeToggle /></div>
-              <div className="mobile-sheet-row">
-                <Link href="/trust" prefetch={false}>서비스 안내</Link>
-                <form action={signOut}><button type="submit" className="mobile-sheet-signout">로그아웃</button></form>
-              </div>
-            </div>
-          }
-        >
-          <p className="mobile-sheet-title">{profile.company.name} · {profile.name}님</p>
-          <ul className="mobile-sheet-grid">
-            {ALL_MENU.map((item) => <li key={item.href}><NavLink href={item.href}>{item.label}</NavLink></li>)}
-          </ul>
-        </MobileNavigation>
-      </div>
+      <nav aria-label="자주 쓰는 메뉴" className="mobile-tabbar lg:hidden">
+        {MENU.map((item) => <NavLink key={item.href} href={item.href} icon={item.icon} match={item.match} variant="tab">{item.label}</NavLink>)}
+      </nav>
     </div>
   );
 }

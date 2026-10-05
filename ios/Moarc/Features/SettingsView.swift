@@ -59,9 +59,15 @@ struct SettingsView: View {
                     NavigationLink { MembersView(profile: profile) } label: { Label("구성원 관리", systemImage: "person.2") }
                 }
                 if !profile.isBuyer {
-                    NavigationLink { SubmissionView(profile: profile) } label: { Label("제출 자료", systemImage: "doc.zipper") }
+                    NavigationLink { SubmissionView(profile: profile) } label: { Label("제출 서류", systemImage: "doc.zipper") }
                 }
                 Button { openWeb("/trust") } label: { Label("데이터 보호 방식", systemImage: "lock.shield") }
+            }
+
+            // App Store 심사 기준(5.1.1)과 개인정보 보호법 제30조: 앱 안에서도 처리방침을 쉽게 열 수 있어야 한다.
+            Section("약관과 정책") {
+                Button { openWeb("/privacy") } label: { Label("개인정보 처리방침", systemImage: "hand.raised") }
+                Button { openWeb("/terms") } label: { Label("이용약관", systemImage: "doc.text") }
             }
 
             Section {

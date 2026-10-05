@@ -13,7 +13,7 @@ import { promisify } from 'node:util';
 import { execFile } from 'node:child_process';
 import { readFile } from 'node:fs/promises';
 import assert from 'node:assert/strict';
-import { chromium, webkit } from '@playwright/test';
+import { chromium, webkit, expect } from '@playwright/test';
 import { unzipSync } from 'fflate';
 import { testDatabase } from './helpers/database.mjs';
 import { pdfBytes,officeBytes,hwpxBytes } from './helpers/documents.mjs';
@@ -240,7 +240,25 @@ try{
   await page.getByText('화면 표시',{exact:true}).click();
   await page.screenshot({path:`/tmp/erp-login-${requestedBrowser}.png`,fullPage:true});
   async function login(label,destination='dashboard'){await page.goto(`${appBase}/login`);await page.getByRole('heading',{name:'로그인',exact:true}).waitFor();await page.getByLabel('이메일',{exact:true}).fill(users[label].email);await page.getByLabel('비밀번호',{exact:true}).fill('TestPassword2026!');await page.getByRole('button',{name:'로그인',exact:true}).click();await page.waitForURL(`**/${destination}`);}
-  async function unlock(){await page.getByLabel('보관함 암구문').fill('local-only-private-passphrase-2026!');await page.getByRole('button',{name:/^(보관함 열기|새 빈 보관함 만들기)$/}).click();await page.getByRole('button',{name:'암호화 백업',exact:true}).waitFor();}
+  // 새 장부는 비밀번호를 두 번 받는다. 처음 만들 때 한 번은 다르게 넣어 장부가 만들어지지 않는지도 본다.
+  let confirmMismatchChecked=false;
+  async function unlock(){
+    const secret='local-only-private-passphrase-2026!';const button=page.getByRole('button',{name:/^(장부 열기|장부 만들기)$/});
+    await expect(button).toBeEnabled();await page.getByLabel('장부 비밀번호',{exact:true}).fill(secret);
+    const confirm=page.getByLabel('장부 비밀번호 다시 입력',{exact:true});
+    if(await confirm.count()){
+      if(!confirmMismatchChecked){
+        confirmMismatchChecked=true;await confirm.fill(`${secret}x`);await button.click();
+        await page.getByText('두 비밀번호가 달라요',{exact:false}).waitFor();
+        assert.equal(await page.getByRole('button',{name:'백업 파일 받기',exact:true}).count(),0,'A ledger was created with mismatched passphrases');
+        assert.equal(await confirm.inputValue(),'','The mismatched confirmation stayed in the field');
+      }
+      await confirm.fill(secret);
+    }
+    await button.click();await page.getByRole('button',{name:'백업 파일 받기',exact:true}).waitFor();
+  }
+  // 설정 화면에는 아래쪽에도 로그아웃 버튼이 있다. 어느 화면에서든 첫 번째(사이드바) 버튼을 쓴다.
+  async function logout(){await page.getByRole('button',{name:'로그아웃',exact:true}).first().click();await page.waitForURL('**/login');}
   async function open(path){await page.goto(appBase+path);await unlock();}
   mfaPending.add(users.supplierStaff.id);
   try{await checkMfaConvenience({browser,appBase,email:users.supplierStaff.email,productionBuild});}finally{mfaPending.delete(users.supplierStaff.id);}
@@ -248,13 +266,13 @@ try{
   await login('supplier');
   const customerState = await context.storageState();
   assert.equal(await page.locator('.route-motion').evaluate(element=>getComputedStyle(element).animationName),'route-enter');
-  await page.getByRole('heading',{name:'업무 현황',exact:true}).waitFor();
+  await page.getByText('님, 안녕하세요').waitFor();
   await page.locator('.workspace-company').getByText('협력사 · 관리자',{exact:true}).waitFor();
   await page.screenshot({path:'/tmp/erp-dashboard-company-admin.png',fullPage:true});
   await page.setViewportSize({width:390,height:844});
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth),'Mobile dashboard overflows');
-  await page.getByText('전체 메뉴',{exact:true}).click();
-  await page.getByRole('navigation',{name:'주요 메뉴'}).filter({visible:true}).getByRole('link',{name:'품목',exact:true}).waitFor();
+  // 휴대폰에서는 메뉴 다섯 개가 모두 아래 탭에 보인다(전체 메뉴 시트 없음).
+  for(const label of ['홈','장부','거래 확인','제출 서류','설정'])await page.getByRole('navigation',{name:'자주 쓰는 메뉴'}).getByRole('link',{name:label,exact:true}).waitFor();
   await page.screenshot({path:'/tmp/erp-dashboard-mobile.png',fullPage:true});
   await page.setViewportSize({width:1280,height:900});
   await page.goto(`${appBase}/settings`);
@@ -274,23 +292,22 @@ try{
   };
   await page.goto(`${appBase}/settings`);
   await page.getByText('무설치 웹 사용',{exact:true}).waitFor();
-  await page.getByText('회사 폴더 자동 백업',{exact:true}).waitFor();
-  await page.getByRole('button',{name:'회사 폴더 자동 백업 설명 보기',exact:true}).click();
-  await page.getByText(/여러 직원의 실시간 공동편집이나 기존 ERP DB 연결 기능은 아닙니다/).waitFor();
+  await page.getByText('회사 폴더에 자동으로 백업하기',{exact:true}).click();
+  await page.getByText(/여러 사람이 함께 편집하는 기능은 아니에요/).waitFor();
   assert.equal(requests.filter(request=>request.name==='platform_admin_session').length-sessionReadsBeforeSettings.admin,1);
   assert.equal(requests.filter(request=>request.name==='security_session').length-sessionReadsBeforeSettings.access,1);
   assert.equal(requests.filter(request=>request.name==='security_profile').length-sessionReadsBeforeSettings.profile,1);
   await page.screenshot({path:'/tmp/erp-company-folder-settings.png',fullPage:true});
-  await page.getByRole('button',{name:'로그아웃',exact:true}).click();await page.waitForURL('**/login');
+  await logout();
   await login('supplierStaff');
-  await page.getByRole('heading',{name:'업무 현황',exact:true}).waitFor();
+  await page.getByText('님, 안녕하세요').waitFor();
   await page.locator('.workspace-company').getByText('협력사 · 담당자',{exact:true}).waitFor();
   await page.screenshot({path:'/tmp/erp-dashboard-company-staff.png',fullPage:true});
   await page.goto(`${appBase}/settings`);
   await page.getByRole('heading',{name:'설정',exact:true}).waitFor();
-  await page.getByText('기업 구성원 관리는 관리자 권한입니다',{exact:true}).waitFor();
-  assert.equal(await page.getByText('구성원 접근권한',{exact:true}).count(),0);
-  await page.getByRole('button',{name:'로그아웃',exact:true}).click();await page.waitForURL('**/login');
+  await page.getByText('직원 초대와 권한 변경은 관리자에게 부탁해 주세요.',{exact:true}).waitFor();
+  assert.equal(await page.getByRole('button',{name:'+ 직원 초대하기',exact:true}).count(),0);
+  await logout();
   await login('supplier');
   // An unhydrated/offline script must never fall back to sending the vault
   // passphrase in a native GET or POST form submission.
@@ -302,40 +319,74 @@ try{
   assert.ok(await noJsPassphrases.evaluateAll(inputs=>inputs.every(input=>input.form?.getAttribute('method')==='dialog')),
     'A passphrase form can submit over the network without JavaScript');
   assert.equal(noJsPage.url(),`${appBase}/evidence`);await noJs.close();
-  await open('/items');await checkDraftAndTable({page,open,engine:requestedBrowser});await page.getByLabel('품목명',{exact:true}).fill('SensitiveWidget-PRIVATE');await page.getByLabel('품목코드',{exact:true}).fill('SECRET-CODE');await page.getByRole('button',{name:'암호화해 저장',exact:true}).click();await page.getByRole('cell',{name:'SensitiveWidget-PRIVATE',exact:true}).waitFor();
-  await open('/partners');await page.getByLabel('거래처명',{exact:true}).fill('PrivateBuyerName');await page.getByLabel('사업자등록번호',{exact:true}).fill('9992223331');await page.getByLabel('연락처',{exact:true}).fill('private-contact@example.test');await page.getByLabel('계약 조건',{exact:true}).fill('PRIVATE-contract');await page.getByRole('button',{name:'암호화해 저장',exact:true}).click();await page.getByRole('cell',{name:'PrivateBuyerName',exact:true}).waitFor();
+  await open('/items');await checkDraftAndTable({page,open,engine:requestedBrowser});await page.getByLabel('품목명',{exact:true}).fill('SensitiveWidget-PRIVATE');await page.getByLabel('품목 코드 (선택)',{exact:true}).fill('SECRET-CODE');await page.getByRole('button',{name:'저장하기',exact:true}).click();await page.getByRole('list',{name:'품목 목록'}).getByText('SensitiveWidget-PRIVATE',{exact:true}).waitFor();
+  await open('/partners');await page.getByLabel('거래처명',{exact:true}).fill('PrivateBuyerName');
+  // 붙여 넣은 번호의 하이픈은 지우고, 검증번호가 틀린 번호는 저장하지 않는다.
+  await page.getByLabel('사업자등록번호',{exact:true}).fill('999-22-23332');await page.getByRole('button',{name:'저장하기',exact:true}).click();await page.getByText('사업자등록번호 10자리를 다시 확인해 주세요.').first().waitFor();
+  await page.getByLabel('사업자등록번호',{exact:true}).fill('999-22-23331');await page.getByLabel('연락처 (선택)',{exact:true}).fill('private-contact@example.test');await page.getByLabel('결제 조건 (선택)',{exact:true}).fill('PRIVATE-contract');await page.getByRole('button',{name:'저장하기',exact:true}).click();await page.getByRole('list',{name:'거래처 목록'}).getByText('PrivateBuyerName',{exact:true}).waitFor();
+  await page.getByRole('list',{name:'거래처 목록'}).getByText('999-22-23331',{exact:true}).first().waitFor();
+  // 열린 장부는 탭 메모리에 있다. 장부 메뉴와 다른 메뉴를 오가도 비밀번호를 다시 묻지 않고, '잠그기'는 어디서든 잠근다.
+  const mainMenu=page.getByRole('navigation',{name:'주요 메뉴'});const ledgerMenu=page.getByRole('navigation',{name:'장부 메뉴'});
+  await ledgerMenu.getByRole('link',{name:'서류',exact:true}).click();await page.waitForURL('**/evidence');
+  await page.getByRole('button',{name:'백업 파일 받기',exact:true}).waitFor();
+  await mainMenu.getByRole('link',{name:'거래 확인',exact:true}).click();await page.waitForURL('**/deliveries');
+  await mainMenu.getByRole('link',{name:'장부',exact:true}).click();await page.waitForURL('**/inventory');
+  await page.getByRole('button',{name:'백업 파일 받기',exact:true}).waitFor();
+  // '/inventory' 의 관리자 백업 확인 칸에도 '장부 비밀번호' 입력이 있으므로 잠금 화면 제목으로 판단한다.
+  const gateTitle=page.getByRole('heading',{name:/^장부 비밀번호를 (입력해|만들어) 주세요$/});
+  assert.equal(await gateTitle.count(),0,'The open ledger asked for the passphrase again after menu navigation');
+  await page.getByRole('button',{name:'잠그기',exact:true}).click();
+  await ledgerMenu.getByRole('link',{name:'품목',exact:true}).click();await page.waitForURL('**/items');
+  await gateTitle.waitFor();
+  assert.equal(await page.getByRole('button',{name:'백업 파일 받기',exact:true}).count(),0,'A locked ledger reopened on navigation');
   await open('/evidence');
   const documents=[{name:'PRIVATE-contract.pdf',mimeType:'application/pdf',buffer:pdfBytes},
     {name:'PRIVATE-ledger.xlsx',mimeType:'application/octet-stream',buffer:Buffer.from(officeBytes())},
     {name:'PRIVATE-original.hwpx',mimeType:'application/octet-stream',buffer:Buffer.from(hwpxBytes)}];
   await dropDocuments(page,documents);
-  await page.getByRole('button',{name:'암호화해 저장',exact:true}).click();
-  await page.getByText('3개 원본을 변환 없이 암호화해 보관했습니다.',{exact:true}).waitFor();
-  const original=page.getByRole('row').filter({has:page.getByText('PRIVATE-contract.pdf',{exact:true})});
-  await original.getByRole('button',{name:'원본 검사',exact:true}).click();
-  await original.getByText('등록 원본과 일치합니다.',{exact:true}).waitFor();
-  await original.getByText('다른 파일과 비교',{exact:true}).click();
-  await original.getByLabel('PRIVATE-contract.pdf 비교할 파일').setInputFiles({...documents[0],name:'renamed.pdf'});
-  await original.getByText('선택한 파일과 원본이 일치합니다.',{exact:true}).waitFor();
-  await original.getByLabel('PRIVATE-contract.pdf 비교할 파일').setInputFiles({...documents[0],buffer:Buffer.concat([pdfBytes,Buffer.from('changed')])});
-  await original.getByText('선택한 파일은 등록 원본과 다릅니다.',{exact:true}).waitFor();
-  const originalDownload=page.waitForEvent('download');await original.getByRole('button',{name:'원본 내려받기',exact:true}).click();
+  await page.getByRole('button',{name:'저장하기',exact:true}).click();
+  await page.getByText('서류 3개를 저장했어요.',{exact:true}).waitFor();
+  const documentRows=page.getByRole('list',{name:'서류 목록'}).locator(':scope > li');
+  const original=documentRows.filter({hasText:'PRIVATE-contract.pdf'});
+  await original.locator('summary').first().click();
+  await original.getByRole('button',{name:'바뀌지 않았는지 확인',exact:true}).click();
+  await original.getByText('저장할 때와 똑같아요.',{exact:true}).waitFor();
+  await original.getByText('다른 파일과 같은지 비교하기',{exact:true}).click();
+  await original.getByLabel('PRIVATE-contract.pdf와 비교할 파일').setInputFiles({...documents[0],name:'renamed.pdf'});
+  await original.getByText('고른 파일과 저장한 서류가 같아요.',{exact:true}).waitFor();
+  await original.getByLabel('PRIVATE-contract.pdf와 비교할 파일').setInputFiles({...documents[0],buffer:Buffer.concat([pdfBytes,Buffer.from('changed')])});
+  await original.getByText('고른 파일은 저장한 서류와 달라요.',{exact:true}).waitFor();
+  const originalDownload=page.waitForEvent('download');await original.getByRole('button',{name:'내려받기',exact:true}).click();
   const downloaded=await originalDownload;assert.equal(downloaded.suggestedFilename(),'PRIVATE-contract.pdf');
   assert.deepEqual(await readFile(await downloaded.path()),pdfBytes);
-  await page.getByLabel('기기에 보관할 원본').setInputFiles([documents[0]]);
-  await page.getByRole('button',{name:'암호화해 저장',exact:true}).click();
-  await page.getByText(/같은 내용의 파일 1개는 이미 보관되어 있습니다/).waitFor();
-  assert.equal(await page.getByRole('button',{name:'원본 내려받기',exact:true}).count(),3);
-  await page.getByLabel('기기에 보관할 원본').setInputFiles({...documents[0],buffer:Buffer.concat([pdfBytes,Buffer.from('revision-two')])});
-  await page.getByRole('button',{name:'암호화해 저장',exact:true}).click();
-  await page.getByText('1개 원본을 변환 없이 암호화해 보관했습니다.',{exact:true}).waitFor();
-  assert.equal(await page.getByRole('button',{name:'원본 내려받기',exact:true}).count(),4);
+  await page.getByRole('button',{name:'+ 서류 올리기',exact:true}).click();
+  await page.getByLabel('올릴 서류').setInputFiles([documents[0]]);
+  await page.getByRole('button',{name:'저장하기',exact:true}).click();
+  await page.getByText(/똑같은 파일 1개는 이미 있어서 건너뛰었어요/).waitFor();
+  await expect(documentRows).toHaveCount(3);
+  await page.getByRole('button',{name:'+ 서류 올리기',exact:true}).click();
+  await page.getByLabel('올릴 서류').setInputFiles({...documents[0],buffer:Buffer.concat([pdfBytes,Buffer.from('revision-two')])});
+  await page.getByRole('button',{name:'저장하기',exact:true}).click();
+  await page.getByText('서류 1개를 저장했어요.',{exact:true}).waitFor();
+  await expect(documentRows).toHaveCount(4);
   await page.screenshot({path:'/tmp/erp-original-documents.png',fullPage:true});
   await open('/inventory');
   const deliveryDate=new Date().toISOString().slice(0,10);
   const futureDueDate=new Date(Date.now()+30*24*60*60*1000).toISOString().slice(0,10);
-  async function record(kind){await page.getByLabel('구분').selectOption(kind);await page.getByLabel('품목',{exact:true}).selectOption({label:'SensitiveWidget-PRIVATE'});await page.getByLabel('거래처',{exact:true}).selectOption({label:'PrivateBuyerName'});await page.getByLabel('수량',{exact:true}).fill(kind==='inbound'?'10':'2');await page.getByLabel('단가',{exact:true}).fill('17.3519');await page.getByLabel('거래일',{exact:true}).fill(deliveryDate);await page.getByLabel('지급예정일',{exact:true}).fill(futureDueDate);await page.getByLabel('기기 보관 메모').fill('TOP-SECRET-MEMO');if(kind==='outbound'){await page.getByText('이미 보관한 원본 연결',{exact:true}).click();await page.getByLabel('PRIVATE-contract.pdf',{exact:true}).first().check();}await page.getByRole('button',{name:'암호화해 저장',exact:true}).click();}
-  await record('inbound');await page.getByRole('cell',{name:'기기 보관',exact:true}).waitFor();
+  const transactionRows=page.getByRole('list',{name:'거래 목록'}).locator(':scope > li');
+  async function record(kind){
+    await page.getByRole('button',{name:'+ 거래 기록하기',exact:true}).click();
+    await page.getByRole('radio',{name:kind==='inbound'?/^입고/:/^납품/}).check();
+    await page.getByLabel('품목',{exact:true}).selectOption({label:'SensitiveWidget-PRIVATE'});await page.getByLabel('거래처',{exact:true}).selectOption({label:'PrivateBuyerName'});
+    await page.getByLabel('수량',{exact:true}).fill(kind==='inbound'?'10':'2');await page.getByLabel('단가 (1개 값)',{exact:true}).fill('17.3519');
+    // 저장 전에 등록될 금액을 보여 준다(수량 × 단가, 반올림 방식은 서버 금액과 같다).
+    await page.getByText(kind==='inbound'?'173.519원':'34.7038원',{exact:true}).waitFor();
+    await page.getByLabel('거래일',{exact:true}).fill(deliveryDate);await page.getByLabel('결제일',{exact:true}).fill(futureDueDate);
+    await page.getByText('메모 · 서류 붙이기').click();await page.getByLabel('메모',{exact:true}).fill('TOP-SECRET-MEMO');
+    if(kind==='outbound')await page.getByLabel('PRIVATE-contract.pdf',{exact:true}).first().check();
+    await page.getByRole('button',{name:'저장하기',exact:true}).click();
+  }
+  await record('inbound');await transactionRows.filter({hasText:'저장됨'}).waitFor();
   let recordAckLost=false;
   const dropRecordAck=async route=>{
     const body=route.request().postDataJSON();
@@ -346,11 +397,13 @@ try{
   };
   await page.route('**/api/workspace',dropRecordAck);
   await record('outbound');
-  await page.getByText('기기에 저장했습니다. 서버 등록은 완료되지 않았습니다. 목록의 ‘등록 재시도’를 눌러 주세요.',{exact:true}).waitFor();
-  assert.equal(await page.getByLabel('수량',{exact:true}).inputValue(),'');
-  await page.getByRole('button',{name:'등록 재시도',exact:true}).click();
-  await page.getByRole('cell',{name:'최소정보 등록됨',exact:true}).waitFor();
-  assert.equal(await page.getByRole('cell',{name:'최소정보 등록됨',exact:true}).count(),1);
+  await page.getByText('저장했지만 상대 회사에는 아직 보내지 못했어요. 목록에서 ‘다시 보내기’를 눌러 주세요.',{exact:true}).waitFor();
+  // 저장이 끝나면 쓰기 화면을 닫고 목록으로 돌아간다(같은 거래를 두 번 저장하지 않게).
+  await page.getByRole('button',{name:'+ 거래 기록하기',exact:true}).waitFor();
+  const unsent=transactionRows.filter({hasText:'보내지 못함'});
+  await unsent.locator('summary').click();await unsent.getByRole('button',{name:'다시 보내기',exact:true}).click();
+  await page.getByText('상대 회사에 보냈어요.',{exact:true}).waitFor();
+  await expect(transactionRows.filter({hasText:'보냄'})).toHaveCount(1);
   await page.unroute('**/api/workspace',dropRecordAck);
 
   await checkTransactionConvenience({page,appBase,open,engine:requestedBrowser});
@@ -360,7 +413,7 @@ try{
   for(const value of [...documents.map(file=>file.name),'PRIVATE-PDF-CONTENT','PRIVATE-OFFICE-CONTENT','PRIVATE-HWPX-CONTENT',
     ...documents.map(file=>file.buffer.toString('base64')),'local-only-private-passphrase','no-javascript-private-passphrase'])assert.ok(!network.includes(value),`Private document crossed network boundary: ${value.slice(0,60)}`);
   assert.ok(traffic.every(request=>[appBase,authBase].includes(new URL(request.url).origin)),'Unexpected third-party browser request');
-  const download=page.waitForEvent('download');await page.getByRole('button',{name:'암호화 백업',exact:true}).click();const downloadedBackup=await download;
+  const download=page.waitForEvent('download');await page.getByRole('button',{name:'백업 파일 받기',exact:true}).click();const downloadedBackup=await download;
   const backupBytes=await readFile(await downloadedBackup.path());
   const backupData=JSON.parse(backupBytes.toString('utf8'));
   const backupNamespace=`${users.supplier.company}:${users.supplier.id}`;
@@ -377,25 +430,39 @@ try{
   },{files:folderFiles});
   const replacementPage=await replacement.newPage();
   await replacementPage.goto(`${appBase}/evidence`);
-  await replacementPage.getByRole('button',{name:'새 빈 보관함 만들기',exact:true}).waitFor();
-  await replacementPage.getByLabel('회사 폴더에서 복구').check();
-  await replacementPage.getByLabel('보관함 암구문').fill('local-only-private-passphrase-2026!');
-  await replacementPage.getByRole('button',{name:'백업 검증 후 복구',exact:true}).click();
-  await replacementPage.getByRole('button',{name:'원본 내려받기',exact:true}).first().waitFor();
-  assert.equal(await replacementPage.getByRole('button',{name:'원본 내려받기',exact:true}).count(),4);
+  await replacementPage.getByRole('button',{name:'장부 만들기',exact:true}).waitFor();
+  await replacementPage.getByRole('button',{name:'다른 기기에서 쓰던 장부 가져오기',exact:true}).click();
+  await replacementPage.getByRole('radio',{name:/^회사 폴더/}).check();
+  await replacementPage.getByLabel('장부 비밀번호',{exact:true}).fill('local-only-private-passphrase-2026!');
+  await replacementPage.getByRole('button',{name:'백업 확인하고 가져오기',exact:true}).click();
+  await expect(replacementPage.getByRole('list',{name:'서류 목록'}).locator(':scope > li')).toHaveCount(4);
   await replacement.close();
   await page.screenshot({path:'/tmp/erp-security-vault.png',fullPage:true});
-  await page.getByRole('button',{name:'로그아웃',exact:true}).click();await page.waitForURL('**/login');
+  // 알림 메일 대신 공급 회사가 메신저로 보낼 확인 요청 문구. 서버 최소정보와 확인 화면 주소만 담는다.
+  await page.goto(`${appBase}/deliveries`);await page.getByRole('list',{name:'거래 목록'}).waitFor();
+  await page.evaluate(()=>{document.querySelectorAll('details.row-detail').forEach(details=>{details.open=true;});
+    Object.defineProperty(navigator,'clipboard',{configurable:true,value:{writeText:async value=>{window.testConfirmationRequest=value;}}});});
+  await page.getByRole('button',{name:'확인 요청 문구 복사',exact:true}).first().click();
+  const confirmationRequest=await page.evaluate(()=>window.testConfirmationRequest);
+  assert.ok(confirmationRequest?.startsWith('[모아크] ')&&confirmationRequest.includes(`${appBase}/deliveries?confirmation=pending`),'The confirmation request text is missing the review link');
+  for(const value of ['SensitiveWidget-PRIVATE','PrivateBuyerName','17.3519','TOP-SECRET-MEMO'])assert.ok(!confirmationRequest.includes(value),`Private data in confirmation request: ${value}`);
+  await logout();
   await login('buyer');await page.goto(`${appBase}/deliveries`);
   // 확인·이의는 고칠 수 없으므로 금액·날짜를 다시 보여 주는 확인 창을 거친다. 취소하면 아무것도 기록되지 않는다.
+  // 확인할 거래가 몇 건뿐이면 '맞아요 / 문제가 있어요'가 바로 펼쳐져 있다.
   let decisionPrompt='';page.once('dialog',dialog=>{decisionPrompt=dialog.message();void dialog.dismiss();});
-  await page.getByRole('button',{name:'기록',exact:true}).click();
-  assert.match(decisionPrompt,/거래 사실을 확인할까요\?[\s\S]*원 · 납품 \d{4}-\d{2}-\d{2}[\s\S]*기록 후에는 수정할 수 없습니다/);
-  await page.getByRole('cell',{name:'확인 대기',exact:true}).waitFor();assert.equal(await page.getByRole('button',{name:'기록',exact:true}).count(),1);
-  page.once('dialog',dialog=>void dialog.accept());await page.getByRole('button',{name:'기록',exact:true}).click();await page.getByRole('cell',{name:'확인 완료',exact:true}).waitFor();
-  await page.getByRole('button',{name:'로그아웃',exact:true}).click();await page.waitForURL('**/login');
-  await login('supplier');await page.goto(`${appBase}/financing`);await page.getByRole('table').getByText('제출 자료 준비',{exact:true}).waitFor();await page.getByLabel(/제출 선택$/).check();
-  const bundleDownload=page.waitForEvent('download');await page.getByRole('button',{name:'제출 ZIP 내려받기',exact:true}).click();const bundle=await bundleDownload;
+  await page.getByRole('button',{name:'맞아요',exact:true}).click();
+  assert.match(decisionPrompt,/이 거래가 맞다고 확인할까요\?[\s\S]*원 · \d{4}-\d{2}-\d{2} 납품[\s\S]*보낸 뒤에는 바꿀 수 없어요/);
+  await page.getByText('확인해 주세요',{exact:true}).waitFor();assert.equal(await page.getByRole('button',{name:'맞아요',exact:true}).count(),1);
+  // '문제가 있어요'는 이유를 고르는 단계가 하나 더 있고, 돌아가기로 취소할 수 있다.
+  await page.getByRole('button',{name:'문제가 있어요',exact:true}).click();await page.getByRole('radio',{name:'금액이 달라요'}).waitFor();
+  await page.getByRole('button',{name:'돌아가기',exact:true}).click();
+  page.once('dialog',dialog=>void dialog.accept());await page.getByRole('button',{name:'맞아요',exact:true}).click();await page.getByText('확인했어요. 공급 회사에 알려 드렸어요.').waitFor();
+  await page.getByRole('list',{name:'거래 목록'}).getByText('확인 완료',{exact:true}).waitFor();
+  await logout();
+  await login('supplier');await page.goto(`${appBase}/financing`);await page.getByRole('list',{name:'낼 수 있는 거래'}).waitFor();await page.getByLabel(/제출 선택$/).check();
+  await page.locator('.action-bar-note').getByText('1건',{exact:true}).waitFor();
+  const bundleDownload=page.waitForEvent('download');await page.getByRole('button',{name:'제출 서류 만들기',exact:true}).click();const bundle=await bundleDownload;
   assert.match(bundle.suggestedFilename().normalize('NFC'),/^매출채권-은행제출-NRP-\d{8}-[A-F0-9]{12}\.zip$/);
   const bundleFiles=unzipSync(await readFile(await bundle.path()));
   assert.deepEqual(Object.keys(bundleFiles).sort(),['MANIFEST.json','거래목록.csv','검증자료.json','매출채권 검토요약.docx'].sort());
@@ -405,10 +472,10 @@ try{
   await open('/imports');
   const csv=`거래번호,사업자등록번호,거래일,지급예정일,합계금액,품목상세\r\nPRIVATE-INVOICE-0001,9992223331,${deliveryDate},${futureDueDate},1100.1234,PRIVATE-IMPORT-DETAIL\r\nPRIVATE-INVOICE-0002,0000000001,${deliveryDate},${futureDueDate},2200.1234,PRIVATE-UNREGISTERED\r\n`;
   const importFile={name:'PRIVATE-transactions.csv',mimeType:'text/csv',buffer:Buffer.from(csv)};
-  await page.getByLabel('거래 파일 선택').setInputFiles(importFile);
-  await page.getByRole('button',{name:'오류·중복 검사',exact:true}).click();await page.getByText('등록 가능 2건 · 확인 필요 0건',{exact:true}).waitFor();
-  await page.getByRole('button',{name:'검사 결과를 기기에 보관',exact:true}).click();
-  await page.getByText('등록 완료 0건 · 등록 대기 2건 · 확인 필요 0건',{exact:true}).waitFor();
+  await page.getByLabel('엑셀 파일 고르기').setInputFiles(importFile);
+  await page.getByRole('button',{name:'확인하기',exact:true}).click();await page.getByText('등록할 수 있어요 2건 · 확인이 필요해요 0건',{exact:true}).waitFor();
+  await page.getByRole('button',{name:'이대로 저장하기',exact:true}).click();
+  await page.getByText('보냄 0건 · 보낼 차례 2건 · 확인 필요 0건',{exact:true}).waitFor();
   let lostAck=true;
   await page.route('**/api/workspace',async route=>{
     const body=route.request().postDataJSON();
@@ -417,36 +484,35 @@ try{
     }
     await route.continue();
   });
-  await page.getByRole('button',{name:'대기 건 최소정보 등록 (최대 40건)',exact:true}).click();
-  await page.getByText(/등록하지 못한 건이 있습니다/).waitFor();
+  await page.getByRole('button',{name:'상대 회사에 보내기 (한 번에 40건)',exact:true}).click();
+  await page.getByText(/보내지 못한 건이 있어요/).waitFor();
   await open('/imports');
-  await page.getByRole('button',{name:'대기 건 최소정보 등록 (최대 40건)',exact:true}).click();
-  await page.getByText('등록 완료 1건 · 등록 대기 1건 · 확인 필요 0건',{exact:true}).waitFor();
-  await page.getByText(/등록하지 못한 건이 있습니다/).waitFor();
-  await page.getByRole('button',{name:'대기 건 최소정보 등록 (최대 40건)',exact:true}).waitFor({state:'visible'});
+  await page.getByRole('button',{name:'상대 회사에 보내기 (한 번에 40건)',exact:true}).click();
+  await page.getByText('보냄 1건 · 보낼 차례 1건 · 확인 필요 0건',{exact:true}).waitFor();
+  await page.getByText(/보내지 못한 건이 있어요/).waitFor();
+  await page.getByRole('button',{name:'상대 회사에 보내기 (한 번에 40건)',exact:true}).waitFor({state:'visible'});
   await page.screenshot({path:'/tmp/erp-file-import.png',fullPage:true});
-  await page.getByLabel('거래 파일 선택').setInputFiles(importFile);
-  await page.getByRole('button',{name:'오류·중복 검사',exact:true}).click();await page.getByText('등록 가능 0건 · 확인 필요 2건',{exact:true}).waitFor();
-  assert.equal(await page.getByRole('button',{name:'검사 결과를 기기에 보관',exact:true}).isDisabled(),true);
+  await page.getByLabel('엑셀 파일 고르기').setInputFiles(importFile);
+  await page.getByRole('button',{name:'확인하기',exact:true}).click();await page.getByText('등록할 수 있어요 0건 · 확인이 필요해요 2건',{exact:true}).waitFor();
+  assert.equal(await page.getByRole('button',{name:'이대로 저장하기',exact:true}).isDisabled(),true);
   // Reloaded retry used the same ID and exact payload after a committed-but-lost response.
   const recordRequests=traffic.filter(t=>t.url.endsWith('/api/workspace')&&t.body).map(t=>JSON.parse(t.body)).filter(t=>t.operation==='record'&&t.payload.amount==='1100.1234');
   assert.equal(recordRequests.length,2);assert.deepEqual(recordRequests[0],recordRequests[1]);
-  // 선택 칸의 이름에도 금액이 들어가므로(읽어 주는 이름) 금액 칸은 금액으로 시작하는 칸으로 찾는다.
-  await page.goto(`${appBase}/financing`);await page.getByRole('cell',{name:/^1,100/}).waitFor();
-  assert.equal(await page.getByRole('cell',{name:/^1,100/}).count(),1);
+  await page.goto(`${appBase}/financing`);await page.getByText('1,100.1234원',{exact:true}).waitFor();
+  assert.equal(await page.getByText('1,100.1234원',{exact:true}).count(),1);
   await open('/imports');
-  await page.getByText('행별 처리 결과 보기',{exact:true}).click();
-  await page.getByRole('button',{name:'3행 등록 보류',exact:true}).click();
-  await page.getByText('등록 완료 1건 · 등록 대기 0건 · 확인 필요 0건',{exact:true}).waitFor();
-  await page.getByRole('button',{name:'정정·취소',exact:true}).click();
-  await page.getByLabel('정정 합계금액',{exact:true}).fill('1200.1234');
-  await page.getByLabel('정정 사유 (기기 보관)',{exact:true}).fill('PRIVATE-IMPORT-CORRECTION');
-  await page.getByRole('button',{name:'정정 내용을 기기에 보관',exact:true}).click();
-  await page.getByText('등록 완료 1건 · 등록 대기 1건 · 확인 필요 0건',{exact:true}).waitFor();
-  await page.getByRole('button',{name:'대기 건 최소정보 등록 (최대 40건)',exact:true}).click();
-  await page.getByText('등록 완료 2건 · 등록 대기 0건 · 확인 필요 0건',{exact:true}).waitFor();
-  await page.goto(`${appBase}/financing`);await page.getByRole('cell',{name:/^1,200/}).waitFor();
-  assert.equal(await page.getByRole('cell',{name:/^1,100/}).count(),0);
+  await page.getByText('줄마다 결과 보기',{exact:true}).click();
+  await page.getByRole('button',{name:'3행 빼기',exact:true}).click();
+  await page.getByText('보냄 1건 · 보낼 차례 0건 · 확인 필요 0건',{exact:true}).waitFor();
+  await page.getByRole('button',{name:'고치기·취소',exact:true}).click();
+  await page.getByLabel('고친 금액',{exact:true}).fill('1200.1234');
+  await page.getByLabel('고친 이유 (이 기기에만 저장)',{exact:true}).fill('PRIVATE-IMPORT-CORRECTION');
+  await page.getByRole('button',{name:'고친 내용 저장하기',exact:true}).click();
+  await page.getByText('보냄 1건 · 보낼 차례 1건 · 확인 필요 0건',{exact:true}).waitFor();
+  await page.getByRole('button',{name:'상대 회사에 보내기 (한 번에 40건)',exact:true}).click();
+  await page.getByText('보냄 2건 · 보낼 차례 0건 · 확인 필요 0건',{exact:true}).waitFor();
+  await page.goto(`${appBase}/financing`);await page.getByText('1,200.1234원',{exact:true}).waitFor();
+  assert.equal(await page.getByText('1,100.1234원',{exact:true}).count(),0);
   await checkTransactionCharts(page,appBase,requestedBrowser);
   await checkWorkspaceLive(page, appBase, requestedBrowser, async () => {
     // A change from a different authenticated company/device must reach the open
@@ -463,7 +529,7 @@ try{
   const allTraffic=JSON.stringify(traffic);
   for(const value of ['PRIVATE-INVOICE-0001','PRIVATE-INVOICE-0002','PRIVATE-IMPORT-DETAIL','PRIVATE-UNREGISTERED','PRIVATE-IMPORT-CORRECTION',importFile.name,importFile.buffer.toString('base64')])assert.ok(!allTraffic.includes(value),`Import leaked private data: ${value}`);
   assert.ok(traffic.every(request=>[appBase,authBase].includes(new URL(request.url).origin)));
-  await page.getByRole('button',{name:'로그아웃',exact:true}).click();await page.waitForURL('**/login');
+  await logout();
   assert.equal(requests.filter(request=>request.name==='platform_admin_console').length,0,
     'Customer and anonymous routes must not invoke the privileged platform console');
   await login('operator','platform-admin');

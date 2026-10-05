@@ -1,61 +1,75 @@
 'use client';
 
-import { useEffect, useRef, useState, useTransition } from 'react';
+import { useEffect, useState, useTransition } from 'react';
 import Link from 'next/link';
-import { DataTable } from '@/components/data-table';
-import { readPreference, writePreference } from '@/lib/browser-preferences';
-import { safeReturnPath } from '@/lib/security/return-path';
+import { useSearchParams } from 'next/navigation';
 import { CopyButton } from '@/components/copy-button';
-import { useRouter, useSearchParams } from 'next/navigation';
-import { ConfirmationChart } from '@/components/transaction-charts';
 import { companyEvents, confirmationOf, deliveryFilter, inPeriod, seoulDay } from '@/lib/security/analytics';
-import { Alert, Button, Card, Select, Table, formatBusinessNumber, formatDateTime } from '@/components/ui';
+import { Alert, Box, Button, EmptyState, Row, RowDetail, Rows, formatBusinessNumber, formatDateTime } from '@/components/ui';
 import { workspaceRequest } from '@/lib/security/api';
 import { useWorkspaceState } from '@/components/use-workspace-state';
 import { WorkspaceSyncStatus } from '@/components/workspace-sync-status';
-import type { SecurityEvent } from '@/lib/security/workspace';
-import { formatRecordAmount } from '@/lib/security/workspace';
+import { formatRecordAmount, type LedgerEvent, type SecurityEvent } from '@/lib/security/workspace';
 import { downloadFile } from '@/lib/local/download';
-import { deliveryListCsv } from '@/lib/security/delivery-export';
+import { confirmationRequestText, deliveryListCsv } from '@/lib/security/delivery-export';
+import { CONFIRMATION_LABEL, CONFIRMATION_TONE, DECISION_REASONS, DECISION_REASON_LABEL, shortDate, type ConfirmationKey } from '@/lib/labels';
 
 /** 이용 기록 한 번 조회 건수 (DB secure_workspace 의 audit 작업 limit 200 과 같은 값) */
 const AUDIT_PAGE_SIZE = 200;
-const DECISION_LABEL: Record<string, string> = { accepted: '거래 사실 확인', amount: '금액 이의', date: '날짜 이의', not_received: '미수령', other: '기타 이의' };
 
 /** 서버 감사 기록의 행위 코드를 사람이 읽는 말로. 모르는 코드는 그대로 보여 준다. */
 const AUDIT_ACTION_LABEL: Record<string, string> = {
-  'audit.read': '이용 기록 조회',
-  'workspace.read': '업무 현황 조회',
-  'client.reported': '기기 활동 보고(보관함 열기·백업 등)',
-  'company.business_verified': '사업자 진위 확인',
+  'audit.read': '이용 기록 보기',
+  'workspace.read': '거래 현황 보기',
+  'client.reported': '이 기기에서 장부 사용(열기·백업 등)',
+  'company.business_verified': '사업자 확인',
   'company.lookup': '거래처 사업자 조회',
-  'company.registered': '기업 등록',
-  'ledger.decided': '거래 확인·이의 기록',
-  'ledger.recorded': '거래 등록',
-  'ledger.replayed': '거래 등록(같은 요청 재전송)',
+  'company.registered': '회사 등록',
+  'ledger.decided': '거래 확인 결과 보내기',
+  'ledger.recorded': '거래 기록',
+  'ledger.replayed': '거래 기록(같은 요청 다시 보냄)',
   'member.access_changed': '구성원 권한 변경',
 };
 
-export function LedgerPanel({ companyId, userId, view, companySide }: { companyId: string; userId: string; view: string; companySide: 'supplier' | 'buyer' }) {
+const FILTERS: { key: ConfirmationKey | 'all'; label: string }[] = [
+  { key: 'all', label: '전체' },
+  { key: 'pending', label: CONFIRMATION_LABEL.pending },
+  { key: 'confirmed', label: CONFIRMATION_LABEL.confirmed },
+  { key: 'disputed', label: CONFIRMATION_LABEL.disputed },
+];
+
+/** 구매기업의 확인. '맞아요' 한 번, 또는 '문제가 있어요'를 누르고 이유 하나를 고른다. */
+function DecisionControl({ disabled, onDecide }: { disabled: boolean; onDecide: (reason: string) => void }) {
+  const [problem, setProblem] = useState(false);
+  if (!problem) return <div className="decision">
+    <p className="decision-question">받은 내용과 맞나요?</p>
+    <div className="row-actions mt-2">
+      <Button disabled={disabled} onClick={() => onDecide('accepted')}>맞아요</Button>
+      <Button variant="secondary" disabled={disabled} onClick={() => setProblem(true)}>문제가 있어요</Button>
+    </div>
+  </div>;
+  return <form className="decision" onSubmit={event => { event.preventDefault(); onDecide(String(new FormData(event.currentTarget).get('reason') ?? '')); }}>
+    <fieldset>
+      <legend className="decision-question">어떤 문제인가요?</legend>
+      <div className="mt-2 grid gap-2">
+        {DECISION_REASONS.filter(reason => reason.value !== 'accepted').map((reason, index) => <label key={reason.value} className="decision-reason">
+          <input type="radio" name="reason" value={reason.value} defaultChecked={index === 0} required className="size-5 accent-accent" />{reason.label}
+        </label>)}
+      </div>
+    </fieldset>
+    <div className="row-actions">
+      <Button variant="danger" disabled={disabled}>문제 알리기</Button>
+      <Button type="button" variant="soft" disabled={disabled} onClick={() => setProblem(false)}>돌아가기</Button>
+    </div>
+  </form>;
+}
+
+export function LedgerPanel({ companyId, companyName, userId, view, companySide }: { companyId: string; companyName: string; userId: string; view: string; companySide: 'supplier' | 'buyer' }) {
   const params = useSearchParams();
-  const filterQuery = params.toString();
-  const router = useRouter();
-  const filterKey = `moarc:delivery-filter:v1:${companyId}:${userId}`;
-  const restored = useRef(false);
-  useEffect(() => {
-    if (view !== 'deliveries') return;
-    const query = filterQuery;
-    if (!restored.current) {
-      restored.current = true;
-      if (!query) { const saved = readPreference(filterKey, '', (value): value is string => typeof value === 'string' && !!safeReturnPath(`/deliveries?${value}`)); if (saved) { router.replace(safeReturnPath(`/deliveries?${saved}`)!, {scroll:false}); return; } }
-    }
-    const safe = safeReturnPath(`/deliveries?${query}`)?.split('?')[1];
-    writePreference(filterKey, safe ?? null);
-  }, [filterQuery, filterKey, router, view]);
   const { state, readAt, phase, error, refresh } = useWorkspaceState(companyId, view !== 'audit');
   const [logs, setLogs] = useState<SecurityEvent[] | null>(null);
   const [moreLogs, setMoreLogs] = useState(false);
-  const [notice, setNotice] = useState('');
+  const [notice, setNotice] = useState<{ tone: 'ok' | 'danger'; text: string } | null>(null);
   const [pending, start] = useTransition();
 
   useEffect(() => {
@@ -68,124 +82,132 @@ export function LedgerPanel({ companyId, userId, view, companySide }: { companyI
         setMoreLogs(result.length >= AUDIT_PAGE_SIZE);
       })
       .catch(() => {
-        if (active) setNotice('자료를 불러오지 못했습니다. 추가 인증과 보안 게이트웨이 상태를 확인해 주세요.');
+        if (active) setNotice({ tone: 'danger', text: '이용 기록을 불러오지 못했어요. 잠시 뒤 다시 열어 주세요.' });
       });
     return () => { active = false; };
   }, [view, companyId]);
 
   function run(work: () => Promise<void>) {
     start(async () => {
-      setNotice('');
+      setNotice(null);
       try {
         await work();
       } catch (error) {
-        setNotice(error instanceof Error ? error.message : '요청을 완료하지 못했습니다.');
+        setNotice({ tone: 'danger', text: error instanceof Error ? error.message : '보내지 못했어요. 다시 시도해 주세요.' });
       }
     });
   }
 
   if (view === 'audit') {
     return (
-      <div className="space-y-5">
-        {notice ? <Alert tone="danger">{notice}</Alert> : null}
-        <Card title="접근과 변경 이력" description="서버가 검증한 행위와 기기가 보고한 행위를 구분해 기록합니다. 로컬 파일 열람은 기기 보고이며 독립적으로 증명한 사실이 아닙니다.">
-          <Table head={<><th>시각</th><th>한 일</th><th>누가</th><th>검증값</th></>}>
-            {(logs ?? []).map((log) => (
-              <tr key={log.id}>
-                <td className="tnum whitespace-nowrap">{formatDateTime(log.occurred_at)}</td>
-                <td>{AUDIT_ACTION_LABEL[log.action] ?? log.action}</td>
-                <td className="text-[14px]" title={log.actor_id}>{log.actor_id === userId ? '나' : `구성원 ${log.actor_id.slice(0, 8)}`}</td>
-                <td className="tnum text-[13px] text-muted" title={log.event_hash}>{log.event_hash.slice(0, 12)}…</td>
-              </tr>
-            ))}
-          </Table>
-          {logs === null && !notice ? <p role="status" className="py-6 text-center text-[14px] text-muted">이용 기록을 불러오는 중…</p> : null}
-          {logs?.length === 0 ? <p className="py-6 text-center text-[14px] text-muted">아직 기록이 없습니다.</p> : null}
+      <div className="stack">
+        {notice ? <Alert tone={notice.tone}>{notice.text}</Alert> : null}
+        <Box title="누가 언제 무엇을 했는지">
+          <p className="mb-2 text-[15px] text-muted">서버가 확인한 일과, 기기가 알려 온 일(장부 열기 등)이 함께 있어요.</p>
+          {logs === null && !notice ? <p role="status" className="py-6 text-center text-[15px] text-muted">이용 기록을 불러오는 중…</p> : null}
+          {logs?.length === 0 ? <EmptyState title="아직 기록이 없어요" /> : null}
+          {logs?.length ? <Rows label="이용 기록">
+            {logs.map((log) => <Row key={log.id} title={AUDIT_ACTION_LABEL[log.action] ?? log.action}
+              sub={`${formatDateTime(log.occurred_at)} · ${log.actor_id === userId ? '나' : `다른 구성원(${log.actor_id.slice(0, 8)})`}`} />)}
+          </Rows> : null}
           {logs?.length && moreLogs ? (
-            <Button className="mt-3" disabled={pending} onClick={() => run(async () => {
+            <Button className="mt-3 w-full" variant="soft" disabled={pending} onClick={() => run(async () => {
               const rows = await workspaceRequest<SecurityEvent[]>('audit', { beforeId: String(logs.at(-1)!.id) });
               // 마지막 쪽이면 더 보기 버튼을 거둔다. 같은 기록이 겹쳐 오더라도 한 번만 보여 준다.
               const seen = new Set(logs.map((log) => log.id));
               setLogs([...logs, ...rows.filter((row) => !seen.has(row.id))]);
               setMoreLogs(rows.length >= AUDIT_PAGE_SIZE);
-            })}>이전 이력 더 보기</Button>
+            })}>이전 기록 더 보기</Button>
           ) : null}
-        </Card>
+        </Box>
       </div>
     );
   }
 
-  const current = companyEvents(state?.events ?? [], companyId, companySide);
+  const isBuyer = companySide === 'buyer';
+  const current = companyEvents(state?.events ?? [], companyId, companySide)
+    .toSorted((left, right) => right.delivered_on.localeCompare(left.delivered_on) || right.created_at.localeCompare(left.created_at));
   const decisions = new Map((state?.decisions ?? []).map(decision => [decision.event_id, decision]));
   const filter = deliveryFilter(params);
   const dated = current.filter(event => inPeriod(event.delivered_on, { key: 'filter', label: '', ...filter }));
   const visible = dated.filter(event => !filter.confirmation || confirmationOf(decisions.get(event.id)) === filter.confirmation);
-  const filtered = Boolean(filter.from || filter.to || filter.confirmation);
-  const statusLabels = { pending: '확인 대기', confirmed: '확인 완료', disputed: '이의 제기' };
+  const count = (key: ConfirmationKey | 'all') => key === 'all' ? dated.length : dated.filter(event => confirmationOf(decisions.get(event.id)) === key).length;
+  const thisYear = seoulDay().slice(0, 4);
+  const dateQuery = new URLSearchParams({ ...(filter.from ? { from: filter.from } : {}), ...(filter.to ? { to: filter.to } : {}) });
+  const hrefFor = (key: ConfirmationKey | 'all') => {
+    const query = new URLSearchParams(dateQuery);
+    if (key !== 'all') query.set('confirmation', key);
+    return query.size ? `/deliveries?${query}` : '/deliveries';
+  };
+
+  function decide(event: LedgerEvent, reason: string) {
+    const accepted = reason === 'accepted';
+    // 확인 결과는 고칠 수 없는 기록이다(웹·iOS 같은 확인 절차). 금액과 날짜를 한 번 더 보여 주고 확인받는다.
+    const question = accepted ? '이 거래가 맞다고 확인할까요?' : `‘${DECISION_REASON_LABEL[reason] ?? '문제가 있어요'}’라고 알릴까요?`;
+    if (!window.confirm(`${question}\n\n${formatRecordAmount(event.amount)} · ${event.delivered_on} 납품\n공급 회사 ${formatBusinessNumber(event.supplier_number)}\n\n보낸 뒤에는 바꿀 수 없어요.`)) return;
+    run(async () => {
+      await workspaceRequest('decide', { eventId: event.id, decision: accepted ? 'confirmed' : 'disputed', reasonCode: reason });
+      setNotice({ tone: 'ok', text: accepted ? '확인했어요. 공급 회사에 알려 드렸어요.' : '문제가 있다고 알렸어요. 공급 회사가 거래를 고쳐 다시 보내요.' });
+      await refresh();
+    });
+  }
 
   return (
-    <div className="space-y-5">
+    <div className="stack">
       <WorkspaceSyncStatus readAt={readAt} phase={phase} refresh={refresh} />
-      {error ? <Alert tone="danger">{error}{state ? ' 이전 조회 결과를 표시하고 있습니다.' : ''}</Alert> : null}
-      {notice ? <Alert tone="danger">{notice}</Alert> : null}
-      {!state ? <p role="status">거래 확인 기록을 불러오는 중…</p> : null}
-      {state?.truncated ? <Alert tone="warn">최근 1,000건 기준입니다. 이전 거래는 이 화면에 포함되지 않습니다.</Alert> : null}
-      {state ? (
-        <>
-        <div className="ledger-summary"><ConfirmationChart events={dated} decisions={decisions} truncated={state.truncated} from={filter.from} to={filter.to} selected={filter.confirmation} /></div>
-        <Card title="상대방 거래 확인" description="품목·수량·단가·원본 파일은 포함하지 않습니다. 금액과 날짜가 다르면 확인 대신 이의를 기록해 주세요.">
-          <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
-            <p className="text-[14px] text-muted" role="status">{filter.from || filter.to ? `납품일 ${filter.from ?? '전체'} ~ ${filter.to ?? '전체'} · ` : ''}{filter.confirmation ? `${statusLabels[filter.confirmation]} · ` : ''}표시 {visible.length}건 / 조회 {current.length}건</p>
-            <div className="flex flex-wrap items-center gap-3">
-              {filtered ? <Link prefetch={false} className="inline-flex min-h-11 items-center text-[14px] text-accent" href="/deliveries" onClick={() => writePreference(filterKey, null)}>필터 해제</Link> : null}
-              <Button type="button" size="sm" variant="secondary" disabled={!visible.length} onClick={() => downloadFile(
-                new Blob([deliveryListCsv(visible, decisions, companyId)], { type: 'text/csv;charset=utf-8' }), `거래목록-${seoulDay()}.csv`,
-              )}>엑셀용 목록 내려받기</Button>
-            </div>
-          </div>
-          <DataTable storageKey={`moarc:table:v1:${companyId}:${userId}:deliveries`} head={<><th>거래일·당사자</th><th>금액·만기</th><th>확인</th><th>작업</th></>}>
-            {visible.map((event) => {
+      {error ? <Alert tone="danger">{error}{state ? ' 마지막으로 불러온 내용을 보여 드려요.' : ''}</Alert> : null}
+      {notice ? <Alert tone={notice.tone} onDismiss={() => setNotice(null)}>{notice.text}</Alert> : null}
+      {state?.truncated ? <Alert tone="warn">최근 거래 1,000건만 보여 드려요.</Alert> : null}
+      <nav className="chips" aria-label="확인 상태로 보기">
+        {FILTERS.map(item => {
+          const active = (filter.confirmation ?? 'all') === item.key;
+          return <Link key={item.key} href={hrefFor(item.key)} prefetch={false} scroll={false} className="chip" aria-current={active ? 'true' : undefined}>
+            {item.label}<span className="chip-count">{state ? count(item.key) : ''}</span>
+          </Link>;
+        })}
+      </nav>
+      {filter.from || filter.to ? <p className="period-filter" role="status">
+        <span>{filter.from === filter.to && filter.from ? `${shortDate(filter.from, thisYear)} 납품만 보는 중` : `${filter.from ? shortDate(filter.from, thisYear) : '처음'} ~ ${filter.to ? shortDate(filter.to, thisYear) : '오늘'} 납품만 보는 중`}</span>
+        <Link href={filter.confirmation ? `/deliveries?confirmation=${filter.confirmation}` : '/deliveries'} prefetch={false} scroll={false}>모든 날짜 보기</Link>
+      </p> : null}
+      <Box>
+        {!state ? <p role="status" className="py-8 text-center text-[16px] text-muted">거래를 불러오는 중…</p>
+          : !visible.length ? <EmptyState title={filter.confirmation || filter.from || filter.to ? '여기에 맞는 거래가 없어요' : isBuyer ? '아직 받은 거래가 없어요' : '아직 보낸 거래가 없어요'}
+            body={isBuyer ? '거래하는 회사가 납품을 기록하면 여기에 보여요.' : '장부에서 납품을 기록하면 상대 회사가 여기서 확인해요.'} />
+          : <Rows label="거래 목록">
+            {visible.map(event => {
               const decision = decisions.get(event.id);
-              return (
-                <tr key={event.id}>
-                  <td>{event.delivered_on}<p className="tnum text-[13px]">{formatBusinessNumber(event.supplier_number)} → {formatBusinessNumber(event.buyer_number)}</p><CopyButton value={event.id} label="거래번호" />{event.previous_id ? <p className="text-[13px] text-muted">이전 기록의 {event.reason_code === 'cancellation' ? '취소' : '정정'}</p> : null}</td>
-                  <td><span className="inline-flex items-center gap-1">{formatRecordAmount(event.amount)}<CopyButton value={event.amount} label="금액" compact /></span><p className="text-[13px]">{event.due_on}</p></td>
-                  <td>{decision?.decision === 'confirmed' ? '확인 완료' : decision?.decision === 'disputed' ? '이의 제기' : '확인 대기'}</td>
-                  <td>{!decision && event.buyer_id === companyId ? (
-                    <form onSubmit={(submitEvent) => {
-                      submitEvent.preventDefault();
-                      const form = new FormData(submitEvent.currentTarget);
-                      const value = String(form.get('decision'));
-                      // 확인·이의는 고칠 수 없는 기록이다(웹·iOS 같은 확인 절차). 금액과 날짜를 한 번 더 보여 주고 확인받는다.
-                      const accepted = value === 'accepted';
-                      if (!window.confirm(`${accepted ? '거래 사실을 확인할까요?' : `'${DECISION_LABEL[value] ?? '이의'}'를 기록할까요?`}\n\n${formatRecordAmount(event.amount)} · 납품 ${event.delivered_on}\n공급기업 ${formatBusinessNumber(event.supplier_number)}\n\n기록 후에는 수정할 수 없습니다.`)) return;
-                      run(async () => {
-                        await workspaceRequest('decide', {
-                          eventId: event.id,
-                          decision: value === 'accepted' ? 'confirmed' : 'disputed',
-                          reasonCode: value,
-                        });
-                        await refresh();
-                      });
-                    }} className="flex gap-2">
-                      <Select name="decision" aria-label="거래 확인 결과">
-                        <option value="accepted">거래 사실 확인</option>
-                        <option value="amount">금액 이의</option>
-                        <option value="date">날짜 이의</option>
-                        <option value="not_received">미수령</option>
-                        <option value="other">기타 이의</option>
-                      </Select>
-                      <Button size="sm" disabled={pending}>기록</Button>
-                    </form>
-                  ) : null}</td>
-                </tr>
-              );
+              const status = confirmationOf(decision);
+              const canDecide = !decision && event.buyer_id === companyId;
+              return <RowDetail key={event.id} open={canDecide && visible.length <= 3}
+                title={formatBusinessNumber(isBuyer ? event.supplier_number : event.buyer_number)}
+                sub={`${shortDate(event.delivered_on, thisYear)} 납품 · 결제일 ${shortDate(event.due_on, thisYear)}${event.previous_id ? ` · ${event.reason_code === 'cancellation' ? '취소된' : '고친'} 거래` : ''}`}
+                value={formatRecordAmount(event.amount)} note={canDecide ? '확인해 주세요' : CONFIRMATION_LABEL[status]} tone={canDecide ? 'accent' : CONFIRMATION_TONE[status]}>
+                <dl>
+                  <dt>금액</dt><dd className="tnum">{formatRecordAmount(event.amount)}</dd>
+                  <dt>납품일</dt><dd>{shortDate(event.delivered_on, thisYear)}</dd>
+                  <dt>결제일</dt><dd>{shortDate(event.due_on, thisYear)}</dd>
+                  <dt>공급 회사</dt><dd className="tnum">{formatBusinessNumber(event.supplier_number)}</dd>
+                  <dt>받은 회사</dt><dd className="tnum">{formatBusinessNumber(event.buyer_number)}</dd>
+                  <dt>붙인 서류</dt><dd>{event.evidence_hashes.length ? `${event.evidence_hashes.length}개` : '없음'}</dd>
+                  {decision ? <><dt>확인 결과</dt><dd>{DECISION_REASON_LABEL[decision.reason_code] ?? decision.reason_code} · {formatDateTime(decision.decided_at)}</dd></> : null}
+                  <dt>거래 번호</dt><dd className="flex items-center justify-end gap-1"><span className="truncate font-mono text-[13px]">{event.id.slice(0, 8)}…</span><CopyButton value={event.id} label="거래 번호" compact /></dd>
+                </dl>
+                {canDecide ? <DecisionControl disabled={pending} onDecide={reason => decide(event, reason)} /> : null}
+                {!decision && !canDecide ? <div className="mt-3 space-y-1">
+                  <p className="text-[15px] text-muted">상대 회사가 확인하면 여기에 결과가 보여요. 알림 메일은 보내지 않으니, 메신저로 알리려면 확인 요청 문구를 복사해 보내 주세요.</p>
+                  {event.supplier_id === companyId && event.reason_code !== 'cancellation'
+                    ? <CopyButton value={confirmationRequestText(event, companyName, typeof window === 'undefined' ? '' : window.location.origin)} label="확인 요청 문구" caption="확인 요청 문구 복사" />
+                    : null}
+                </div> : null}
+                {decision?.decision === 'disputed' && !isBuyer ? <p className="mt-3 text-[15px] text-danger">장부에서 이 거래를 ‘고치기’ 해서 다시 보내 주세요.</p> : null}
+              </RowDetail>;
             })}
-          </DataTable>
-          {!visible.length ? <p className="py-6 text-center text-[14px] text-muted">{filtered ? '조건에 맞는 거래가 없습니다. 필터를 해제하면 다른 거래를 볼 수 있습니다.' : '확인할 거래가 없습니다.'}</p> : null}
-        </Card>
-        </>
-      ) : null}
+          </Rows>}
+        {visible.length ? <button type="button" className="text-link mt-2" onClick={() => downloadFile(
+          new Blob([deliveryListCsv(visible, decisions, companyId)], { type: 'text/csv;charset=utf-8' }), `거래목록-${seoulDay()}.csv`,
+        )}>엑셀용 목록 내려받기</button> : null}
+      </Box>
     </div>
   );
 }

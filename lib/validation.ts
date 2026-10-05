@@ -154,6 +154,7 @@ export const signUpSchema = z.object({
     .refine((value) => /[A-Z]/.test(value), '대문자를 포함해야 합니다')
     .refine((value) => /\d/.test(value), '숫자를 포함해야 합니다')
     .refine((value) => PASSWORD_SYMBOLS.test(value), '기호를 포함해야 합니다'),
+  acceptTerms: z.boolean().refine(Boolean, { message: '이용약관에 동의해야 계정을 만들 수 있어요' }),
 });
 
 export const emailOnlySchema = z.object({

@@ -14,12 +14,12 @@ export default async function ResetPasswordPage() {
       {session.authenticated ? (
         <ResetPasswordForm />
       ) : (
-        <Card title="링크가 유효하지 않습니다">
+        <Card title="이 링크는 쓸 수 없어요">
           <Alert tone="warn">
-            재설정 링크가 만료되었거나 이미 사용되었습니다. 링크는 한 번만 쓸 수 있습니다.
+            링크가 만료됐거나 이미 썼어요. 링크는 한 번만 쓸 수 있어요.
           </Alert>
           <Link href="/login" className="mt-4 inline-block font-medium text-accent hover:underline">
-            로그인 화면으로 돌아가 다시 요청하기
+            로그인 화면에서 링크 다시 받기
           </Link>
         </Card>
       )}

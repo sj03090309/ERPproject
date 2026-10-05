@@ -105,7 +105,7 @@ final class EndToEndTests: XCTestCase {
 
         // 1. 협력사: 로그인 → 새 보관함
         login(app, "supplier@test.local")
-        waitFor(app.staticTexts["업무 현황"], "협력사 홈")
+        waitFor(text(app, containing: "님, 안녕하세요"), "협력사 홈")
         selectTab(app, "장부")
         type(app, into: "vault.passphrase", passphrase)
         type(app, into: "vault.passphrase.confirm", passphrase)
@@ -148,7 +148,7 @@ final class EndToEndTests: XCTestCase {
 
         // 4. 구매기업: 거래 사실 확인
         login(app, "buyer@test.local")
-        waitFor(app.staticTexts["업무 현황"], "구매기업 홈")
+        waitFor(text(app, containing: "님, 안녕하세요"), "구매기업 홈")
         selectTab(app, "거래 확인")
         let row = text(app, containing: "888-11-12222")
         waitFor(row, "확인할 거래")
@@ -156,10 +156,10 @@ final class EndToEndTests: XCTestCase {
         let decide = element(app, "decision.submit")
         waitFor(decide, "확인 기록 버튼")
         decide.tap()
-        let confirm = app.buttons["확인 기록"]
+        let confirm = app.buttons["맞아요, 보내기"]
         waitFor(confirm, "확인 대화상자")
         confirm.tap()
-        waitFor(text(app, containing: "거래 사실 확인을 기록했습니다"), "확인 기록 완료")
+        waitFor(text(app, containing: "확인했어요. 공급 회사에 알려 드렸어요"), "확인 기록 완료")
         waitFor(text(app, containing: "확인 완료"), "확인 완료 상태")
         app.navigationBars.buttons.element(boundBy: 0).tap()
         signOut(app)
@@ -168,10 +168,10 @@ final class EndToEndTests: XCTestCase {
         app.terminate()
         app = launch(reset: false)
         login(app, "supplier@test.local")
-        waitFor(app.staticTexts["업무 현황"], "협력사 홈(재로그인)")
+        waitFor(text(app, containing: "님, 안녕하세요"), "협력사 홈(재로그인)")
         selectTab(app, "거래 확인")
-        let submission = app.buttons["제출 자료"]
-        waitFor(submission, "제출 자료 버튼")
+        let submission = app.buttons["제출 서류"]
+        waitFor(submission, "제출 서류 버튼")
         submission.tap()
         let select = element(app, "submission.select")
         waitFor(select, "준비된 거래 선택")
@@ -198,7 +198,7 @@ final class EndToEndTests: XCTestCase {
         waitFor(app.staticTexts["인증 앱에 계정 추가"], "QR·설정 키")
         type(app, into: "mfa.code", "123456")
         element(app, "mfa.verify").tap()
-        waitFor(app.staticTexts["업무 현황"], "인증 후 업무 화면")
+        waitFor(text(app, containing: "님, 안녕하세요"), "인증 후 업무 화면")
         waitFor(text(app, containing: "박담당"), "담당자 이름")
     }
 

@@ -56,7 +56,7 @@ export default async function LoginPage({
             testAccounts={localTestAccounts()}
           />
         </div>
-        <footer className="auth-footer"><span>© {BRAND.englishName}</span><Link href="/trust">데이터 보호 방식</Link></footer>
+        <footer className="auth-footer"><span>© {BRAND.englishName}</span><span className="auth-footer-links"><Link href="/privacy" className="font-bold">개인정보 처리방침</Link><Link href="/terms">이용약관</Link><Link href="/trust">데이터 보호 방식</Link></span></footer>
       </section>
     </main>
   );

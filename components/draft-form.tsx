@@ -35,8 +35,8 @@ export function DraftForm({ scope, encryptionKey, onSubmit, children, onValuesCh
     current.current = null;
     const version = ++revision.current;
     void saveDraft(scope, encryptionKey, { fields, savedAt: new Date().toISOString() })
-      .then(() => { if (mounted.current && version === revision.current) setStatus('작성 중인 내용을 이 기기에 암호화해 임시 저장했습니다.'); })
-      .catch(() => { if (mounted.current && version === revision.current) setStatus('임시 저장에 실패했습니다. 화면을 닫기 전에 등록해 주세요.'); });
+      .then(() => { if (mounted.current && version === revision.current) setStatus('쓰던 내용을 이 기기에 잠가서 임시 저장했어요.'); })
+      .catch(() => { if (mounted.current && version === revision.current) setStatus('임시 저장을 하지 못했어요. 화면을 닫기 전에 저장해 주세요.'); });
   }
   useEffect(() => {
     mounted.current = true;
@@ -44,14 +44,14 @@ export function DraftForm({ scope, encryptionKey, onSubmit, children, onValuesCh
     if (initialDirty) { current.current = fieldsOf(formRef.current!); save(); }
     else {
       const version = revision.current;
-      void loadDraft(scope, encryptionKey).then(draft => { if (mounted.current && version === revision.current) setAvailable(draft && Object.keys(draft.fields).length ? draft : null); }).catch(() => { if (mounted.current && version === revision.current) setStatus('이전 임시 내용을 읽지 못했습니다. 새로 입력한 내용부터 임시 저장합니다.'); });
+      void loadDraft(scope, encryptionKey).then(draft => { if (mounted.current && version === revision.current) setAvailable(draft && Object.keys(draft.fields).length ? draft : null); }).catch(() => { if (mounted.current && version === revision.current) setStatus('예전에 쓰던 내용을 읽지 못했어요. 지금 쓰는 내용부터 임시 저장해요.'); });
     }
     const form = formRef.current!;
     const reset = () => {
       if (timer.current) clearTimeout(timer.current);
       current.current = null; setDirty(false); setAvailable(null);
       revision.current++;
-      void removeDraft(scope).catch(() => { if (mounted.current) setStatus('이전 임시 내용을 지우지 못했습니다. 다시 작성할 때 중복 등록에 유의해 주세요.'); });
+      void removeDraft(scope).catch(() => { if (mounted.current) setStatus('예전에 쓰던 내용을 지우지 못했어요. 같은 거래를 두 번 저장하지 않게 조심해 주세요.'); });
       setStatus('');
     };
     const hide = () => { if (document.visibilityState === 'hidden') save(); };
@@ -70,14 +70,14 @@ export function DraftForm({ scope, encryptionKey, onSubmit, children, onValuesCh
     revision.current++;
     onValuesChange?.();
     if (timer.current) clearTimeout(timer.current);
-    if (!Object.keys(fields).length) { current.current = null; setStatus(hasFiles ? '파일을 선택했습니다. 화면을 닫기 전에 등록해 주세요.' : ''); return; }
+    if (!Object.keys(fields).length) { current.current = null; setStatus(hasFiles ? '파일을 골랐어요. 화면을 닫기 전에 저장해 주세요.' : ''); return; }
     current.current = fields;
     setStatus(' 임시 저장 중…');
     timer.current = setTimeout(save, 500);
   }
   function restore() {
     if (!available || !formRef.current) return;
-    if (dirty && !window.confirm('현재 입력한 내용을 이전 임시 내용으로 바꿀까요?')) return;
+    if (dirty && !window.confirm('지금 쓴 내용을 예전에 쓰던 내용으로 바꿀까요?')) return;
     for (const control of controls(formRef.current)) {
       const values = available.fields[control.name];
       if (!values || ['password', 'file', 'hidden'].includes(control.type) || control.autocomplete === 'one-time-code' || control.name === 'copyReviewed') continue;
@@ -89,10 +89,10 @@ export function DraftForm({ scope, encryptionKey, onSubmit, children, onValuesCh
     formRef.current.dispatchEvent(new Event('input'));
   }
   return <form ref={formRef} data-draft-form="true" method="dialog" onInputCapture={event => { const target = event.target; if (target instanceof HTMLInputElement || target instanceof HTMLSelectElement) target.setCustomValidity(''); }} onSubmit={onSubmit} onChange={changed} className="space-y-3">
-    {available ? <div className="rounded-xl border border-accent/20 bg-accent-soft p-3 text-[14px]"><p>이전에 작성하던 내용이 있습니다.</p><div className="mt-2 flex gap-2"><Button type="button" size="sm" onClick={restore}>이어서 작성</Button><Button type="button" size="sm" variant="secondary" onClick={() => { void removeDraft(scope).then(() => setAvailable(null)).catch(() => setStatus('임시 내용을 삭제하지 못했습니다.')); }}>임시 내용 삭제</Button></div></div> : null}
+    {available ? <div className="rounded-xl border border-accent/20 bg-accent-soft p-3 text-[14px]"><p>예전에 쓰다 만 내용이 있어요.</p><div className="mt-2 flex gap-2"><Button type="button" size="sm" onClick={restore}>이어서 쓰기</Button><Button type="button" size="sm" variant="secondary" onClick={() => { void removeDraft(scope).then(() => setAvailable(null)).catch(() => setStatus('예전 내용을 지우지 못했어요.')); }}>지우기</Button></div></div> : null}
     <fieldset disabled={busy} className="min-w-0 space-y-3">{children}</fieldset>
-    <Button type="reset" disabled={busy} size="sm" variant="ghost" onClick={event => { if (dirty && !window.confirm('입력한 내용과 임시 저장을 초기화할까요?')) event.preventDefault(); }}>입력 초기화</Button>
+    <Button type="reset" disabled={busy} size="sm" variant="ghost" onClick={event => { if (dirty && !window.confirm('쓴 내용을 모두 지울까요?')) event.preventDefault(); }}>모두 지우기</Button>
     {/* 안내는 미리 띄우지 않고, 입력을 시작해 임시 저장이 일어날 때 알린다. */}
-    <p role="status" className="text-[13px] leading-5 text-muted">{status ? `${status.trim()} 파일은 다시 선택해야 합니다.` : null}</p>
+    <p role="status" className="text-[13px] leading-5 text-muted">{status ? `${status.trim()} 파일은 다시 골라야 해요.` : null}</p>
   </form>;
 }

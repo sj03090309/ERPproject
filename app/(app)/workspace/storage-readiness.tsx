@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { useEffect, useState, useTransition } from 'react';
-import { Alert, Badge, Button, Card, Field, Input } from '@/components/ui';
+import { Alert, Box, Button, Field, Input } from '@/components/ui';
 import { getCompanyFolderStatus, pickCompanyFolderBackup, type CompanyFolderStatus } from '@/lib/local/company-folder';
 import { readLocalStorage, writeLocalStorage } from '@/lib/local/safe-storage';
 import { sha256Hex } from '@/lib/crypto';
@@ -56,7 +56,7 @@ export function StorageReadiness({ companyId, userId }: { companyId: string; use
         envelopeHash,
       });
     }).catch(() => {
-      if (active && request === sequence) setNotice({ tone: 'danger', text: '이 기기의 백업 준비 상태를 확인하지 못했습니다.' });
+      if (active && request === sequence) setNotice({ tone: 'danger', text: '백업 상태를 확인하지 못했어요.' });
     }); }
     const updated = (event: Event) => { if ((event as CustomEvent<string>).detail === namespace) refresh(); };
     refresh();
@@ -67,8 +67,7 @@ export function StorageReadiness({ companyId, userId }: { companyId: string; use
 
   const folderReady = Boolean(readiness.envelopeHash && readiness.folder?.connected && readiness.folder.permission === 'granted' && readiness.folder.lastBackupAt && readiness.folder.lastEnvelopeHash === readiness.envelopeHash);
   const backupReady = folderReady || Boolean(readiness.verifiedAt);
-  const completeCount = Number(backupReady) + Number(Boolean(readiness.verifiedAt));
-
+  
   function verifyBackup(open: () => Promise<{ envelope: unknown }>, form: HTMLFormElement) {
     setNotice(null);
     startTransition(async () => {
@@ -80,7 +79,7 @@ export function StorageReadiness({ companyId, userId }: { companyId: string; use
         const currentHash = currentEnvelope ? await sha256Hex(new TextEncoder().encode(JSON.stringify(currentEnvelope))) : null;
         if (!currentHash || envelopeHash !== currentHash) {
           setReadiness(current => ({ ...current, envelopeHash: currentHash, verifiedAt: null }));
-          setNotice({ tone: 'danger', text: '백업을 열고 원본을 검증했지만 현재 기기의 최신 보관함과 다릅니다. 최신 백업을 다시 만들어 확인해 주세요.' });
+          setNotice({ tone: 'danger', text: '백업 파일은 열렸지만 지금 장부보다 예전 것이에요. 장부에서 백업 파일을 새로 받아 확인해 주세요.' });
           return;
         }
         const verifiedAt = new Date().toISOString();
@@ -90,93 +89,62 @@ export function StorageReadiness({ companyId, userId }: { companyId: string; use
         setNotice({
           tone: 'ok',
           text: markerSaved
-            ? '현재 보관함과 백업이 일치하고 원본 해시 검증을 통과했습니다. 백업 파일은 별도 위치에 보관하세요.'
-            : '백업 검증은 통과했지만 브라우저가 확인 기록을 저장하지 못했습니다. 다음 방문에 다시 확인해 주세요.',
+            ? '백업 파일이 잘 열리고 지금 장부와 같아요. 이 파일을 이 기기가 아닌 곳에 보관해 주세요.'
+            : '백업 파일은 잘 열렸지만 브라우저가 확인 기록을 저장하지 못했어요. 다음에 다시 확인해 주세요.',
         });
       } catch (error) {
-        setNotice({ tone: 'danger', text: error instanceof Error ? error.message : '백업을 확인하지 못했습니다.' });
+        setNotice({ tone: 'danger', text: error instanceof Error ? error.message : '백업 파일을 확인하지 못했어요.' });
       }
     });
   }
 
   return (
-    <Card
-      title="백업 확인"
-      description="원본 파일은 이 기기에만 있습니다. 기기를 바꾸거나 잃어버려도 되찾을 수 있도록 백업을 확인해 주세요."
-    >
-      <div className="space-y-5">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <p className="text-[15px] font-semibold">백업 준비 {completeCount}/2</p>
-          <Badge tone={completeCount === 2 ? 'ok' : 'warn'}>{completeCount === 2 ? '백업 검증 완료' : '백업 확인 필요'}</Badge>
-        </div>
-
-        <details className="readiness-details">
-        <summary className="cursor-pointer text-[14px] font-semibold text-accent">확인 항목 보기</summary>
-        <div className="mt-4 divide-y divide-line rounded-[16px] border border-line">
-          {[
-            ['브라우저 자동 정리 방지', readiness.persistent === true, readiness.persistent === null ? '지원 여부 확인 중 · 별도 백업은 계속 필요' : readiness.persistent ? '적용됨 · 별도 백업은 계속 필요' : '미지원 또는 미적용 · 별도 백업을 보관하세요'],
-            ['현재 자료의 복구 사본', backupReady, !readiness.folder ? '확인 중' : folderReady ? `${readiness.folder.folderName ?? '회사 폴더'}에 현재 변경내용 저장됨` : readiness.verifiedAt ? '현재 백업 파일을 검증함 · 별도 위치에 보관 필요' : readiness.folder.supported ? '회사 폴더 연결만으로는 완료되지 않습니다. 최신 백업을 확인하세요' : '이 브라우저에서는 백업 파일을 직접 내려받아 확인하세요'],
-            [
-              '백업 복구 테스트',
-              Boolean(readiness.verifiedAt),
-              readiness.verifiedAt
-                ? new Date(readiness.verifiedAt).toLocaleString('ko-KR')
-                : readiness.markerStorageAvailable
-                  ? '아직 검증하지 않음'
-                  : '브라우저가 확인 기록 저장을 차단함',
-            ],
-          ].map(([label, ready, detail]) => (
-            <div key={String(label)} className="flex flex-wrap items-center justify-between gap-3 px-4 py-3.5">
-              <div><p className="text-[14px] font-semibold">{label}</p><p className="mt-0.5 text-[13px] text-muted">{detail}</p></div>
-              <Badge tone={ready ? 'ok' : 'warn'}>{ready ? '확인됨' : '필요'}</Badge>
-            </div>
-          ))}
-        </div>
-
-        <div className="flex flex-wrap gap-2">
-          <Link href="/items" className="inline-flex min-h-11 items-center rounded-xl border border-line-strong bg-surface px-4 text-[15px] font-semibold hover:bg-background">
-            보관함에서 백업 만들기
-          </Link>
-          <Link href="/settings" className="inline-flex min-h-11 items-center rounded-xl border border-line-strong bg-surface px-4 text-[15px] font-semibold hover:bg-background">
-            보관 설정 열기
-          </Link>
-        </div>
-
-        <details className="rounded-[16px] border border-line bg-background/50 px-4 py-3">
-          <summary className="cursor-pointer text-[14px] font-semibold">백업 파일이 실제로 열리는지 확인</summary>
-          <form
-            method="dialog"
-            className="mt-4 max-w-xl space-y-3"
-            onSubmit={(event) => {
-              event.preventDefault();
-              const form = event.currentTarget;
-              const fields = new FormData(form);
-              const files = Array.from((form.elements.namedItem('backup') as HTMLInputElement).files ?? []);
-              verifyBackup(async () => {
-                const { openVaultBackupSelection } = await import('@/lib/local/vault');
-                return openVaultBackupSelection(files, namespace, companyId, String(fields.get('passphrase') ?? ''));
-              }, form);
-            }}
-          >
-            <Field label="암호화 백업 파일" required><Input name="backup" type="file" accept=".json,application/json" multiple required /></Field>
-            <Field label="보관함 암구문" required><Input name="passphrase" type="password" autoComplete="off" minLength={16} required /></Field>
-            <p className="text-[13px] leading-5 text-muted">파일과 암구문은 이 브라우저에서만 확인하며 서버로 전송하지 않습니다.</p>
-            <div className="flex flex-wrap gap-2"><Button disabled={pending}>{pending ? '검증 중…' : '백업 파일 검증'}</Button><Button type="button" variant="secondary" disabled={pending} onClick={(event) => {
-              const form = event.currentTarget.form;
-              if (!form) return;
-              const password = String(new FormData(form).get('passphrase') ?? '');
-              if (password.length < 16) { setNotice({ tone: 'danger', text: '보관함 암구문을 먼저 입력해 주세요.' }); return; }
-              const reader = pickCompanyFolderBackup(namespace);
-              verifyBackup(async () => {
-                const { openVaultFolderBackup } = await import('@/lib/local/vault');
-                return openVaultFolderBackup(await reader, companyId, password);
-              }, form);
-            }}>회사 폴더 검증</Button></div>
-          </form>
-        </details>
-        </details>
-        {notice ? <Alert tone={notice.tone}>{notice.text}</Alert> : null}
+    <Box title="장부 백업" id="backup-status">
+      <p className="backup-state" data-done={backupReady || undefined}>
+        <span aria-hidden="true">{backupReady ? '✓' : '!'}</span>
+        {!readiness.envelopeHash ? '아직 이 기기에 장부가 없어요.' : backupReady ? '최신 장부가 백업되어 있어요.' : '아직 최신 장부를 백업하지 않았어요.'}
+      </p>
+      <p className="mt-2 text-[15px] leading-6 text-muted">장부는 이 기기에만 있어요. 기기를 잃어버리거나 브라우저 기록을 지우면 백업으로만 되찾을 수 있어요.</p>
+      <ol className="backup-steps">
+        <li data-done={folderReady || undefined}><strong>회사 폴더 자동 백업</strong><span>{!readiness.folder ? '확인하는 중…' : folderReady ? `${readiness.folder.folderName ?? '회사 폴더'}에 최신 장부가 있어요.` : readiness.folder.supported ? '아래 ‘회사 폴더에 자동으로 백업하기’에서 연결해요.' : '이 브라우저는 지원하지 않아요. 백업 파일을 써 주세요.'}</span></li>
+        <li data-done={readiness.verifiedAt ? true : undefined}><strong>백업 파일 확인</strong><span>{readiness.verifiedAt ? `${new Date(readiness.verifiedAt).toLocaleString('ko-KR')}에 확인했어요.` : readiness.markerStorageAvailable ? '장부 화면에서 ‘백업 파일 받기’를 누른 뒤, 그 파일이 열리는지 여기서 확인해요.' : '이 브라우저가 확인 기록을 저장하지 못해요.'}</span></li>
+      </ol>
+      <div className="mt-4 flex flex-wrap gap-2">
+        <Link href="/inventory" className="text-link">장부에서 백업 파일 받기 →</Link>
       </div>
-    </Card>
+      <details className="more mt-3">
+        <summary>받은 백업 파일이 열리는지 확인하기</summary>
+        <form
+          method="dialog"
+          className="more-body"
+          onSubmit={(event) => {
+            event.preventDefault();
+            const form = event.currentTarget;
+            const fields = new FormData(form);
+            const files = Array.from((form.elements.namedItem('backup') as HTMLInputElement).files ?? []);
+            verifyBackup(async () => {
+              const { openVaultBackupSelection } = await import('@/lib/local/vault');
+              return openVaultBackupSelection(files, namespace, companyId, String(fields.get('passphrase') ?? ''));
+            }, form);
+          }}
+        >
+          <Field label="백업 파일" required><Input name="backup" type="file" accept=".json,application/json" multiple required /></Field>
+          <Field label="장부 비밀번호" required><Input name="passphrase" type="password" autoComplete="off" minLength={16} required /></Field>
+          <p className="text-[14px] leading-6 text-muted">파일과 비밀번호는 이 브라우저에서만 확인하고 서버로 보내지 않아요.</p>
+          <div className="flex flex-wrap gap-2"><Button disabled={pending}>{pending ? '확인하는 중…' : '백업 파일 확인'}</Button><Button type="button" variant="secondary" disabled={pending} onClick={(event) => {
+            const form = event.currentTarget.form;
+            if (!form) return;
+            const password = String(new FormData(form).get('passphrase') ?? '');
+            if (password.length < 16) { setNotice({ tone: 'danger', text: '장부 비밀번호를 먼저 입력해 주세요.' }); return; }
+            const reader = pickCompanyFolderBackup(namespace);
+            verifyBackup(async () => {
+              const { openVaultFolderBackup } = await import('@/lib/local/vault');
+              return openVaultFolderBackup(await reader, companyId, password);
+            }, form);
+          }}>회사 폴더에서 확인</Button></div>
+        </form>
+      </details>
+      {notice ? <div className="mt-3"><Alert tone={notice.tone}>{notice.text}</Alert></div> : null}
+    </Box>
   );
 }

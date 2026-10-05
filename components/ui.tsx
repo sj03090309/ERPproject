@@ -1,3 +1,4 @@
+import Link from 'next/link';
 import type { ButtonHTMLAttributes, InputHTMLAttributes, Ref, ReactNode, SelectHTMLAttributes } from 'react';
 import { TitleWithHelp } from './help-text';
 
@@ -20,8 +21,8 @@ export function PageHeader({
   return (
     <header className="ui-page-header mb-6 flex flex-wrap items-center justify-between gap-4">
       <div className="min-w-0">
-        <h1 className="text-[26px] font-bold leading-tight tracking-[-0.03em] sm:text-[28px]">{title}</h1>
-        {description ? <p className="mt-2 max-w-3xl text-[16px] leading-7 text-muted">{description}</p> : null}
+        <h1 className="page-title">{title}</h1>
+        {description ? <p className="page-lead max-w-3xl">{description}</p> : null}
       </div>
       {actions}
     </header>
@@ -52,28 +53,6 @@ export function Card({
   );
 }
 
-export function Stat({
-  label,
-  value,
-  hint,
-  tone = 'default',
-}: {
-  label: string;
-  value: string;
-  hint?: string;
-  tone?: 'default' | 'warn' | 'ok';
-}) {
-  const valueTone =
-    tone === 'warn' ? 'text-warn' : tone === 'ok' ? 'text-ok' : 'text-foreground';
-  return (
-    <div className="ui-stat rounded-xl border border-line bg-surface px-5 py-4 shadow-[var(--shadow-card)]">
-      <p className="text-[14px] font-semibold text-muted">{label}</p>
-      <p className={cx('tnum mt-1.5 text-[28px] font-bold tracking-[-0.025em]', valueTone)}>{value}</p>
-      {hint ? <p className="mt-1 text-[13px] leading-5 text-muted">{hint}</p> : null}
-    </div>
-  );
-}
-
 // 폼 -------------------------------------------------------------------------
 export { Field } from './form-field';
 
@@ -93,8 +72,10 @@ export function Select({ className, children, ...props }: SelectHTMLAttributes<H
 }
 
 type ButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & {
-  variant?: 'primary' | 'secondary' | 'danger' | 'ghost';
-  size?: 'sm' | 'md';
+  /** soft: 회색으로 채운 보조 버튼(토스의 두 번째 버튼). 테두리 버튼보다 덜 눈에 띈다. */
+  variant?: 'primary' | 'secondary' | 'soft' | 'danger' | 'ghost';
+  /** lg: 화면의 주 버튼. 한 화면에 하나만 크게 둔다. */
+  size?: 'sm' | 'md' | 'lg';
 };
 
 export function Button({ variant = 'primary', size = 'md', className, ...props }: ButtonProps) {
@@ -102,12 +83,14 @@ export function Button({ variant = 'primary', size = 'md', className, ...props }
     primary: 'border border-accent bg-accent text-accent-foreground shadow-sm hover:border-accent-hover hover:bg-accent-hover disabled:border-line disabled:bg-subtle disabled:shadow-none',
     secondary:
       'border border-line-strong bg-surface text-foreground hover:bg-background disabled:text-subtle',
+    soft: 'border border-transparent bg-surface-muted text-foreground hover:bg-line disabled:text-subtle',
     danger: 'border border-danger/20 bg-danger-soft text-danger hover:bg-danger/10',
     ghost: 'text-accent hover:bg-accent-soft disabled:text-subtle',
   };
   const sizes: Record<string, string> = {
-    sm: 'min-h-10 px-3.5 py-1.5 text-[14px]',
+    sm: 'min-h-11 px-4 py-1.5 text-[15px]',
     md: 'min-h-12 px-5 py-2.5 text-[16px]',
+    lg: 'min-h-14 rounded-[14px] px-6 py-3 text-[17px]',
   };
 
   return (
@@ -154,6 +137,68 @@ export function Alert({
       {onDismiss ? <button type="button" onClick={onDismiss} className="-my-1.5 -mr-2 min-h-9 shrink-0 rounded-lg px-2.5 text-[14px] font-semibold opacity-80 hover:opacity-100">닫기</button> : null}
     </div>
   );
+}
+
+// 쉬운 화면 부품 -------------------------------------------------------------
+/** 흰 바탕 묶음. 제목은 짧게, 오른쪽에는 '전체 보기' 같은 링크 하나만. */
+export function Box({ title, action, children, id }: { title?: string; action?: ReactNode; children: ReactNode; id?: string }) {
+  return <section className="box" aria-labelledby={title && id ? `${id}-title` : undefined} aria-label={title && !id ? title : undefined}>
+    {title || action ? <div className="box-head">{title ? <h2 id={id ? `${id}-title` : undefined} className="box-title">{title}</h2> : <span />}{action}</div> : null}
+    {children}
+  </section>;
+}
+
+export function Rows({ children, label }: { children: ReactNode; label?: string }) {
+  return <ul className="rows" aria-label={label}>{children}</ul>;
+}
+
+export function Chevron() {
+  return <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className="row-chevron size-5"><path d="m8 5 5 5-5 5" /></svg>;
+}
+
+type RowContent = { title: ReactNode; sub?: ReactNode; value?: ReactNode; note?: ReactNode; tone?: Tone };
+export type Tone = 'ok' | 'warn' | 'danger' | 'muted' | 'accent';
+function RowInner({ title, sub, value, note, tone, chevron }: RowContent & { chevron?: boolean }) {
+  return <>
+    <span className="row-main"><span className="row-title">{title}</span>{sub ? <span className="row-sub">{sub}</span> : null}</span>
+    {value || note ? <span className="row-side">{value ? <span className="row-value">{value}</span> : null}{note ? <span className={cx('row-note', tone && `tone-${tone}`)}>{note}</span> : null}</span> : null}
+    {chevron ? <Chevron /> : null}
+  </>;
+}
+
+/** 목록 한 줄. 왼쪽에 이름과 날짜, 오른쪽에 금액과 상태 한 단어. href 가 있으면 누르면 이동한다. */
+export function Row({ href, ...content }: RowContent & { href?: string }) {
+  return <li>{href ? <Link prefetch={false} href={href} className="row"><RowInner {...content} chevron /></Link> : <div className="row"><RowInner {...content} /></div>}</li>;
+}
+
+/** 누르면 아래로 자세한 내용과 할 일 버튼이 펼쳐지는 목록 한 줄. */
+export function RowDetail({ children, open, ...content }: RowContent & { children: ReactNode; open?: boolean }) {
+  return <li><details className="row-detail" open={open}>
+    <summary className="row"><RowInner {...content} chevron /></summary>
+    <div className="row-body">{children}</div>
+  </details></li>;
+}
+
+export function EmptyState({ title, body, action }: { title: string; body?: ReactNode; action?: ReactNode }) {
+  return <div className="empty"><p className="empty-title">{title}</p>{body ? <p className="empty-body">{body}</p> : null}{action}</div>;
+}
+
+/** 두세 개 중 하나를 고르는 큰 버튼(라디오). 드롭다운보다 한눈에 보이고 누르기 쉽다. */
+export function Choice({ legend, name, options, defaultValue, value, onChange }: {
+  legend: string; name: string; options: { value: string; label: string; hint?: string }[];
+  defaultValue?: string; value?: string; onChange?: (value: string) => void;
+}) {
+  return <fieldset>
+    <legend className="choice-legend">{legend}</legend>
+    <div className="choice">
+      {options.map(option => <label key={option.value}>
+        <input type="radio" name={name} value={option.value}
+          {...(value !== undefined ? { checked: value === option.value } : { defaultChecked: (defaultValue ?? options[0].value) === option.value })}
+          onChange={event => { if (event.target.checked) onChange?.(option.value); }} />
+        {option.label}{option.hint ? <small>{option.hint}</small> : null}
+      </label>)}
+    </div>
+  </fieldset>;
 }
 
 // 표 -------------------------------------------------------------------------

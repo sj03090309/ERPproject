@@ -1,11 +1,12 @@
+import { BRAND } from '../brand.ts';
 import { confirmationOf } from './analytics.ts';
-import type { Decision, LedgerEvent } from './workspace.ts';
+import { formatRecordAmount, type Decision, type LedgerEvent } from './workspace.ts';
 
-const STATUS_LABEL = { pending: '확인 대기', confirmed: '확인 완료', disputed: '이의 제기' } as const;
+const STATUS_LABEL = { pending: '확인 전', confirmed: '확인 완료', disputed: '문제 있음' } as const;
 const REASON_LABEL: Record<string, string> = {
-  accepted: '거래 사실 확인', amount: '금액 이의', date: '날짜 이의', not_received: '미수령', other: '기타 이의',
+  accepted: '맞아요', amount: '금액이 달라요', date: '날짜가 달라요', not_received: '물건을 받지 못했어요', other: '다른 문제가 있어요',
 };
-const CHANGE_LABEL = { initial: '최초', correction: '정정', cancellation: '취소' } as const;
+const CHANGE_LABEL = { initial: '처음', correction: '고침', cancellation: '취소' } as const;
 
 /**
  * 표 프로그램에서 수식으로 실행되지 않도록 =,+,-,@ 와 제어문자로 시작하는 칸은 앞에 ' 를 붙인다.
@@ -20,7 +21,7 @@ function csvCell(value: string | number): string {
 /** 거래 확인 화면에 보이는 목록을 엑셀에서 열 수 있는 CSV(UTF-8 BOM)로 만든다. 서버가 아는 최소정보만 담는다. */
 export function deliveryListCsv(events: LedgerEvent[], decisions: Map<string, Decision>, companyId: string): string {
   const rows: (string | number)[][] = [
-    ['거래번호', '구분', '공급기업 사업자번호', '구매기업 사업자번호', '금액(원)', '납품일', '지급예정일', '기록 종류', '확인 상태', '확인 사유', '확인 시각', '원본 수'],
+    ['거래번호', '구분', '공급 회사 사업자번호', '받은 회사 사업자번호', '금액(원)', '납품일', '결제일', '기록 종류', '확인 상태', '확인 결과', '확인 시각', '서류 수'],
     ...events.map(event => {
       const decision = decisions.get(event.id);
       return [
@@ -40,4 +41,19 @@ export function deliveryListCsv(events: LedgerEvent[], decisions: Map<string, De
     }),
   ];
   return `﻿${rows.map(row => row.map(csvCell).join(',')).join('\r\n')}\r\n`;
+}
+
+/**
+ * 공급 회사가 메신저로 상대 회사에 보낼 '확인 요청' 문구. 알림 메일을 쓰지 않는 동안의 알림 수단이다.
+ * 서버가 아는 최소정보(사업자번호·날짜·금액)와 확인 화면 주소만 담는다. iOS(DeliveriesView.swift)도 같은 문구를 만든다.
+ */
+export function confirmationRequestText(event: Pick<LedgerEvent, 'supplier_number' | 'amount' | 'delivered_on'>, supplierName: string, origin: string): string {
+  const number = event.supplier_number.replace(/^(\d{3})(\d{2})(\d{5})$/, '$1-$2-$3');
+  const [year, month, day] = event.delivered_on.split('-').map(Number);
+  return [
+    `[${BRAND.name}] ${supplierName}(${number})에서 보낸 납품 기록을 확인해 주세요.`,
+    `${year}년 ${month}월 ${day}일 납품 · ${formatRecordAmount(event.amount)}`,
+    `${origin}/deliveries?confirmation=pending`,
+    '로그인한 뒤 ‘거래 확인’에서 맞는지 눌러 주세요.',
+  ].join('\n');
 }

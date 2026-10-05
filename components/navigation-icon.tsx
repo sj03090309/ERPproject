@@ -11,6 +11,8 @@ const paths: Record<string, string> = {
   audit: 'M4 4h16v17H4V4Zm4 5h8m-8 4h8m-8 4h5',
   settings: 'M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8M12 2v3m0 14v3M2 12h3m14 0h3M5 5l2 2m10 10 2 2M5 19l2-2M17 7l2-2',
   menu: 'M4 6h16M4 12h16M4 18h16',
+  ledger: 'M5 4h11a3 3 0 0 1 3 3v13H8a3 3 0 0 1-3-3V4Zm0 13a3 3 0 0 1 3-3h11M9 8h6',
+  plus: 'M12 5v14M5 12h14',
 };
 
 export function NavigationIcon({ name }: { name: string }) {

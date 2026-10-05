@@ -32,18 +32,18 @@ struct DeliveriesView: View {
                     .listRowInsets(EdgeInsets(top: 0, leading: 4, bottom: 0, trailing: 4))
             }
             if let error = store.error, store.phase == .error {
-                Section { NoticeBox(text: store.state == nil ? error : "\(error) 이전 조회 결과를 표시하고 있습니다.", tone: .danger) }
+                Section { NoticeBox(text: store.state == nil ? error : "\(error) 마지막으로 불러온 내용을 보여 드려요.", tone: .danger) }
                     .listRowBackground(Color.clear)
             }
             if store.state?.truncated == true {
-                Section { NoticeBox(text: "최근 1,000건 기준입니다. 이전 거래는 이 화면에 포함되지 않습니다.", tone: .warn) }
+                Section { NoticeBox(text: "최근 거래 1,000건만 보여 드려요.", tone: .warn) }
                     .listRowBackground(Color.clear)
             }
             Section {
                 if store.state == nil && store.phase != .error {
-                    ProgressView("거래 확인 기록을 불러오는 중").frame(maxWidth: .infinity)
+                    ProgressView("거래를 불러오는 중").frame(maxWidth: .infinity)
                 } else if visible.isEmpty {
-                    Text(filter == nil && query.isEmpty ? "확인할 거래가 없습니다." : "조건에 맞는 거래가 없습니다.")
+                    Text(filter == nil && query.isEmpty ? "아직 거래가 없어요." : "여기에 맞는 거래가 없어요.")
                         .font(.footnote).foregroundStyle(Color.moarcMuted)
                 } else {
                     ForEach(visible) { event in
@@ -55,13 +55,13 @@ struct DeliveriesView: View {
             } header: {
                 Text("표시 \(visible.count)건 / 조회 \(events.count)건")
             } footer: {
-                HelpDisclosure(text: "품목·수량·단가·원본 파일은 서버에 없습니다. 금액과 날짜가 다르면 확인 대신 이의를 기록해 주세요.")
+                HelpDisclosure(text: "서버에는 금액과 날짜만 있어요. 받은 내용과 다르면 ‘문제가 있어요’를 눌러 주세요.")
             }
         }
         .listStyle(.insetGrouped)
         .scrollContentBackground(.hidden)
         .moarcScreen()
-        .searchable(text: $query, prompt: "사업자번호·금액·날짜")
+        .searchable(text: $query, prompt: "사업자번호·금액·날짜로 찾기")
         .refreshable { await store.refresh() }
         .navigationTitle("거래 확인")
         .navigationDestination(for: LedgerEvent.self) { DeliveryDetailView(event: $0, profile: profile) }
@@ -77,7 +77,7 @@ struct DeliveriesView: View {
             }
             if !profile.isBuyer {
                 ToolbarItem(placement: .primaryAction) {
-                    NavigationLink { SubmissionView(profile: profile) } label: { Label("제출 자료", systemImage: "doc.zipper") }
+                    NavigationLink { SubmissionView(profile: profile) } label: { Label("제출 서류", systemImage: "doc.zipper") }
                 }
             }
         }
@@ -100,6 +100,7 @@ struct DeliveryDetailView: View {
     let event: LedgerEvent
     let profile: SessionProfile
     @State private var reason: DecisionReason = .accepted
+    @State private var reportingProblem = false
     @State private var confirming = false
     @State private var pending = false
     @State private var notice: (String, Tone)?
@@ -119,14 +120,14 @@ struct DeliveryDetailView: View {
                     HStack {
                         StatusBadge(text: status.label, tone: status.tone)
                         if current.reasonCode != .initial {
-                            StatusBadge(text: current.reasonCode == .cancellation ? "취소 기록" : "정정 기록", tone: .neutral)
+                            StatusBadge(text: current.reasonCode == .cancellation ? "취소된 거래" : "고친 거래", tone: .neutral)
                         }
                         Spacer()
                     }
                     AmountText(amount: current.amount, font: .largeTitle.weight(.bold))
                         .minimumScaleFactor(0.6)
                         .lineLimit(1)
-                    Text("납품 \(CalendarDay.display(current.deliveredOn)) · 지급예정 \(CalendarDay.display(current.dueOn))")
+                    Text("납품 \(CalendarDay.display(current.deliveredOn)) · 결제일 \(CalendarDay.display(current.dueOn))")
                         .font(.subheadline).foregroundStyle(Color.moarcMuted)
                 }
                 .padding(.vertical, 6)
@@ -136,33 +137,61 @@ struct DeliveryDetailView: View {
 
             if canDecide {
                 Section {
-                    Picker("확인 결과", selection: $reason) {
-                        ForEach(DecisionReason.allCases) { Text($0.label).tag($0) }
+                    // 토스처럼 두 갈래: '맞아요' 한 번, 또는 '문제가 있어요' → 이유 하나 고르기
+                    if !reportingProblem {
+                        Button {
+                            reason = .accepted
+                            confirming = true
+                        } label: {
+                            if pending { ProgressView() } else { Text("맞아요") }
+                        }
+                        .buttonStyle(PrimaryButtonStyle())
+                        .disabled(pending)
+                        .accessibilityIdentifier("decision.submit")
+                        Button("문제가 있어요") { reportingProblem = true; reason = .amount }
+                            .buttonStyle(SecondaryButtonStyle())
+                            .disabled(pending)
+                            .accessibilityIdentifier("decision.problem")
+                    } else {
+                        Picker("어떤 문제인가요?", selection: $reason) {
+                            ForEach(DecisionReason.allCases.filter { $0 != .accepted }) { Text($0.label).tag($0) }
+                        }
+                        .pickerStyle(.inline)
+                        Button { confirming = true } label: {
+                            if pending { ProgressView() } else { Text("문제 알리기") }
+                        }
+                        .disabled(pending)
+                        .foregroundStyle(Color.moarcDanger)
+                        .accessibilityIdentifier("decision.report")
+                        Button("돌아가기") { reportingProblem = false; reason = .accepted }
+                            .disabled(pending)
                     }
-                    Button {
-                        confirming = true
-                    } label: {
-                        if pending { ProgressView() } else { Text(reason == .accepted ? "거래 사실 확인 기록" : "이의 기록") }
-                    }
-                    .disabled(pending)
-                    .foregroundStyle(reason == .accepted ? Color.moarcAccent : Color.moarcDanger)
-                    .accessibilityIdentifier("decision.submit")
                 } header: {
-                    Text("상대방 확인")
+                    Text("받은 내용과 맞나요?")
                 } footer: {
-                    HelpDisclosure(text: "기록한 확인·이의는 수정할 수 없고 감사 체인에 남습니다. 금액과 날짜가 다르면 확인 대신 이의를 기록해 주세요.")
+                    HelpDisclosure(text: "보낸 결과는 바꿀 수 없어요. 금액이나 날짜가 다르면 ‘문제가 있어요’를 눌러 주세요.")
                 }
             } else if let decision {
-                Section("상대방 확인") {
-                    LabeledContent("결과", value: decision.decision == .confirmed ? "확인 완료" : "이의 제기")
+                Section("확인 결과") {
+                    LabeledContent("결과", value: decision.decision == .confirmed ? "확인 완료" : "문제 있음")
                     LabeledContent("사유", value: DecisionReason.label(for: decision.reasonCode))
-                    LabeledContent("기록 시각", value: Timestamp.display(decision.decidedAt))
+                    LabeledContent("보낸 시각", value: Timestamp.display(decision.decidedAt))
+                }
+            } else if current.supplierId == profile.company.id, !store.isSuperseded(current.id),
+                      current.reasonCode != .cancellation, let site = model.environment?.siteURL {
+                Section {
+                    ShareLink(item: ConfirmationRequest.text(current, supplierName: profile.company.name, site: site)) {
+                        Label("확인 요청 보내기", systemImage: "paperplane")
+                    }
+                    .accessibilityIdentifier("delivery.requestConfirmation")
+                } footer: {
+                    Text("상대 회사가 확인하면 여기에 결과가 보여요. 알림 메일은 보내지 않으니 메신저로 확인 요청을 보내 주세요.")
                 }
             }
 
             if !profile.isBuyer {
                 let readiness = Analytics.readiness(current, decision: decision, today: today)
-                Section("제출 준비 점검") {
+                Section("은행 제출") {
                     HStack {
                         StatusBadge(text: readiness.label, tone: readiness.ready ? .ok : .warn)
                         Spacer()
@@ -172,32 +201,32 @@ struct DeliveryDetailView: View {
                 LocalDetailSection(eventId: current.id)
             }
 
-            Section("거래 당사자") {
-                LabeledContent("공급기업", value: Analytics.formatBusinessNumber(current.supplierNumber))
-                LabeledContent("구매기업", value: Analytics.formatBusinessNumber(current.buyerNumber))
+            Section("거래한 회사") {
+                LabeledContent("공급 회사", value: Analytics.formatBusinessNumber(current.supplierNumber))
+                LabeledContent("받은 회사", value: Analytics.formatBusinessNumber(current.buyerNumber))
             }
 
             Section {
                 HashRow(label: "거래번호", value: current.id)
                 HashRow(label: "거래 문서 해시", value: current.documentHash)
                 HashRow(label: "기록 해시", value: current.eventHash)
-                LabeledContent("원본 증빙", value: current.evidenceHashes.isEmpty ? "연결 없음" : "\(current.evidenceHashes.count)개 해시")
-                LabeledContent("등록 시각", value: Timestamp.display(current.createdAt))
+                LabeledContent("붙인 서류", value: current.evidenceHashes.isEmpty ? "없음" : "\(current.evidenceHashes.count)개")
+                LabeledContent("기록 시각", value: Timestamp.display(current.createdAt))
             } header: {
-                Text("검증 정보")
+                Text("확인값")
             } footer: {
-                HelpDisclosure(text: "해시는 원본 내용의 지문입니다. 서버는 원본 파일·품목·단가를 보관하지 않습니다.")
+                HelpDisclosure(text: "확인값은 서류 내용의 지문이에요. 서버는 서류 파일·품목·단가를 갖고 있지 않아요.")
             }
 
             if lineage.count > 1 {
-                Section("정정 이력") {
+                Section("고친 기록") {
                     ForEach(lineage) { item in
                         HStack {
-                            Text(item.id == current.id ? "현재" : (item.reasonCode == .initial ? "최초" : "이전 정정"))
+                            Text(item.id == current.id ? "지금" : (item.reasonCode == .initial ? "처음" : "이전에 고침"))
                                 .font(.footnote.weight(.semibold)).foregroundStyle(Color.moarcMuted).frame(width: 72, alignment: .leading)
                             VStack(alignment: .leading) {
                                 AmountText(amount: item.amount, font: .subheadline)
-                                Text("납품 \(item.deliveredOn) · 지급예정 \(item.dueOn)").font(.footnote).foregroundStyle(Color.moarcMuted)
+                                Text("납품 \(item.deliveredOn) · 결제일 \(item.dueOn)").font(.footnote).foregroundStyle(Color.moarcMuted)
                             }
                         }
                     }
@@ -207,13 +236,13 @@ struct DeliveryDetailView: View {
         .listStyle(.insetGrouped)
         .scrollContentBackground(.hidden)
         .moarcScreen()
-        .navigationTitle(profile.isBuyer ? "매입 거래" : "매출 거래")
+        .navigationTitle(profile.isBuyer ? "받은 거래" : "보낸 거래")
         .navigationBarTitleDisplayMode(.inline)
-        .confirmationDialog(reason == .accepted ? "거래 사실을 확인할까요?" : "이의를 기록할까요?", isPresented: $confirming, titleVisibility: .visible) {
-            Button(reason == .accepted ? "확인 기록" : "\(reason.label) 기록", role: reason == .accepted ? nil : .destructive) { decide(current) }
+        .confirmationDialog(reason == .accepted ? "이 거래가 맞다고 확인할까요?" : "‘\(reason.label)’라고 알릴까요?", isPresented: $confirming, titleVisibility: .visible) {
+            Button(reason == .accepted ? "맞아요, 보내기" : "문제 알리기", role: reason == .accepted ? nil : .destructive) { decide(current) }
             Button("취소", role: .cancel) {}
         } message: {
-            Text("\(Money.format(current.amount)) · 납품 \(current.deliveredOn)\n기록 후에는 수정할 수 없습니다.")
+            Text("\(Money.format(current.amount)) · \(current.deliveredOn) 납품\n보낸 뒤에는 바꿀 수 없어요.")
         }
     }
 
@@ -225,7 +254,7 @@ struct DeliveryDetailView: View {
             defer { pending = false }
             do {
                 try await workspace.decide(eventId: event.id, reason: reason)
-                notice = (reason == .accepted ? "거래 사실 확인을 기록했습니다." : "이의를 기록했습니다. 공급기업이 정정 기록을 등록할 수 있습니다.", .ok)
+                notice = (reason == .accepted ? "확인했어요. 공급 회사에 알려 드렸어요." : "문제가 있다고 알렸어요. 공급 회사가 거래를 고쳐 다시 보내요.", .ok)
                 await store.refresh()
             } catch {
                 notice = (AppError.describe(error), .danger)
@@ -245,13 +274,13 @@ private struct LocalDetailSection: View {
                 LabeledContent("품목", value: manifest.item(transaction.itemId)?.name ?? "-")
                 LabeledContent("거래처", value: manifest.partner(transaction.partnerId)?.name ?? "-")
                 LabeledContent("수량 × 단가", value: "\(transaction.quantity) × \(Money.format(transaction.unitPrice))")
-                LabeledContent("원본", value: "\(transaction.attachments.count)개")
+                LabeledContent("서류", value: "\(transaction.attachments.count)개")
             } header: {
-                Text("이 기기의 상세 (서버에 없음)")
+                Text("이 기기에만 있는 내용")
             }
         } else if vault.isOpen == false {
             Section {
-                HelpDisclosure(text: "장부 탭에서 보관함을 열면 품목·수량·단가를 함께 볼 수 있습니다.").font(.footnote).foregroundStyle(Color.moarcMuted)
+                HelpDisclosure(text: "장부 탭에서 장부를 열면 품목·수량·단가도 함께 보여요.").font(.footnote).foregroundStyle(Color.moarcMuted)
             }
         }
     }
@@ -271,13 +300,13 @@ struct HashRow: View {
                 HStack {
                     Text(label).font(.subheadline).foregroundStyle(Color.moarcInk)
                     Spacer()
-                    Text(copied ? "복사됨" : "복사").font(.footnote.weight(.semibold)).foregroundStyle(Color.moarcAccent)
+                    Text(copied ? "복사했어요" : "복사").font(.footnote.weight(.semibold)).foregroundStyle(Color.moarcAccent)
                 }
                 Text(value).font(.footnote.monospaced()).foregroundStyle(Color.moarcMuted).lineLimit(2).truncationMode(.middle)
             }
         }
         .buttonStyle(.plain)
-        .accessibilityHint("값을 복사합니다")
+        .accessibilityHint("값을 복사해요")
     }
 }
 
@@ -300,10 +329,10 @@ struct DeliveryListFile: Transferable, Sendable {
     }
 
     var csv: String {
-        let header = ["거래번호", "구분", "공급기업 사업자번호", "구매기업 사업자번호", "금액(원)", "납품일", "지급예정일", "기록 종류", "확인 상태", "확인 사유", "확인 시각", "원본 수"]
+        let header = ["거래번호", "구분", "공급 회사 사업자번호", "받은 회사 사업자번호", "금액(원)", "납품일", "결제일", "기록 종류", "확인 상태", "확인 결과", "확인 시각", "서류 수"]
         let rows = events.map { event -> [String] in
             let decision = decisions[event.id]
-            let change = switch event.reasonCode { case .initial: "최초"; case .correction: "정정"; case .cancellation: "취소" }
+            let change = switch event.reasonCode { case .initial: "처음"; case .correction: "고침"; case .cancellation: "취소" }
             return [
                 event.id, event.supplierId == companyId ? "매출" : "매입", event.supplierNumber, event.buyerNumber, event.amount,
                 event.deliveredOn, event.dueOn, change, Confirmation(decision).label,
@@ -319,5 +348,22 @@ struct DeliveryListFile: Transferable, Sendable {
         let safe = value.first.map { "=+-@\t\r".contains($0) } == true ? "'" + value : value
         return safe.contains(where: { $0 == "\"" || $0 == "," || $0 == "\r" || $0 == "\n" })
             ? "\"" + safe.replacingOccurrences(of: "\"", with: "\"\"") + "\"" : safe
+    }
+}
+
+/// 공급 회사가 메신저로 상대 회사에 보낼 '확인 요청' 문구 (웹 lib/security/delivery-export.ts confirmationRequestText 와 같은 문구).
+/// 알림 메일을 쓰지 않는 동안의 알림 수단이다. 서버가 아는 최소정보(사업자번호·날짜·금액)와 확인 화면 주소만 담는다.
+enum ConfirmationRequest {
+    static func text(_ event: LedgerEvent, supplierName: String, site: URL) -> String {
+        let parts = event.deliveredOn.split(separator: "-").compactMap { Int($0) }
+        let day = parts.count == 3 ? "\(parts[0])년 \(parts[1])월 \(parts[2])일" : event.deliveredOn
+        var origin = site.absoluteString
+        while origin.hasSuffix("/") { origin.removeLast() }
+        return [
+            "[모아크] \(supplierName)(\(Analytics.formatBusinessNumber(event.supplierNumber)))에서 보낸 납품 기록을 확인해 주세요.",
+            "\(day) 납품 · \(Money.format(event.amount))",
+            "\(origin)/deliveries?confirmation=pending",
+            "로그인한 뒤 ‘거래 확인’에서 맞는지 눌러 주세요.",
+        ].joined(separator: "\n")
     }
 }

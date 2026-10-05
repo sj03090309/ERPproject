@@ -12,9 +12,9 @@ export const metadata: Metadata = {
 
 const boundaries = [
   ['기업 기기', '품목·수량·단가·거래처 연락처·원본 파일·복호화 키', '브라우저에서 암호화하며 플랫폼 서버로 보내지 않습니다.'],
-  ['플랫폼 최소 원장', '거래 당사자·합계금액·거래일·만기일·확인 상태·해시', '상대방 확인과 금융기관 제공 동의를 검증하는 데 필요한 정보만 기록합니다.'],
+  ['플랫폼 최소 원장', '거래 당사자·합계금액·거래일·만기일·확인 상태·해시', '상대방 확인과 정정 이력을 검증하는 데 필요한 정보만 기록합니다.'],
   ['선택한 회사 폴더', '암호화된 보관함 파일', '암구문과 평문 없이 회사가 선택한 폴더에 백업합니다.'],
-  ['승인 금융기관', '기업이 거래별로 동의한 최소 증빙', '수신기관·항목·기간을 매번 확인하고 철회 이후의 새 열람을 차단합니다.'],
+  ['기업이 내려받는 제출 묶음', '고른 거래의 검토 요약·거래 목록·검증자료·파일 해시 목록(ZIP)', '브라우저에서 만들어 기업 기기에 저장합니다. 제출처는 기업이 정해 직접 제출하며, 플랫폼은 금융기관에 자료를 보내지 않습니다.'],
 ];
 
 export default function TrustPage() {
@@ -57,8 +57,8 @@ export default function TrustPage() {
           <ul className="mt-4 space-y-3 text-[15px] leading-6 text-muted">
             <li>모든 업무 계정의 인증 앱 추가 인증</li>
             <li>회사별 권한 분리와 서버 측 재검사</li>
-            <li>추가·확인·동의 중심의 변경 불가 감사 체인</li>
-            <li>금융기관 별도 승인과 거래별 제공 동의</li>
+            <li>고치지 않고 덧붙이기만 하는 거래 기록과 감사 체인</li>
+            <li>거래 확인·이의는 구매기업 계정만 가능</li>
             <li>브라우저 내 암호화와 5분 미사용 잠금</li>
           </ul>
         </div>
@@ -68,7 +68,7 @@ export default function TrustPage() {
             <li>고객 암구문·복호화 키 보관</li>
             <li>관리자의 고객 원본·단가·품목 조회</li>
             <li>금융 승인·한도·금리·채권 회수 가능성 판단</li>
-            <li>사용자 동의 없는 금융기관 자료 제공</li>
+            <li>금융기관 연동·자료 자동 전송</li>
             <li>회사 보안정책을 우회하는 원격접속 설치</li>
           </ul>
         </div>
@@ -83,7 +83,7 @@ export default function TrustPage() {
 
       <footer className="mt-12 flex flex-wrap items-center justify-between gap-3 border-t border-line pt-6 text-[13px] text-muted">
         <p>보안 상태 API는 내부 게이트웨이 준비 여부만 반환하며 고객 정보는 포함하지 않습니다.</p>
-        <div className="flex items-center gap-3"><Link href="/api/health" className="font-semibold text-accent hover:underline">서비스 준비 상태 보기</Link><AppearanceSetting /></div>
+        <div className="flex flex-wrap items-center gap-3"><Link href="/privacy" className="font-bold text-foreground hover:underline">개인정보 처리방침</Link><Link href="/terms" className="hover:underline">이용약관</Link><Link href="/api/health" className="font-semibold text-accent hover:underline">서비스 준비 상태 보기</Link><AppearanceSetting /></div>
       </footer>
     </main>
   );

@@ -30,9 +30,25 @@ struct SubmissionTests {
         #expect(csv.hasPrefix("\u{FEFF}거래번호,구분,"))
         let lines = csv.dropFirst().split(separator: "\r\n", omittingEmptySubsequences: true)
         #expect(lines.count == 3)
-        #expect(lines[1].contains(",매출,8881112222,9992223331,1500000.0000,2026-09-20,2026-12-20,최초,이의 제기,\"'=HYPERLINK(\"\"x\"\")\","))
-        #expect(lines[2].contains(",매입,") && lines[2].hasSuffix(",정정,확인 대기,,,0"))
+        #expect(lines[1].contains(",매출,8881112222,9992223331,1500000.0000,2026-09-20,2026-12-20,처음,문제 있음,\"'=HYPERLINK(\"\"x\"\")\","))
+        #expect(lines[2].contains(",매입,") && lines[2].hasSuffix(",고침,확인 전,,,0"))
         #expect(!csv.contains(sale.eventHash) && !csv.contains(sale.documentHash))
+    }
+
+    @Test func confirmationRequestMatchesWeb() throws {
+        // tests/convenience-helpers.test.mjs '확인 요청 문구' 와 같은 입력·같은 결과
+        let sent = LedgerEvent(id: "00000000-0000-4000-8000-000000000021", supplierId: "s-company", buyerId: "b-company", supplierNumber: "8881112222",
+                               buyerNumber: "9992223331", amount: "1234567.5000", deliveredOn: "2026-09-05", dueOn: "2026-10-05", previousId: nil,
+                               reasonCode: .initial, documentHash: hash("a"), evidenceHashes: [hash("b")], createdBy: "u",
+                               createdAt: "2026-09-05T00:00:00.000Z", eventHash: hash("c"))
+        let text = ConfirmationRequest.text(sent, supplierName: "(주)한빛정밀", site: try #require(URL(string: "https://napum-erp.vercel.app/")))
+        #expect(text == """
+            [모아크] (주)한빛정밀(888-11-12222)에서 보낸 납품 기록을 확인해 주세요.
+            2026년 9월 5일 납품 · 1,234,567.5원
+            https://napum-erp.vercel.app/deliveries?confirmation=pending
+            로그인한 뒤 ‘거래 확인’에서 맞는지 눌러 주세요.
+            """)
+        #expect(!text.contains(sent.buyerNumber) && !text.contains(sent.documentHash) && !text.contains(sent.id))
     }
 
     @Test func buildsArchiveWithVerifiableManifest() throws {

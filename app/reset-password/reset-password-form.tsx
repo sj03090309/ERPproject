@@ -19,7 +19,7 @@ export function ResetPasswordForm() {
     setError(null);
 
     if (password !== confirm) {
-      setError('두 번 입력한 비밀번호가 다릅니다.');
+      setError('두 번 입력한 비밀번호가 달라요.');
       return;
     }
 
@@ -38,10 +38,10 @@ export function ResetPasswordForm() {
 
   if (done) {
     return (
-      <Card title="비밀번호를 변경했습니다">
+      <Card title="비밀번호를 바꿨어요">
         <Alert tone="ok">
-          새 비밀번호로 로그인되어 있습니다. 다른 기기에서 쓰던 세션은 그대로 유지되므로,
-          계정이 노출되었다고 판단되면 각 기기에서 로그아웃해 주세요.
+          새 비밀번호로 로그인돼 있어요. 다른 기기의 로그인은 그대로 남아 있으니,
+          누가 내 계정을 썼을까 걱정되면 그 기기에서도 로그아웃해 주세요.
         </Alert>
         <Button className="mt-4" onClick={() => router.replace('/dashboard')}>
           대시보드로 이동

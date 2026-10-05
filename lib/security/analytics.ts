@@ -83,7 +83,7 @@ export function aggregatePeriods(events: LedgerEvent[], periods: Period[], field
 }
 
 export function confirmationBuckets(events: LedgerEvent[], decisions: Map<string, Decision>): Bucket[] {
-  return ([['pending', '확인 대기'], ['confirmed', '확인 완료'], ['disputed', '이의 제기']] as const).map(([key, label]) => {
+  return ([['pending', '확인 전'], ['confirmed', '확인 완료'], ['disputed', '문제 있음']] as const).map(([key, label]) => {
     const matches = events.filter(event => confirmationOf(decisions.get(event.id)) === key);
     return { key, label, count: matches.length, amount: sumRecordAmounts(matches.map(event => event.amount)) };
   });

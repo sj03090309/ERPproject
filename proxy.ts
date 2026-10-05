@@ -27,6 +27,10 @@ export async function proxy(request: NextRequest) {
   };
   let response = next();
 
+  // 로그인 쿠키가 없는 요청(공개 화면·상태 확인·첫 방문)은 갱신할 세션이 없다.
+  // supabase-js 기본 저장 키는 `sb-<주소 첫 부분>-auth-token`(긴 값은 `.0`·`.1` 로 나뉨)이다.
+  if (!request.cookies.getAll().some(({ name }) => name.startsWith('sb-') && name.includes('-auth-token'))) return response;
+
   const supabase = createServerClient(
     process.env.NEXT_PUBLIC_SUPABASE_URL!,
     process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY!,
@@ -44,7 +48,12 @@ export async function proxy(request: NextRequest) {
     },
   );
 
-  await supabase.auth.getUser();
+  try {
+    await supabase.auth.getUser();
+  } catch {
+    // 갱신 요청이 네트워크 오류로 던져도 요청 전체를 500 으로 끝내지 않는다.
+    // 쿠키를 새로 심지 못했을 뿐이고, 접근 판정은 레이아웃 가드와 DB 가 다시 하므로 닫힌 채로 남는다.
+  }
 
   return response;
 }

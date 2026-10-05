@@ -134,6 +134,8 @@ npm run supabase:heartbeat
 운영 문서:
 
 - [출시 점검표](docs/PRODUCTION_READINESS.md)
+- 개인정보 처리방침 `/privacy`, 이용약관 `/terms` — 운영자·보호책임자·보관 기간 값은 `lib/legal.ts`, 보유·파기 절차는 [운영 문서](docs/security/OPERATIONS.md#개인정보-보유와-파기)
+- [2026-10-05 점검과 보강 기록](docs/review-2026-10-05.md)
 - [Go 보안 게이트웨이](docs/security/GO_GATEWAY.md)
 - [기존 자료 이관과 정리](docs/security/MIGRATION.md)
 - [운영·사고·복구 절차](docs/security/OPERATIONS.md)

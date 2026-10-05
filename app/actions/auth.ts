@@ -28,6 +28,7 @@ import type { Company } from '@/types/erp';
 import { trustedSiteOrigin } from '@/lib/security/policy';
 import { localTestMfaBypassEnabled } from '@/lib/security/test-mfa';
 import { registerSecuritySession } from '@/lib/security/session';
+import { LEGAL } from '@/lib/legal';
 
 export interface SessionProfile {
   userId: string;
@@ -190,23 +191,23 @@ export async function getSessionProfile(): Promise<SessionState> {
 function describeAuthError(error: AuthError): ActionResult<never> {
   switch (error.code) {
     case 'invalid_credentials':
-      return fail('UNAUTHENTICATED', '이메일 또는 비밀번호가 올바르지 않습니다.');
+      return fail('UNAUTHENTICATED', '이메일이나 비밀번호가 맞지 않아요.');
     case 'email_not_confirmed':
-      return fail('UNAUTHENTICATED', '이메일 인증이 완료되지 않았습니다. 받은 메일에서 인증을 완료해 주세요.');
+      return fail('UNAUTHENTICATED', '이메일 인증이 아직 안 됐어요. 받은 메일에서 인증 버튼을 눌러 주세요.');
     case 'user_already_exists':
     case 'email_exists':
-      return fail('DUPLICATE', '이미 등록된 이메일입니다.');
+      return fail('DUPLICATE', '이미 가입한 이메일이에요.');
     case 'weak_password':
       return fail('VALIDATION_FAILED', describeWeakPassword(error));
     // Supabase 는 실재하지 않는 도메인(.test, example.com 등)을 거부한다.
     // 원문이 영어이므로 그대로 노출하지 않는다.
     case 'email_address_invalid':
-      return fail('VALIDATION_FAILED', '사용할 수 없는 이메일 주소입니다. 회사 메일 주소를 입력해 주세요.');
+      return fail('VALIDATION_FAILED', '쓸 수 없는 이메일 주소예요. 회사 메일 주소를 입력해 주세요.');
     case 'over_request_rate_limit':
     case 'over_email_send_rate_limit':
-      return fail('UNEXPECTED', '요청이 너무 많습니다. 잠시 후 다시 시도해 주세요.');
+      return fail('UNEXPECTED', '요청이 너무 많아요. 잠시 뒤 다시 시도해 주세요.');
     default:
-      return fail('UNEXPECTED', '인증 요청을 처리하지 못했습니다. 잠시 후 다시 시도해 주세요.');
+      return fail('UNEXPECTED', '로그인 요청을 처리하지 못했어요. 잠시 뒤 다시 시도해 주세요.');
   }
 }
 
@@ -214,14 +215,14 @@ function describeAuthError(error: AuthError): ActionResult<never> {
 function describeWeakPassword(error: AuthError): string {
   const reasons = error instanceof AuthWeakPasswordError ? error.reasons : [];
   const detail = [
-    reasons.includes('length') ? '길이가 부족합니다' : null,
-    reasons.includes('characters') ? '대소문자·숫자·기호를 모두 포함해야 합니다' : null,
-    reasons.includes('pwned') ? '유출된 적이 있는 비밀번호입니다' : null,
+    reasons.includes('length') ? '더 길게 만들어 주세요' : null,
+    reasons.includes('characters') ? '대문자·소문자·숫자·기호를 모두 넣어 주세요' : null,
+    reasons.includes('pwned') ? '다른 곳에서 유출된 적 있는 비밀번호예요' : null,
   ]
     .filter(Boolean)
     .join(' · ');
 
-  return detail ? `비밀번호 요건 미달: ${detail}` : '비밀번호가 보안 요건을 만족하지 않습니다.';
+  return detail ? `비밀번호를 바꿔 주세요: ${detail}` : '더 안전한 비밀번호로 바꿔 주세요.';
 }
 
 export async function signIn(input: CredentialsInput, remember = false): Promise<ActionResult<null>> {
@@ -239,7 +240,7 @@ export async function signIn(input: CredentialsInput, remember = false): Promise
 
   if (!await registerSecuritySession(supabase)) {
     await supabase.auth.signOut({ scope: 'local' });
-    return fail('UNEXPECTED', '로그인 보안 세션을 시작하지 못했습니다. 다시 시도해 주세요.');
+    return fail('UNEXPECTED', '로그인을 마치지 못했어요. 다시 시도해 주세요.');
   }
 
   (await cookies()).set(LOGIN_PREFERENCE_COOKIE, persistent ? '1' : '0', { path: '/', sameSite: 'lax', secure: process.env.NODE_ENV === 'production', maxAge: persistent ? LOGIN_COOKIE_SECONDS : undefined });
@@ -258,13 +259,15 @@ export async function signUp(input: SignUpInput): Promise<ActionResult<SignUpRes
   const { data, error } = await supabase.auth.signUp({
     email: parsed.data.email,
     password: parsed.data.password,
+    // 어느 판의 약관에 언제 동의했는지 계정에 남긴다. 권한 판정에는 쓰지 않는다(사용자가 바꿀 수 있는 값이다).
+    options: { data: { terms_version: LEGAL.termsVersion, privacy_version: LEGAL.privacyVersion, terms_accepted_at: new Date().toISOString() } },
   });
 
   if (error) return describeAuthError(error);
 
   if (data.session && !await registerSecuritySession(supabase)) {
     await supabase.auth.signOut({ scope: 'local' });
-    return fail('UNEXPECTED', '계정 보안 세션을 시작하지 못했습니다. 다시 시도해 주세요.');
+    return fail('UNEXPECTED', '계정을 만들었지만 로그인을 마치지 못했어요. 다시 로그인해 주세요.');
   }
 
   // 프로젝트 설정에 따라 이메일 확인이 필요할 수 있다(세션이 발급되지 않는다)
@@ -283,11 +286,11 @@ const VERIFICATION_ATTEMPTS_PER_HOUR = 10;
 
 /** 조회 실패 사유별 안내. 사용자가 다시 시도해야 하는지, 기다려야 하는지가 달라진다. */
 const VERIFICATION_FAILURE_MESSAGE: Record<BusinessVerificationFailure, string> = {
-  not_configured: '국세청 조회 설정이 완료되지 않았습니다. 운영자에게 문의해 주세요.',
-  unauthorized: '국세청 조회 인증에 실패했습니다. 운영자에게 문의해 주세요.',
-  quota_exceeded: '오늘의 국세청 조회 한도를 초과했습니다. 잠시 후 다시 시도해 주세요.',
-  timeout: '국세청 조회가 응답하지 않았습니다. 잠시 후 다시 시도해 주세요.',
-  unavailable: '국세청 조회를 이용할 수 없습니다. 잠시 후 다시 시도해 주세요.',
+  not_configured: '국세청 조회 설정이 아직 안 됐어요. 운영자에게 알려 주세요.',
+  unauthorized: '국세청 조회에 실패했어요. 운영자에게 알려 주세요.',
+  quota_exceeded: '오늘 국세청 조회 횟수를 다 썼어요. 잠시 뒤 다시 시도해 주세요.',
+  timeout: '국세청이 응답하지 않아요. 잠시 뒤 다시 시도해 주세요.',
+  unavailable: '지금은 국세청 조회를 할 수 없어요. 잠시 뒤 다시 시도해 주세요.',
 };
 
 /**
@@ -307,7 +310,7 @@ export async function bootstrapCompany(
   const values = parsed.data;
 
   const { data: auth } = await supabase.auth.getUser();
-  if (!auth.user) return fail('UNAUTHENTICATED', '로그인이 필요합니다.');
+  if (!auth.user) return fail('UNAUTHENTICATED', '로그인해 주세요.');
 
   const userId = auth.user.id;
 
@@ -317,7 +320,7 @@ export async function bootstrapCompany(
   if (throttled) {
     return fail(
       'RATE_LIMITED',
-      `진위확인 시도가 너무 많습니다. 1시간에 ${VERIFICATION_ATTEMPTS_PER_HOUR}회까지 가능합니다.`,
+      `사업자 확인을 너무 많이 시도했어요. 1시간에 ${VERIFICATION_ATTEMPTS_PER_HOUR}번까지 할 수 있어요.`,
     );
   }
 
@@ -341,13 +344,13 @@ export async function bootstrapCompany(
   if (verification.outcome === 'mismatched') {
     return fail(
       'VALIDATION_FAILED',
-      `국세청에 등록된 정보와 일치하지 않습니다 (${verification.detail}). ` +
-        '사업자등록번호 · 개업일자 · 대표자명을 사업자등록증과 대조해 주세요.',
+      `국세청에 등록된 정보와 달라요 (${verification.detail}). ` +
+        '사업자등록증을 보고 사업자등록번호 · 개업일자 · 대표자명을 다시 확인해 주세요.',
       {
         fieldErrors: {
-          businessRegistrationNumber: ['국세청 조회 결과와 일치하지 않습니다'],
-          businessStartDate: ['사업자등록증의 개업일자와 같아야 합니다'],
-          representativeName: ['사업자등록증의 대표자명과 같아야 합니다'],
+          businessRegistrationNumber: ['국세청 정보와 달라요'],
+          businessStartDate: ['사업자등록증의 개업일자를 적어 주세요'],
+          representativeName: ['사업자등록증의 대표자명을 적어 주세요'],
         },
       },
     );
@@ -436,7 +439,7 @@ export async function requestPasswordReset(input: { email: string }): Promise<Ac
 
   // 발송 한도만 사용자에게 알린다. 그 밖의 오류는 존재 여부를 유추할 수 있게 하므로 숨긴다.
   if (error && (error.code === 'over_email_send_rate_limit' || error.code === 'over_request_rate_limit')) {
-    return fail('RATE_LIMITED', '요청이 너무 많습니다. 잠시 후 다시 시도해 주세요.');
+    return fail('RATE_LIMITED', '요청이 너무 많아요. 잠시 뒤 다시 시도해 주세요.');
   }
 
   return ok(null);
@@ -451,7 +454,7 @@ export async function updatePassword(input: { password: string }): Promise<Actio
   const { data: auth } = await supabase.auth.getUser();
 
   if (!auth.user) {
-    return fail('UNAUTHENTICATED', '재설정 링크가 만료되었습니다. 메일을 다시 요청해 주세요.');
+    return fail('UNAUTHENTICATED', '재설정 링크가 만료됐어요. 메일을 다시 받아 주세요.');
   }
 
   const { error } = await supabase.auth.updateUser({ password: parsed.data.password });

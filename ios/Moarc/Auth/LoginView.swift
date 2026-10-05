@@ -93,6 +93,13 @@ struct LoginView: View {
                 .padding(20)
                 .background(Color.moarcSurface, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
 
+                HStack(spacing: 16) {
+                    Button("개인정보 처리방침") { openWeb("/privacy") }.fontWeight(.bold)
+                    Button("이용약관") { openWeb("/terms") }
+                }
+                .font(.footnote)
+                .foregroundStyle(Color.moarcMuted)
+
                 #if DEBUG
                 TestAccountsPanel(environment: model.environment) { account in
                     email = account.email

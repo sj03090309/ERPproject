@@ -134,10 +134,10 @@ test('company folder and selected split files restore the exact encrypted origin
   const missing=selected.filter(file=>file.name===filename);
   await assert.rejects(()=>openVaultBackupSelection(missing,namespace,company,password),/원본 파일이 빠졌습니다/);
   await assert.rejects(()=>openVaultFolderBackup(reader,randomUUID(),password),/다른 기업/);
-  await assert.rejects(()=>openVaultFolderBackup(reader,company,'wrong-long-passphrase-2026!'),/암구문/);
+  await assert.rejects(()=>openVaultFolderBackup(reader,company,'wrong-long-passphrase-2026!'),/장부 비밀번호가 맞지 않거나/);
   const objectName=companyObjectFilename(namespace,bundle.envelope.keyId,original.hash);
   files.set(objectName,JSON.stringify({...bundle.objects[0],ciphertext:'AAAA'+bundle.objects[0].ciphertext.slice(4)}));
-  await assert.rejects(()=>openVaultFolderBackup(reader,company,password),/백업이 손상/);
+  await assert.rejects(()=>openVaultFolderBackup(reader,company,password),/백업 파일이 손상/);
   assert.deepEqual((await openStoredVault(namespace,company,password)).data.documents,[original]);
   const target=`${company}:${randomUUID()}`;
   const restored=await saveStoredVault(target,saved.vault.data,saved.vault,null,{rewriteObjects:true,skipMirror:true,minimumRevision:saved.vault.envelope.revision+1});

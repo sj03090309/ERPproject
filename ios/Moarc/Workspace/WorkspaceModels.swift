@@ -64,16 +64,16 @@ enum DecisionReason: String, CaseIterable, Sendable, Identifiable {
     var decision: Decision.Kind { self == .accepted ? .confirmed : .disputed }
     var label: String {
         switch self {
-        case .accepted: "거래 사실 확인"
-        case .amount: "금액 이의"
-        case .date: "날짜 이의"
-        case .notReceived: "미수령"
-        case .other: "기타 이의"
+        case .accepted: "맞아요"
+        case .amount: "금액이 달라요"
+        case .date: "날짜가 달라요"
+        case .notReceived: "물건을 받지 못했어요"
+        case .other: "다른 문제가 있어요"
         }
     }
 
     static func label(for code: String) -> String {
-        DecisionReason(rawValue: code)?.label ?? "기타"
+        DecisionReason(rawValue: code)?.label ?? "다른 문제가 있어요"
     }
 }
 

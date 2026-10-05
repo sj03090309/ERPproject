@@ -18,7 +18,7 @@ const starts = (bytes:Uint8Array, signature:number[]) => signature.every((value,
 export function checkDocumentName(name:string):string {
   // Keep the exact original filename; reject ambiguous/control/path names.
   if(name.length>255 || /[\p{Cc}\p{Cf}\\/:]/u.test(name) || name.trim()!==name) {
-    throw new Error('파일명에 사용할 수 없는 문자가 있습니다. 파일명을 바꾼 뒤 추가해 주세요.');
+    throw new Error('파일 이름에 쓸 수 없는 글자가 있어요. 이름을 바꾼 뒤 올려 주세요.');
   }
   const extension=name.split('.').at(-1)?.toLowerCase()??'';
   if(!Object.hasOwn(mime,extension))throw new Error('지원하지 않는 파일입니다. PDF·엑셀·한글·워드·PNG/JPG 파일을 선택해 주세요.');
@@ -45,8 +45,8 @@ function packageNames(bytes:Uint8Array):Set<string> {
 
 export function inspectDocument(name:string,bytes:Uint8Array):{type:string;format:string} {
   const extension=checkDocumentName(name);
-  if(!bytes.length)throw new Error('빈 파일은 보관할 수 없습니다.');
-  if(bytes.length>MAX_FILE_BYTES)throw new Error('파일은 10MB까지 보관할 수 있습니다.');
+  if(!bytes.length)throw new Error('빈 파일은 올릴 수 없어요.');
+  if(bytes.length>MAX_FILE_BYTES)throw new Error('파일은 10MB까지 올릴 수 있어요.');
   let matches=false;
   try {
     if(extension==='csv')matches=!/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/.test(new TextDecoder('utf-8',{fatal:true}).decode(bytes));
@@ -68,7 +68,7 @@ export function inspectDocument(name:string,bytes:Uint8Array):{type:string;forma
           && names.has(extension==='xlsx'?'xl/workbook.xml':'word/document.xml');
     }
   } catch { matches=false; }
-  if(!matches)throw new Error('파일 확장자와 기본 형식이 맞지 않거나 지원 범위를 벗어났습니다. 원래 문서 프로그램에서 파일을 확인해 주세요.');
+  if(!matches)throw new Error('이 파일은 올릴 수 없어요. PDF·엑셀·한글·워드·사진 파일인지 확인해 주세요.');
   return {type:mime[extension],format:extension.toUpperCase()};
 }
 

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import 'fake-indexeddb/auto';
 import { daysBetween, seoulDay, shiftDay } from '../lib/security/analytics.ts';
-import { deliveryListCsv } from '../lib/security/delivery-export.ts';
+import { confirmationRequestText, deliveryListCsv } from '../lib/security/delivery-export.ts';
 import { isValidBusinessRegistrationNumber } from '../lib/business-number.ts';
 import { createVault, loadEnvelope, openStoredVault, readAttachment, saveStoredVault, VAULT_ACTIVITY_LIMIT } from '../lib/local/vault.ts';
 import { pdfBytes } from './helpers/documents.mjs';
@@ -38,10 +38,26 @@ test('거래 목록 CSV: 엑셀용 BOM, 서버 최소정보만, 수식으로 실
   assert.ok(csv.startsWith('﻿거래번호,구분,'));
   const lines = csv.slice(1).trimEnd().split('\r\n');
   assert.equal(lines.length, 3);
-  assert.ok(lines[1].includes(',매출,8881112222,9992223331,1234.5000,2026-09-20,2026-10-20,최초,이의 제기,'));
+  assert.ok(lines[1].includes(',매출,8881112222,9992223331,1234.5000,2026-09-20,2026-10-20,처음,문제 있음,'));
   assert.ok(lines[1].includes(`"'=HYPERLINK(""x"")"`), '알 수 없는 사유 코드도 수식으로 실행되지 않는다');
-  assert.ok(lines[2].includes(',매입,') && lines[2].includes(',정정,확인 대기,,,0'));
+  assert.ok(lines[2].includes(',매입,') && lines[2].includes(',고침,확인 전,,,0'));
   for (const hash of [event.document_hash, event.event_hash]) assert.ok(!csv.includes(hash), '목록 CSV 에는 검증용 해시를 넣지 않는다');
+});
+
+test('확인 요청 문구: 서버 최소정보와 확인 화면 주소만 담는다 (iOS 와 같은 문구)', () => {
+  const event = {
+    id: randomUUID(), supplier_id: randomUUID(), buyer_id: randomUUID(), supplier_number: '8881112222', buyer_number: '9992223331',
+    amount: '1234567.5000', delivered_on: '2026-09-05', due_on: '2026-10-05', previous_id: null, reason_code: 'initial',
+    document_hash: 'a'.repeat(64), evidence_hashes: ['b'.repeat(64)], created_by: randomUUID(), created_at: '2026-09-05T00:00:00Z', event_hash: 'c'.repeat(64),
+  };
+  const text = confirmationRequestText(event, '(주)한빛정밀', 'https://napum-erp.vercel.app');
+  assert.equal(text, [
+    '[모아크] (주)한빛정밀(888-11-12222)에서 보낸 납품 기록을 확인해 주세요.',
+    '2026년 9월 5일 납품 · 1,234,567.5원',
+    'https://napum-erp.vercel.app/deliveries?confirmation=pending',
+    '로그인한 뒤 ‘거래 확인’에서 맞는지 눌러 주세요.',
+  ].join('\n'));
+  for (const hidden of [event.id, event.buyer_number, event.document_hash, event.created_by]) assert.ok(!text.includes(hidden));
 });
 
 test('보관함 저장: 새 원본만 검증해 봉인하고, 작업 기록 상한을 넘기면 저장을 거부한다', async () => {

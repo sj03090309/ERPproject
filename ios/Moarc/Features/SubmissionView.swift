@@ -122,7 +122,7 @@ struct SubmissionView: View {
         .listStyle(.insetGrouped)
         .scrollContentBackground(.hidden)
         .moarcScreen()
-        .navigationTitle("제출 자료")
+        .navigationTitle("제출 서류")
         .navigationBarTitleDisplayMode(.inline)
         .refreshable { await store.refresh() }
     }

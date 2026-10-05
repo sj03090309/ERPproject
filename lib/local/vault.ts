@@ -81,10 +81,10 @@ export function emptyVault(companyId: string): VaultData {
   return { version:1, companyId, items:[], partners:[], transactions:[], documents:[], imports:[], legacy:[], activity:[] };
 }
 async function derive(passphrase: string, salt: string): Promise<CryptoKey> {
-  if (passphrase.length < 16) throw new Error('보관함 암구문은 16자 이상이어야 합니다.');
+  if (passphrase.length < 16) throw new Error('장부 비밀번호는 16자 이상이어야 해요.');
   const base = await crypto.subtle.importKey('raw', new TextEncoder().encode(passphrase), 'PBKDF2', false, ['deriveKey']);
   const bytes = base64ToBytes(salt);
-  if (bytes.length !== 16) throw new Error('보관함 형식이 올바르지 않습니다.');
+  if (bytes.length !== 16) throw new Error('장부 파일 형식이 올바르지 않아요.');
   return crypto.subtle.deriveKey({ name:'PBKDF2', salt:buffer(bytes), iterations:600000, hash:'SHA-256' },base,
     { name:'AES-GCM', length:256 },false,['encrypt','decrypt']);
 }
@@ -114,7 +114,7 @@ export async function openVault(input: unknown, companyId: string, passphrase: s
     if (data.companyId !== companyId) throw new Error('tenant');
     await verifyAttachments(data);
     return { data,key,envelope };
-  } catch { throw new Error('암구문이 다르거나 백업이 손상되었습니다. 기존 자료는 변경되지 않았습니다.'); }
+  } catch { throw new Error('장부 비밀번호가 맞지 않거나 백업 파일이 손상됐어요. 장부는 바뀌지 않았어요.'); }
 }
 
 function referenceOf(file:Attachment):AttachmentReference{
@@ -170,7 +170,7 @@ async function decryptV2Manifest(envelopeInput:unknown,companyId:string,passphra
     const manifest=vaultManifestDataSchema.parse(JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(plain)));
     if(manifest.companyId!==companyId)throw new Error('tenant');
     return {envelope,key,manifest};
-  }catch{throw new Error('암구문이 다르거나 백업이 손상되었습니다. 기존 자료는 변경되지 않았습니다.');}
+  }catch{throw new Error('장부 비밀번호가 맞지 않거나 백업 파일이 손상됐어요. 장부는 바뀌지 않았어요.');}
 }
 async function hydrateV2(envelope:EnvelopeV2,key:CryptoKey,manifest:VaultManifestData,objectsInput:unknown,companyId:string):Promise<OpenVault>{
   try{
@@ -189,7 +189,7 @@ async function hydrateV2(envelope:EnvelopeV2,key:CryptoKey,manifest:VaultManifes
     });
     if(bytesByHash.size!==envelope.objectCount)throw new Error('count');
     return {data,key,envelope};
-  }catch{throw new Error('암구문이 다르거나 백업이 손상되었습니다. 기존 자료는 변경되지 않았습니다.');}
+  }catch{throw new Error('장부 비밀번호가 맞지 않거나 백업 파일이 손상됐어요. 장부는 바뀌지 않았어요.');}
 }
 async function openV2(envelopeInput:unknown,objectsInput:unknown,companyId:string,passphrase:string):Promise<OpenVault>{
   const {envelope,key,manifest}=await decryptV2Manifest(envelopeInput,companyId,passphrase);
@@ -210,11 +210,11 @@ export async function openVaultFolderBackup(reader:CompanyFolderBackupReader,com
   return hydrateV2(envelope,key,manifest,objects,companyId);
 }
 export async function openVaultBackupSelection(files:readonly File[],namespace:string,companyId:string,passphrase:string):Promise<OpenVault>{
-  if(!files.length)throw new Error('암호화 백업 파일을 선택해 주세요.');
+  if(!files.length)throw new Error('백업 파일을 골라 주세요.');
   if(files.length===1){
-    if(files[0].size>512*1024*1024)throw new Error('백업 파일이 너무 큽니다. 회사 폴더를 선택해 복구해 주세요.');
+    if(files[0].size>512*1024*1024)throw new Error('백업 파일이 너무 커요. ‘회사 폴더’로 가져와 주세요.');
     let parsed:unknown;
-    try{parsed=JSON.parse(await files[0].text());}catch{throw new Error('암호화 백업 파일 형식이 올바르지 않습니다.');}
+    try{parsed=JSON.parse(await files[0].text());}catch{throw new Error('백업 파일 형식이 올바르지 않아요.');}
     if(!parsed||typeof parsed!=='object'||Reflect.get(parsed,'format')!=='napum-vault-v2')return openVaultBackup(parsed,companyId,passphrase);
   }
   return openVaultFolderBackup(backupReaderFromFiles(files,namespace),companyId,passphrase);
@@ -228,7 +228,7 @@ async function database(): Promise<IDBDatabase> {
       if(!request.result.objectStoreNames.contains('mirrorQueue'))request.result.createObjectStore('mirrorQueue');
     };
     request.onsuccess=()=>resolve(request.result);
-    request.onerror=()=>reject(new Error('기기 저장소를 열 수 없습니다.'));
+    request.onerror=()=>reject(new Error('이 브라우저의 저장 공간을 열지 못했어요.'));
   });
 }
 export async function loadEnvelope(namespace: string): Promise<Envelope | undefined> {
@@ -250,7 +250,7 @@ export async function saveEnvelope(namespace: string, envelope: EnvelopeV1, expe
       store.put(envelope,namespace);
     };
     tx.oncomplete=()=>resolve();
-    tx.onabort=tx.onerror=()=>reject(new Error(conflict ? '다른 탭에서 자료가 변경되었습니다. 보관함을 다시 열어 주세요.' : '기기에 저장하지 못했습니다. 저장 공간을 확인해 주세요.'));
+    tx.onabort=tx.onerror=()=>reject(new Error(conflict ? '다른 창에서 장부가 바뀌었어요. 장부를 다시 열어 주세요.' : '이 기기에 저장하지 못했어요. 저장 공간을 확인해 주세요.'));
   }); } finally { db.close(); }
   return mirrorEnvelopeToCompanyFolder(namespace,envelope);
 }
@@ -296,7 +296,7 @@ async function readStoredObjectMap(namespace:string,keyId:string,hashes:string[]
   });}finally{db.close();}
 }
 export async function openStoredVault(namespace:string,companyId:string,passphrase:string):Promise<OpenVault>{
-  const stored=await loadEnvelope(namespace);if(!stored)throw new Error('이 기기에서 보관함을 찾지 못했습니다.');
+  const stored=await loadEnvelope(namespace);if(!stored)throw new Error('이 기기에서 장부를 찾지 못했어요.');
   if(stored.format==='napum-vault-v1')return openVault(stored,companyId,passphrase);
   return openV2(stored,await readStoredObjects(namespace,stored),companyId,passphrase);
 }
@@ -323,7 +323,7 @@ export async function saveStoredVault(namespace:string,data:VaultData,current:Pi
       cursor.onsuccess=()=>{const row=cursor.result;if(!row)return;const objectKey=String(row.primaryKey);const hash=objectKey.slice(-64);if(!objectKey.startsWith(currentPrefix)||!keep.has(hash))row.delete();row.continue();};
       vaults.put(envelope,namespace);
     };
-    tx.oncomplete=()=>resolve();tx.onabort=tx.onerror=()=>reject(new Error(conflict?'다른 탭에서 자료가 변경되었습니다. 보관함을 다시 열어 주세요.':'기기에 저장하지 못했습니다. 저장 공간을 확인해 주세요.'));
+    tx.oncomplete=()=>resolve();tx.onabort=tx.onerror=()=>reject(new Error(conflict?'다른 창에서 장부가 바뀌었어요. 장부를 다시 열어 주세요.':'이 기기에 저장하지 못했어요. 저장 공간을 확인해 주세요.'));
   });}finally{db.close();}
   const objects=[...existing.values(),...created];
   const mirror=options.skipMirror?{state:'not_configured' as const}:await mirrorEncryptedVaultToCompanyFolder(namespace,envelope,objects,current.envelope);
@@ -338,7 +338,7 @@ export async function openVaultBackup(input:unknown,companyId:string,passphrase:
   return openVault(input,companyId,passphrase);
 }
 export async function exportVaultBackup(namespace:string):Promise<Blob>{
-  const envelope=await loadEnvelope(namespace);if(!envelope)throw new Error('백업할 보관함을 찾지 못했습니다.');
+  const envelope=await loadEnvelope(namespace);if(!envelope)throw new Error('백업할 장부가 없어요.');
   if(envelope.format==='napum-vault-v1')return new Blob([JSON.stringify(envelope)],{type:'application/json'});
   const objects=await readStoredObjects(namespace,envelope);
   const bundle:VaultBackupV2={format:'napum-vault-backup-v2',envelope,objects};
@@ -358,7 +358,7 @@ export async function retryPendingCompanyFolderMirror(namespace:string):Promise<
 }
 export async function readAttachment(file: File): Promise<Attachment> {
   checkDocumentName(file.name);
-  if (file.size > MAX_FILE_BYTES) throw new Error('파일은 10MB까지 보관할 수 있습니다.');
+  if (file.size > MAX_FILE_BYTES) throw new Error('파일은 10MB까지 올릴 수 있어요.');
   const bytes = new Uint8Array(await file.arrayBuffer());
   const detected=inspectDocument(file.name,bytes);
   return { id:crypto.randomUUID(),name:file.name,...detected,size:bytes.length,registeredAt:new Date().toISOString(),
@@ -366,8 +366,8 @@ export async function readAttachment(file: File): Promise<Attachment> {
 }
 /** Validate the whole batch before the caller commits anything to storage. */
 export async function readAttachments(files:File[]):Promise<Attachment[]> {
-  if(!files.length||files.length>MAX_BATCH_FILES)throw new Error('파일을 1개 이상, 최대 20개 선택해 주세요.');
-  if(files.reduce((sum,file)=>sum+file.size,0)>40*1024*1024)throw new Error('한 번에 추가할 파일의 합계는 40MB까지입니다.');
+  if(!files.length||files.length>MAX_BATCH_FILES)throw new Error('파일을 1개에서 20개까지 골라 주세요.');
+  if(files.reduce((sum,file)=>sum+file.size,0)>40*1024*1024)throw new Error('한 번에 올리는 파일은 합쳐서 40MB까지예요.');
   const result:Attachment[]=[];
   for(const file of files)result.push(await readAttachment(file));
   return result;
@@ -380,7 +380,7 @@ export function mergeAttachments(existing:Attachment[],incoming:Attachment[]):At
 export async function verifiedAttachmentBytes(file:Attachment):Promise<Uint8Array> {
   const bytes=base64ToBytes(file.bytes);
   if((file.size!==undefined&&bytes.length!==file.size)||await sha256Hex(bytes)!==file.hash) {
-    throw new Error('저장한 원본과 일치하지 않습니다. 내려받기를 중단했습니다. 검증된 백업에서 복구해 주세요.');
+    throw new Error('저장할 때와 다른 파일이라 내려받지 않았어요. 백업 파일에서 장부를 다시 가져와 주세요.');
   }
   return bytes;
 }
@@ -393,9 +393,9 @@ export async function matchesOriginal(attachment:Attachment,file:File):Promise<b
 export async function publicRecord(data: VaultData, tx: LocalTransaction): Promise<PublicRecord> {
   if(tx.kind!=='outbound')throw new Error('출고 거래만 서버에 등록합니다.');
   const partner=data.partners.find(p=>p.id===tx.partnerId);
-  if (!partner) throw new Error('거래처를 찾을 수 없습니다.');
+  if (!partner) throw new Error('거래처를 찾지 못했어요.');
   const item=data.items.find(i=>i.id===tx.itemId);
-  if (!item) throw new Error('품목을 찾을 수 없습니다.');
+  if (!item) throw new Error('품목을 찾지 못했어요.');
   // Stable key order, full local context, random nonce: small price spaces cannot
   // be brute-forced from the public commitment. published is intentionally omitted.
   const commitment=JSON.stringify({ version:1,companyId:data.companyId,id:tx.id,nonce:tx.nonce,

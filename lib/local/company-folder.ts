@@ -116,7 +116,7 @@ export function backupReaderFromDirectory(handle: Pick<FileSystemDirectoryHandle
     try { file = await (await handle.getFileHandle(filename, { create: false })).getFile(); }
     catch (error) {
       if (error instanceof DOMException && error.name === 'NotFoundError') throw new Error(`회사 폴더에 필요한 암호화 백업 파일이 없습니다: ${filename}`);
-      throw new Error('회사 폴더 파일을 읽을 수 없습니다. 폴더 접근 권한을 확인해 주세요.');
+      throw new Error('회사 폴더의 파일을 읽지 못했어요. 폴더 권한을 확인해 주세요.');
     }
     return parseBackupFile(file, limit);
   }
@@ -129,12 +129,12 @@ export function backupReaderFromDirectory(handle: Pick<FileSystemDirectoryHandle
 export async function pickCompanyFolderBackup(namespace: string): Promise<CompanyFolderBackupReader> {
   requireNamespace(namespace);
   const picker = (window as DirectoryPickerWindow).showDirectoryPicker;
-  if (!picker) throw new Error('이 브라우저는 폴더 선택을 지원하지 않습니다. 백업 파일을 선택해 복구해 주세요.');
+  if (!picker) throw new Error('이 브라우저는 폴더 고르기를 지원하지 않아요. ‘백업 파일’로 가져와 주세요.');
   // Call the picker directly from the user's click or form submission.
   let handle: FileSystemDirectoryHandle;
   try { handle = await picker({ id: 'napum-company-vault-restore', mode: 'read' }); }
   catch (error) {
-    if (error instanceof DOMException && error.name === 'AbortError') throw new Error('회사 폴더 선택을 취소했습니다.');
+    if (error instanceof DOMException && error.name === 'AbortError') throw new Error('폴더 고르기를 취소했어요.');
     throw error;
   }
   return backupReaderFromDirectory(handle, namespace);
@@ -268,10 +268,10 @@ async function guardFolderRevision(
   catch { throw new Error('회사 폴더의 기존 백업을 읽을 수 없어 덮어쓰지 않았습니다.'); }
   const details = envelopeDetails(previous);
   if (Reflect.get(previous as object, 'companyId') !== Reflect.get(envelope as object, 'companyId')) {
-    throw new Error('회사 폴더에 다른 기업의 백업이 있어 저장하지 않았습니다.');
+    throw new Error('회사 폴더에 다른 회사의 백업이 있어서 저장하지 않았어요.');
   }
   if (details.revision >= revision) {
-    throw new Error('회사 폴더에 같거나 더 최신 백업이 있어 덮어쓰지 않았습니다. 기존 백업을 먼저 복구·확인해 주세요.');
+    throw new Error('회사 폴더에 같거나 더 최신 백업이 있어서 덮어쓰지 않았어요. 그 백업을 먼저 확인해 주세요.');
   }
   if (!expectedHash || await sha256Hex(new TextEncoder().encode(current)) !== expectedHash) {
     throw new Error('회사 폴더 백업이 다른 기기에서 변경됐거나 이어지는 사본인지 확인할 수 없습니다. 덮어쓰지 않았습니다. 별도의 빈 폴더에 백업해 주세요.');
@@ -329,16 +329,16 @@ export async function getCompanyFolderStatus(namespace: string): Promise<Company
   const connection = await readConnection(namespace);
   if (!connection) return { supported: true, connected: false, permission: 'prompt' };
   try { return statusOf(connection, await permission(connection.handle, false)); }
-  catch { return statusOf({ ...connection, lastError: '폴더 권한을 확인하지 못했습니다.' }, 'prompt'); }
+  catch { return statusOf({ ...connection, lastError: '폴더 권한을 확인하지 못했어요.' }, 'prompt'); }
 }
 
 export async function connectCompanyFolder(namespace: string, envelope?: unknown, objects?:unknown[]): Promise<CompanyFolderStatus> {
   requireNamespace(namespace);
   const picker = (window as DirectoryPickerWindow).showDirectoryPicker;
-  if (!picker) throw new Error('이 브라우저는 회사 폴더 연결을 지원하지 않습니다. 암호화 백업 파일을 이용해 주세요.');
+  if (!picker) throw new Error('이 브라우저는 회사 폴더 연결을 지원하지 않아요. 백업 파일을 받아 두세요.');
   const handle = await picker({ id: 'napum-company-vault', mode: 'readwrite' });
   const currentPermission = await permission(handle, true);
-  if (currentPermission !== 'granted') throw new Error('선택한 회사 폴더에 저장할 권한이 필요합니다.');
+  if (currentPermission !== 'granted') throw new Error('고른 폴더에 저장하려면 권한을 허용해 주세요.');
   const connection: StoredConnection = {
     namespace, handle, folderName: handle.name, filename: companyBackupFilename(namespace),
   };
@@ -350,7 +350,7 @@ export async function authorizeCompanyFolder(namespace: string, envelope?: unkno
   const connection = await readConnection(namespace);
   if (!connection) return connectCompanyFolder(namespace, envelope);
   const currentPermission = await permission(connection.handle, true);
-  if (currentPermission !== 'granted') throw new Error('회사 폴더 저장 권한이 허용되지 않았습니다.');
+  if (currentPermission !== 'granted') throw new Error('폴더 저장 권한을 허용하지 않았어요.');
   return envelope === undefined ? statusOf(connection, currentPermission) : writeConnectionEnvelope(connection, envelope, objects);
 }
 
@@ -369,7 +369,7 @@ export async function mirrorEnvelopeToCompanyFolder(namespace: string, envelope:
     if (currentPermission !== 'granted') return { state: 'permission_required', status: statusOf(connection, currentPermission) };
     return { state: 'saved', status: await writeConnectionEnvelope(connection, envelope) };
   } catch (error) {
-    const failed = { ...connection, lastError: error instanceof Error ? error.message.slice(0, 300) : '회사 폴더에 저장하지 못했습니다.' };
+    const failed = { ...connection, lastError: error instanceof Error ? error.message.slice(0, 300) : '회사 폴더에 저장하지 못했어요.' };
     try { await writeConnection(failed); } catch { /* Preserve the original local save even if status recording fails. */ }
     return { state: 'failed', status: statusOf(failed, 'prompt') };
   }
@@ -385,7 +385,7 @@ export async function mirrorEncryptedVaultToCompanyFolder(namespace:string,envel
     if(currentPermission!=='granted')return {state:'permission_required',status:statusOf(connection,currentPermission)};
     return {state:'saved',status:await writeConnectionEnvelope(connection,envelope,objects,previousEnvelope)};
   }catch(error){
-    const failed={...connection,lastError:error instanceof Error?error.message.slice(0,300):'회사 폴더에 저장하지 못했습니다.'};
+    const failed={...connection,lastError:error instanceof Error?error.message.slice(0,300):'회사 폴더에 저장하지 못했어요.'};
     try{await writeConnection(failed);}catch{/* Preserve the original local save even if status recording fails. */}
     return {state:'failed',status:statusOf(failed,'prompt')};
   }

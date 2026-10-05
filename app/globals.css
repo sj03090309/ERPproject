@@ -182,7 +182,6 @@ body {
   font-variant-numeric: tabular-nums;
 }
 
-.readiness-details > summary { min-height: 36px; padding-block: 7px; }
 
 /* Same-page navigation, not tabs: keep native links, history and keyboard use. */
 html:has(.platform-admin) { scroll-behavior: auto; }
@@ -305,7 +304,6 @@ button {
 }
 
 .ui-card,
-.ui-stat,
 .ui-table {
   transition:
     border-color var(--motion-fast) var(--ease-standard),

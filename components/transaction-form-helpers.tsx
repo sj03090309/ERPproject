@@ -21,7 +21,7 @@ function formOf(node: HTMLElement | null): HTMLFormElement | null {
  */
 export function AmountPreview() {
   const ref = useRef<HTMLParagraphElement>(null);
-  const [text, setText] = useState('수량과 단가를 입력하면 금액을 계산합니다.');
+  const [text, setText] = useState('수량과 단가를 넣으면 계산해 드려요.');
   useEffect(() => {
     const form = formOf(ref.current);
     if (!form) return;
@@ -33,9 +33,9 @@ export function AmountPreview() {
       if (value('reasonCode') === 'cancellation') { setText('0원 (취소 기록)'); return; }
       const quantity = value('quantity');
       const price = value('unitPrice');
-      if (!quantity || !price) { setText('수량과 단가를 입력하면 금액을 계산합니다.'); return; }
+      if (!quantity || !price) { setText('수량과 단가를 넣으면 계산해 드려요.'); return; }
       try { setText(formatRecordAmount(multiplyMoney(quantity, price))); }
-      catch { setText('수량과 단가는 숫자로, 소수점 4자리까지 입력해 주세요.'); }
+      catch { setText('숫자로, 소수점 4자리까지 넣어 주세요.'); }
     };
     // reset 은 값이 바뀌기 전에 발생하므로 다음 틱에 다시 읽는다.
     const reset = () => { setTimeout(update, 0); };
