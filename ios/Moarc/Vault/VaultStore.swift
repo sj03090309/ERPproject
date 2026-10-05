@@ -20,6 +20,14 @@ actor VaultStore {
             case .v2(let envelope): envelope.revision
             }
         }
+
+        /// 백업 기준값: 같은 키·같은 변경번호면 같은 장부 상태다.
+        var backupMarker: String {
+            switch self {
+            case .v1(let envelope): "v1:\(envelope.revision)"
+            case .v2(let envelope): "\(envelope.keyId):\(envelope.revision)"
+            }
+        }
     }
 
     enum Failure: LocalizedError {

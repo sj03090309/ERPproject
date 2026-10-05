@@ -5,6 +5,7 @@ import SwiftUI
 struct HomeView: View {
     @Environment(AppModel.self) private var model
     @Environment(WorkspaceStore.self) private var store
+    @Environment(VaultSession.self) private var vault
     let profile: SessionProfile
     @Binding var selection: MainView.Tab
 
@@ -12,6 +13,22 @@ struct HomeView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
                 header
+                // 장부가 이 기기에만 있고 백업 뒤 바뀌었으면 한 줄로 알린다(웹 BackupReminder).
+                if vault.backupOutdated && (vault.presence == .present || vault.presence == .presentLegacy) {
+                    Button { selection = .settings } label: {
+                        HStack(spacing: 8) {
+                            Image(systemName: "externaldrive.badge.exclamationmark").foregroundStyle(Color.moarcWarn)
+                            Text("장부를 백업하지 않았거나 백업한 뒤 바뀌었어요. 기기를 잃어버리면 되찾을 수 없어요.")
+                                .font(.footnote).foregroundStyle(Color.moarcInk).multilineTextAlignment(.leading)
+                            Spacer(minLength: 4)
+                            Text("백업하기").font(.footnote.weight(.semibold)).foregroundStyle(Color.moarcAccent)
+                        }
+                        .padding(12)
+                        .background(Color.moarcSurface, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityIdentifier("home.backupReminder")
+                }
                 if let state = store.state {
                     content(state)
                 } else if store.phase == .error {

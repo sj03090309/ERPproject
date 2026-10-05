@@ -73,6 +73,9 @@ final class VaultSession {
     private(set) var biometricsEnabled = false
     /// 마지막 저장이 이 기기에만 있다는 안내 등
     var notice: String?
+    /// 백업 파일을 한 번도 만들지 않았거나 만든 뒤 장부가 바뀌었는가. 홈에서 백업을 권한다(웹 BackupReminder).
+    /// 공유 시트는 파일을 실제로 저장했는지 알려 주지 않으므로 '백업 파일을 만든 때'의 키·변경번호를 기준으로 한다.
+    private(set) var backupOutdated = false
 
     @ObservationIgnored private var store: VaultStore?
     @ObservationIgnored private var workspace: WorkspaceClient?
@@ -101,7 +104,9 @@ final class VaultSession {
         guard let store else { return }
         presence = .checking
         do {
-            switch try await store.loadEnvelope() {
+            let stored = try await store.loadEnvelope()
+            updateBackupState(stored)
+            switch stored {
             case .v2(let envelope)?:
                 presence = .present
                 biometricsEnabled = Keychain.exists(service: Self.biometricService, account: biometricAccount(keyId: envelope.keyId))
@@ -115,6 +120,21 @@ final class VaultSession {
         } catch {
             presence = .error
         }
+    }
+
+    private var backupMarkerKey: String? {
+        namespace.map { "moarc.vault.backup." + VaultCrypto.sha256Hex("napum-vault-namespace:\($0)") }
+    }
+
+    private func updateBackupState(_ stored: VaultStore.StoredEnvelope?) {
+        guard let stored, let key = backupMarkerKey else { backupOutdated = false; return }
+        backupOutdated = UserDefaults.standard.string(forKey: key) != stored.backupMarker
+    }
+
+    private func recordBackup(_ stored: VaultStore.StoredEnvelope?) {
+        guard let stored, let key = backupMarkerKey else { return }
+        UserDefaults.standard.set(stored.backupMarker, forKey: key)
+        backupOutdated = false
     }
 
     // MARK: 잠금 · 활동
@@ -158,6 +178,7 @@ final class VaultSession {
             return OpenedVault(manifest: manifest, key: key, envelope: try VaultEngine.sealManifest(manifest, key: key, salt: salt, revision: 0))
         }.value
         try await store.commit(envelope: vault.envelope, newObjects: [], keep: [], expectedRevision: nil)
+        updateBackupState(.v2(vault.envelope))
         presence = .present
         notice = "새 보관함은 이 기기에만 저장됐습니다. 설정에서 암호화 백업 파일을 만들어 별도 위치에 보관해 주세요."
         guard gen == generation else { return }
@@ -193,6 +214,7 @@ final class VaultSession {
             }.value
             try await store.commit(envelope: migrated.0.envelope, newObjects: migrated.1, keep: migrated.0.manifest.referencedHashes,
                                    expectedRevision: envelope.revision)
+            updateBackupState(.v2(migrated.0.envelope))
             presence = .present
             notice = "기존 보관함을 원본 분리 저장 방식으로 안전하게 전환했습니다."
             guard gen == generation else { return }
@@ -230,6 +252,8 @@ final class VaultSession {
         }.value
         try await store.commit(envelope: restored.0.envelope, newObjects: restored.1, keep: restored.0.manifest.referencedHashes,
                                expectedRevision: stored?.revision)
+        // 방금 복구에 쓴 백업 파일이 같은 내용을 담고 있으므로 백업된 상태로 본다.
+        recordBackup(.v2(restored.0.envelope))
         // 키가 바뀌었을 수 있으므로 이전 Face ID 잠금 해제 항목을 지운다.
         Keychain.delete(service: Self.biometricService)
         biometricsEnabled = false
@@ -251,6 +275,7 @@ final class VaultSession {
             throw AppError.message("보관함이 잠겼거나 변경되었습니다. 다시 열어 주세요.")
         }
         let rekeyed = try await Self.rekey(store: store, companyId: companyId, vault: latest, current: current, next: next)
+        updateBackupState(.v2(rekeyed.envelope)) // 예전 백업은 예전 암구문으로만 열린다.
         // Face ID 항목은 예전 키를 담고 있으므로 지운다. 다시 켜면 새 키로 저장한다.
         Keychain.delete(service: Self.biometricService)
         biometricsEnabled = false
@@ -555,6 +580,7 @@ final class VaultSession {
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         let url = directory.appending(path: "납품장부-암호화백업-\(CalendarDay.today()).json")
         try await store.exportBackup(to: url)
+        recordBackup(try await store.loadEnvelope())
         return url
     }
 
@@ -575,6 +601,8 @@ final class VaultSession {
         let (store, _, _) = try context()
         lock()
         try await store.removeAll()
+        if let key = backupMarkerKey { UserDefaults.standard.removeObject(forKey: key) }
+        backupOutdated = false
         Keychain.delete(service: Self.biometricService)
         biometricsEnabled = false
         presence = .missing
@@ -629,6 +657,7 @@ final class VaultSession {
             return (try VaultEngine.sealManifest(manifest, key: key, salt: salt, revision: revision), objects)
         }.value
         try await store.commit(envelope: sealed.0, newObjects: sealed.1, keep: manifest.referencedHashes, expectedRevision: latest.envelope.revision)
+        updateBackupState(.v2(sealed.0))
         guard gen == generation else { throw AppError.message("보관함이 잠겼습니다. 저장은 완료되었습니다. 다시 열어 확인해 주세요.") }
         opened = OpenedVault(manifest: manifest, key: key, envelope: sealed.0)
         lastActivity = Date()
