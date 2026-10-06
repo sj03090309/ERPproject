@@ -31,6 +31,10 @@ final class AppModel {
     var signInNotice: String?
     /// 로컬 테스트 서버에서만: 추가 인증을 생략한 세션
     private(set) var mfaBypassedForTest = false
+    /// 운영자가 올린 서비스 공지(점검·장애·긴급 중지 안내). 닫으면 앱을 다시 켤 때까지 같은 공지는 숨긴다.
+    private(set) var serviceNotice: ServiceNotice?
+    private var dismissedNoticeID: Int?
+    private var noticeCheckedAt: Date?
 
     let environment: AppEnvironment?
     let sessions: SessionStore?
@@ -102,6 +106,23 @@ final class AppModel {
     func completeMfa(with session: AuthSession) async {
         await sessions?.replace(with: session)
         await resolve()
+    }
+
+    // MARK: 서비스 공지
+
+    /// 앱을 켤 때·다시 앞으로 올 때·화면 판정이 바뀔 때 부른다. 1분 안에는 다시 묻지 않는다(force 제외).
+    /// 실패하면 지금 보이는 공지를 그대로 둔다. 공지는 부가 안내라 실패가 다른 화면을 막지 않는다.
+    func refreshServiceNotice(force: Bool = false) async {
+        guard let auth else { return }
+        if !force, let checked = noticeCheckedAt, Date().timeIntervalSince(checked) < 60 { return }
+        noticeCheckedAt = Date()
+        guard let data = try? await auth.publicRPC("platform_notice") else { return }
+        serviceNotice = ServiceNotice.visible(ServiceNotice.parse(data), dismissedID: dismissedNoticeID)
+    }
+
+    func dismissServiceNotice() {
+        dismissedNoticeID = serviceNotice?.id
+        serviceNotice = nil
     }
 
     // MARK: 판정

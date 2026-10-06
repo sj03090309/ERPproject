@@ -31,6 +31,12 @@ struct RootView: View {
         ZStack {
             content
                 .transition(.opacity)
+                .safeAreaInset(edge: .top, spacing: 0) {
+                    if showsNotice, let notice = model.serviceNotice {
+                        ServiceNoticeBanner(notice: notice) { model.dismissServiceNotice() }
+                            .transition(.move(edge: .top).combined(with: .opacity))
+                    }
+                }
             // 앱 전환기 스냅샷에 거래 정보가 남지 않게 가린다.
             if scenePhase != .active {
                 PrivacyCover().transition(.opacity)
@@ -42,6 +48,11 @@ struct RootView: View {
             vault.activity()
         })
         .task { await model.start() }
+        .task { await model.refreshServiceNotice(force: true) }
+        .onChange(of: phaseKey) { _, key in
+            // 중지 화면으로 바뀌면 이유(전체 긴급 중지 안내)를 바로 다시 확인한다.
+            Task { await model.refreshServiceNotice(force: key == "blocked-suspended") }
+        }
         .onChange(of: scenePhase) { _, phase in
             switch phase {
             case .background:
@@ -50,6 +61,7 @@ struct RootView: View {
                 VaultSession.clearDecryptedPreviews()
             case .active:
                 model.sessionGuard.resumed()
+                Task { await model.refreshServiceNotice() }
             default:
                 break
             }
@@ -75,6 +87,14 @@ struct RootView: View {
         case .ready(let profile):
             MainView(profile: profile)
                 .id(profile.vaultNamespace)
+        }
+    }
+
+    /// 설정 오류·시작 화면에는 띄우지 않는다.
+    private var showsNotice: Bool {
+        switch model.phase {
+        case .launching, .configurationError: false
+        default: true
         }
     }
 

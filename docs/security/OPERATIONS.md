@@ -32,7 +32,7 @@
 2. 운영자 PC에서 확인만 실행한다. 서비스 역할 키는 이 실행 동안만 환경변수로 쓰고 저장소·앱·CI에 넣지 않는다.
    `SUPABASE_URL=… SUPABASE_SERVICE_ROLE_KEY=… npm run admin:recover-account -- --email <회원 이메일> --reference <문의·사건번호>`
 3. 대상(가린 값)과 인증 수단 수를 확인한 뒤 `--apply --identity-verified`를 붙여 실행한다. 탈취가 의심되면 `--send-password-reset https://<서비스>/auth/confirm?next=/reset-password`도 붙인다.
-4. 명령은 인증 수단을 지우고, 그 회원의 기존 로그인을 끊고, `platform.member_mfa_reset` 감사 기록을 남긴다(관리자 화면 ‘최근 운영자 조치’에 ‘운영 CLI’로 보인다). 회원은 다음 로그인 때 인증 앱을 새로 등록한다.
+4. 명령은 인증 수단을 지우고, 그 회원의 기존 로그인을 끊고(인증 서버 세션 삭제 + 앱 접근 차단 기록, 0068), `platform.member_mfa_reset` 감사 기록을 남긴다(관리자 화면 ‘최근 운영자 조치’에 ‘운영 CLI’로 보인다). 회원은 다음 로그인 때 인증 앱을 새로 등록한다.
 5. 명령 자체가 실제 인증 서버에서 동작하는지는 테스트 프로젝트에서 `npm run admin:verify-recovery` 로 확인한다(검증용 회원 `recovery-check@erp.test` 하나만 쓰고, 앱에서는 늘 중지 상태다).
 6. 플랫폼 운영자 계정은 이 명령으로 복구하지 않는다. 운영자 MFA 분실은 다른 운영자가 접근을 중지하고 `admin:bootstrap` 절차로 다시 등록한다.
 

@@ -230,6 +230,15 @@ const adapter = createServer((req, res) => {
       reply(res, 400, { code: 'validation_failed', message: 'unsupported grant' }); return;
     }
     if (path === '/auth/v1/recover' && req.method === 'POST') { reply(res, 200, {}); return; }
+    // 서비스 공지(0065 platform_notice): 로그인 없이 apikey 만으로 부른다. 실제 Supabase 처럼
+    // publishable 키를 Authorization: Bearer 로 보내면 거절한다. MOARC_STACK_NOTICE 로 화면 확인용 공지를 띄울 수 있다.
+    if (path === '/rest/v1/rpc/platform_notice' && req.method === 'POST') {
+      const bearer = req.headers.authorization;
+      if (bearer && (bearer.startsWith('Bearer sb_') || bearer === `Bearer ${PUBLISHABLE_KEY}`)) { reply(res, 401, { code: 'PGRST301', message: 'Expected a JWT' }); return; }
+      const message = process.env.MOARC_STACK_NOTICE?.trim();
+      reply(res, 200, message ? { id: 1, message, tone: process.env.MOARC_STACK_NOTICE_TONE === 'info' ? 'info' : 'warning', startsAt: new Date().toISOString(), endsAt: null } : null);
+      return;
+    }
     if (!user) { reply(res, 401, { code: 'no_authorization', message: 'not authenticated' }); return; }
     if (path === '/auth/v1/user' && req.method === 'GET') { reply(res, 200, publicUser(user)); return; }
     if (path === '/auth/v1/logout' && req.method === 'POST') { reply(res, 204, {}); return; }

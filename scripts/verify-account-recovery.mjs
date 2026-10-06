@@ -147,6 +147,8 @@ try {
   check('인증 서버: 인증 수단 0개', (after.data?.factors ?? []).length === 0);
   const refresh = await user.auth.refreshSession({ refresh_token: beforeRefresh });
   check('인증 서버: 이전 로그인 갱신 불가', Boolean(refresh.error), refresh.error?.message ?? '갱신됨');
+  const { rows: [{ n: liveSessions }] } = await db.query('select count(*)::int n from auth.sessions where user_id=$1', [fixture.id]);
+  check('인증 서버: 남은 로그인 세션 0개', liveSessions === 0, `${liveSessions}개`);
   const { rows: [{ n: cutsAfter }] } = await db.query('select count(*)::int n from app.session_access_cutoffs where user_id=$1', [fixture.id]);
   check('DB: 로그인 끊기 기록 1건 추가', cutsAfter === cutsBefore + 1);
   const { rows: [event] } = await db.query("select metadata from app.security_events where action='platform.member_mfa_reset' and resource_id=$1 order by id desc limit 1", [fixture.id]);

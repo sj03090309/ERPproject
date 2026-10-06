@@ -55,6 +55,11 @@ const POSTCHECKS = {
     and app.mask_email('alice.kim@hanbit.co.kr')='a******@h*****.co.kr'
     and position('platform.member_revealed' in p.prosrc)>0 ok
     from pg_proc p where p.oid='app.platform_usage_snapshot()'::regprocedure`,
+  '0068': `select position('delete from auth.sessions' in p.prosrc)>0
+    and has_function_privilege('service_role','public.platform_ops_account_recovery(uuid,text,integer,boolean,boolean)','execute')
+    and not has_function_privilege('authenticated','public.platform_ops_account_recovery(uuid,text,integer,boolean,boolean)','execute')
+    and not has_function_privilege('anon','public.platform_ops_account_recovery(uuid,text,integer,boolean,boolean)','execute') ok
+    from pg_proc p where p.oid='public.platform_ops_account_recovery(uuid,text,integer,boolean,boolean)'::regprocedure`,
 };
 
 const root = fileURLToPath(new URL('../', import.meta.url));

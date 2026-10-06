@@ -81,11 +81,21 @@ test('회원 목록은 가린 값만, 원문은 사유·번호를 남긴 한 명
     const preview = await value("select public.platform_ops_account_recovery($1,'cs-2001',0,false,false)", [alice]);
     assert.deepEqual(preview, { userId: alice, email: 'a******@h*****.co.kr', companyName: '(주)한***' });
     await assert.rejects(() => db.query("select public.platform_ops_account_recovery($1,'CS-2001',1,false,true)", [operator]), (e) => e.code === '22023', 'operators are not customer members');
+    await db.exec('reset role');
+    const aliceSessions = [randomUUID(), randomUUID()];
+    await db.query('insert into auth.sessions(id,user_id) values($1,$3),($2,$3)', [...aliceSessions, alice]);
+    await db.query("select set_config('request.jwt.claims',$1,false)", [JSON.stringify({ role: 'service_role' })]);
+    await db.exec('set role service_role');
     const recovered = await value("select public.platform_ops_account_recovery($1,'cs-2001',1,true,true)", [alice]);
     assert.equal(recovered.userId, alice);
+    assert.ok(recovered.authSessionsEnded >= 2, 'every Auth session of the member is ended');
+    await db.exec('reset role');
+    assert.equal((await db.query('select count(*)::int n from auth.sessions where user_id=$1', [alice])).rows[0].n, 0);
+    assert.ok((await db.query('select count(*)::int n from auth.sessions where user_id=$1', [operator])).rows[0].n > 0, 'other users keep their sessions');
     await db.exec('reset role');
     const recovery = (await db.query("select metadata from app.security_events where action='platform.member_mfa_reset'")).rows;
-    assert.deepEqual(recovery.map((row) => row.metadata), [{ incidentReference: 'CS-2001', factorsRemoved: 1, passwordResetSent: true, via: 'ops-cli' }]);
+    assert.equal(recovery.length, 1);
+    assert.deepEqual({ ...recovery[0].metadata, authSessionsEnded: undefined }, { incidentReference: 'CS-2001', factorsRemoved: 1, passwordResetSent: true, authSessionsEnded: undefined, via: 'ops-cli' });
     assert.equal((await db.query('select count(*)::int n from app.session_access_cutoffs where user_id=$1', [alice])).rows[0].n, 1);
 
     await as(operator);

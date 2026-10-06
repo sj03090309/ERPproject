@@ -17,6 +17,16 @@
         "scripts/ios-local-stack.mjs"
       ],
       "port": 3109
+    },
+    {
+      "name": "ios-local-stack-notice",
+      "runtimeExecutable": "env",
+      "runtimeArgs": [
+        "MOARC_STACK_NOTICE=오늘 23시부터 30분간 서비스 점검이 있습니다.",
+        "node",
+        "scripts/ios-local-stack.mjs"
+      ],
+      "port": 3109
     }
   ]
 }

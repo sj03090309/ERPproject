@@ -107,6 +107,21 @@ struct AuthClient: Sendable {
         }
     }
 
+    /// 로그인 없이 부르는 공개 RPC(서비스 공지). publishable 키는 apikey 헤더에만 싣는다.
+    /// Supabase 는 publishable 키를 Authorization: Bearer 로 받지 않는다(docs: getting-started/api-keys).
+    func publicRPC(_ name: String) async throws -> Data {
+        guard name.matches(#"^[a-z_]{1,64}$"#) else { throw AppError.invalidRequest }
+        var request = URLRequest(url: environment.supabaseURL.appending(path: "rest/v1/rpc/\(name)"))
+        request.httpMethod = "POST"
+        request.setValue(environment.publishableKey, forHTTPHeaderField: "apikey")
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.setValue("application/json", forHTTPHeaderField: "Accept")
+        request.httpBody = Data("{}".utf8)
+        let response = try await transport.send(request)
+        guard (200..<300).contains(response.status) else { throw AppError.invalidRequest }
+        return response.data
+    }
+
     // MARK: 내부
 
     private func tokenRequest(grant: String, body: [String: String]) async throws -> AuthSession {
