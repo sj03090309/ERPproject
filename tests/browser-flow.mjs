@@ -152,7 +152,7 @@ const backendHandler=async(req,res)=>{
   if(path==='/rest/v1/rpc/platform_notice'){res.end(JSON.stringify(noticeState.active));return;}
   if(path.startsWith('/rest/v1/rpc/')&&user){
     const name=path.split('/').at(-1);
-    if(!['platform_admin_session','platform_admin_console','platform_admin_dashboard','platform_admin_live','platform_admin_set_lockdown','platform_admin_incident_lookup','platform_admin_publish_notice','platform_admin_clear_notice','platform_admin_active_incidents','platform_admin_incident_target','platform_admin_incident_history','platform_admin_block_user_sessions','platform_admin_set_company_hold','platform_admin_set_customer_user_active','platform_admin_set_active','security_profile','security_session','security_session_touch','secure_workspace','list_company_invitations','revoke_invitation'].includes(name)){res.statusCode=404;res.end('{}');return;}
+    if(!['platform_admin_session','platform_admin_console','platform_admin_dashboard','platform_admin_live','platform_admin_member_directory','platform_admin_reveal_member','platform_admin_set_lockdown','platform_admin_incident_lookup','platform_admin_publish_notice','platform_admin_clear_notice','platform_admin_active_incidents','platform_admin_incident_target','platform_admin_incident_history','platform_admin_block_user_sessions','platform_admin_set_company_hold','platform_admin_set_customer_user_active','platform_admin_set_active','security_profile','security_session','security_session_touch','secure_workspace','list_company_invitations','revoke_invitation'].includes(name)){res.statusCode=404;res.end('{}');return;}
     requests.push({name,body});
     if(name==='security_session_touch'){
       const now=Date.now(),admin=user.id===users.operator.id;
@@ -164,6 +164,11 @@ const backendHandler=async(req,res)=>{
     if(name==='platform_admin_live'){if(user.id!==users.operator.id){res.statusCode=403;res.end(JSON.stringify({code:'42501',message:'platform_admin_required'}));return;}if(legacyPlatformConsole){res.statusCode=404;res.end(JSON.stringify({code:'PGRST202',message:'Could not find the function public.platform_admin_live'}));return;}res.end(JSON.stringify(platformLive()));return;}
     if(name==='platform_admin_incident_lookup'){if(user.id!==users.operator.id){res.statusCode=403;res.end('{}');return;}const value=String(body.p_value).toLowerCase();const match=body.p_kind==='email'?Object.values(users).some(candidate=>candidate.email===value&&candidate.company===users.supplier.company):body.p_kind==='company'&&value===users.supplier.company;res.end(JSON.stringify(match?platformIncidentTarget():null));return;}
     if(name==='platform_admin_set_lockdown'){if(user.id!==users.operator.id||body.p_confirmed!==true){res.statusCode=403;res.end('{}');return;}const changedAt=new Date().toISOString();if(body.p_active){lockdownState.active={since:changedAt,reasonCode:body.p_reason_code,incidentReference:body.p_incident_reference,actorName:'플랫폼 운영자',sessionsRevoked:body.p_revoke_sessions===true};noticeState.active={id:noticeState.nextId++,message:String(body.p_notice).replace(/\s+/g,' ').trim(),tone:'warning',startsAt:changedAt,endsAt:null};}else{lockdownState.active=null;noticeState.active=null;}res.end(JSON.stringify({active:body.p_active,changedAt,reasonCode:body.p_reason_code,incidentReference:body.p_incident_reference,sessionsRevoked:body.p_active===true&&body.p_revoke_sessions===true}));return;}
+    if(name==='platform_admin_member_directory'){if(user.id!==users.operator.id){res.statusCode=403;res.end('{}');return;}const rows=[
+      {userKey:users.supplierStaff.id,name:'공******',email:'s******@t***.local',role:'staff',active:true,companyKey:users.supplier.company,companyName:'s*******',companyType:'supplier',companyVerified:true,companyHeld:false,mfaEnrolled:false,createdAt:users.supplierStaff.created_at,lastActiveDay:null},
+      {userKey:users.supplier.id,name:'s*******',email:'s******@t***.local',role:'admin',active:true,companyKey:users.supplier.company,companyName:'s*******',companyType:'supplier',companyVerified:true,companyHeld:false,mfaEnrolled:true,createdAt:users.supplier.created_at,lastActiveDay:new Date(Date.now()+9*3_600_000).toISOString().slice(0,10)},
+    ].filter(row=>body.p_status!=='no_mfa'||!row.mfaEnrolled);res.end(JSON.stringify({total:rows.length,page:body.p_page,pageSize:25,members:rows}));return;}
+    if(name==='platform_admin_reveal_member'){if(user.id!==users.operator.id||body.p_confirmed!==true){res.statusCode=403;res.end('{}');return;}res.end(JSON.stringify({userKey:users.supplierStaff.id,name:'공급기업 담당자',email:users.supplierStaff.email,role:'staff',active:true,createdAt:users.supplierStaff.created_at,mfaEnrolled:false,lastActiveDay:null,company:{id:users.supplier.company,name:'supplier',businessRegistrationNumber:'8881112222',companyType:'supplier',verified:true,held:false,createdAt:new Date().toISOString(),memberCount:2},reasonCode:body.p_reason_code,reference:body.p_reference}));return;}
     if(name==='platform_admin_publish_notice'){if(user.id!==users.operator.id||body.p_confirmed!==true){res.statusCode=403;res.end('{}');return;}noticeState.active={id:noticeState.nextId++,message:body.p_message.replace(/\s+/g,' ').trim(),tone:body.p_tone,startsAt:new Date().toISOString(),endsAt:body.p_ends_at};res.end(JSON.stringify(noticeState.active));return;}
     if(name==='platform_admin_clear_notice'){if(user.id!==users.operator.id){res.statusCode=403;res.end('{}');return;}const cleared=Boolean(noticeState.active);noticeState.active=null;res.end(JSON.stringify({cleared}));return;}
     if(name==='platform_admin_active_incidents'){if(user.id!==users.operator.id){res.statusCode=403;res.end(JSON.stringify({code:'42501',message:'platform_admin_required'}));return;}res.end(JSON.stringify({incidents:incidentState.held?[{companyName:'supplier',businessRegistrationNumber:'8881112222',reasonCode:incidentState.reasonCode,incidentReference:incidentState.incidentReference,changedAt:incidentState.changedAt}]:[]}));return;}
@@ -765,6 +770,30 @@ try{
   await lockdownCard.getByText('정상 운영',{exact:true}).waitFor();
   assert.equal(await page.getByRole('alert').filter({hasText:'플랫폼 전체 긴급 중지 중'}).count(),0);
   assert.equal(lockdownState.active,null);
+  // 회원 관리: 펼쳐야 불러오고, 목록은 가린 값만. 원문은 사유·번호를 넣은 한 명씩.
+  const membersSection=page.locator('section#members');
+  assert.ok(!requests.some(request=>request.name==='platform_admin_member_directory'),'The directory loads only when opened');
+  await membersSection.getByRole('button',{name:'회원 목록 보기',exact:true}).click();
+  const memberList=membersSection.getByRole('list',{name:'회원 목록(가린 값)'});
+  await memberList.waitFor();
+  for(const hidden of ['supplier-staff@test.local','공급기업 담당자','8881112222'])assert.equal(await membersSection.getByText(hidden).count(),0,`Directory shows ${hidden}`);
+  await membersSection.getByLabel('상태').selectOption('no_mfa');
+  for(let i=0;i<100&&!requests.some(request=>request.name==='platform_admin_member_directory'&&request.body.p_status==='no_mfa');i++)await page.waitForTimeout(50);
+  await memberList.locator(':scope > li').first().getByRole('button',{name:'원문 보기',exact:true}).click();
+  await membersSection.getByLabel('문의·사건번호').fill('cs-browser-1');
+  await membersSection.getByRole('button',{name:'원문 열기',exact:true}).click();
+  await membersSection.getByText('확인 항목을 선택해 주세요.',{exact:true}).waitFor();
+  assert.ok(!requests.some(request=>request.name==='platform_admin_reveal_member'),'No reveal without confirmation');
+  await membersSection.getByRole('checkbox').check();
+  await membersSection.getByRole('button',{name:'원문 열기',exact:true}).click();
+  const revealedMember=membersSection.getByRole('region',{name:'공급기업 담당자 회원 원문'});
+  await revealedMember.getByText('supplier-staff@test.local',{exact:true}).waitFor();
+  const revealRequest=requests.find(request=>request.name==='platform_admin_reveal_member');
+  assert.equal(revealRequest.body.p_reference,'CS-BROWSER-1');
+  assert.equal(revealRequest.body.p_reason_code,'customer_support');
+  await page.screenshot({path:'/tmp/erp-platform-members.png',fullPage:true});
+  await revealedMember.getByRole('button',{name:'닫기',exact:true}).click();
+  await revealedMember.waitFor({state:'detached'});
   await page.setViewportSize({width:390,height:844});
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth),'Mobile admin overflows');
   await page.screenshot({path:'/tmp/erp-platform-admin-mobile.png',fullPage:true});

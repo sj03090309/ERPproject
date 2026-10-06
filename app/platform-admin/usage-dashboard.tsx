@@ -190,6 +190,8 @@ const ACTION_LABEL: Record<PlatformAdminAction['action'], { label: string; tone:
   'platform.notice_cleared': { label: '공지 내림', tone: 'neutral' },
   'platform.lockdown_placed': { label: '전체 긴급 중지', tone: 'danger' },
   'platform.lockdown_released': { label: '전체 중지 해제', tone: 'ok' },
+  'platform.member_revealed': { label: '회원 원문 열람', tone: 'warn' },
+  'platform.member_mfa_reset': { label: '인증 앱 초기화', tone: 'warn' },
 };
 
 /** 최근 운영자 조치. 회사 이름은 넣지 않고 사건번호·처리자만 보여 준다(대상 회사는 사건별 이력에서 확인). */

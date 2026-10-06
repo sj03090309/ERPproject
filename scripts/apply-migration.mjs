@@ -45,6 +45,16 @@ const POSTCHECKS = {
     and not app.platform_lockdown_active()
     and (select relrowsecurity from pg_class where oid='app.platform_lockdown_events'::regclass) ok
     from pg_proc p where p.oid='app.company_security_hold_active(uuid)'::regprocedure`,
+  '0067': `select has_function_privilege('authenticated','public.platform_admin_member_directory(text,text,integer)','execute')
+    and not has_function_privilege('anon','public.platform_admin_member_directory(text,text,integer)','execute')
+    and has_function_privilege('authenticated','public.platform_admin_reveal_member(uuid,text,text,boolean)','execute')
+    and not has_function_privilege('anon','public.platform_admin_reveal_member(uuid,text,text,boolean)','execute')
+    and has_function_privilege('service_role','public.platform_ops_account_recovery(uuid,text,integer,boolean,boolean)','execute')
+    and not has_function_privilege('authenticated','public.platform_ops_account_recovery(uuid,text,integer,boolean,boolean)','execute')
+    and not has_function_privilege('anon','public.platform_ops_account_recovery(uuid,text,integer,boolean,boolean)','execute')
+    and app.mask_email('alice.kim@hanbit.co.kr')='a******@h*****.co.kr'
+    and position('platform.member_revealed' in p.prosrc)>0 ok
+    from pg_proc p where p.oid='app.platform_usage_snapshot()'::regprocedure`,
 };
 
 const root = fileURLToPath(new URL('../', import.meta.url));

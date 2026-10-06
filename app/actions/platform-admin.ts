@@ -221,6 +221,7 @@ const adminActionSchema = z.object({
     'platform.customer_sessions_blocked', 'platform.admin_access_changed',
     'platform.incident_target_read', 'platform.notice_published', 'platform.notice_cleared',
     'platform.lockdown_placed', 'platform.lockdown_released',
+    'platform.member_revealed', 'platform.member_mfa_reset',
   ]),
   occurredAt: timestampSchema,
   actorName: z.string().min(1).max(80),
@@ -308,6 +309,60 @@ const publishNoticeSchema = z.object({
   confirmed: z.literal(true),
 }).strict();
 
+// 0067: support directory. Masked values only; the original needs a reason and a ticket per member.
+const memberRowSchema = z.object({
+  userKey: z.string().uuid(),
+  name: z.string().max(80),
+  email: z.string().max(80),
+  role: z.enum(['admin', 'staff']),
+  active: z.boolean(),
+  companyKey: z.string().uuid(),
+  companyName: z.string().max(80),
+  companyType: z.enum(['supplier', 'buyer']),
+  companyVerified: z.boolean(),
+  companyHeld: z.boolean(),
+  mfaEnrolled: z.boolean(),
+  createdAt: timestampSchema,
+  lastActiveDay: daySchema.nullable(),
+}).strict();
+const memberDirectorySchema = z.object({
+  total: count, page: count, pageSize: z.number().int().positive(), members: z.array(memberRowSchema).max(25),
+}).strict();
+const directoryInputSchema = z.object({
+  companyType: z.enum(['supplier', 'buyer']).nullable(),
+  status: z.enum(['active', 'suspended', 'no_mfa']).nullable(),
+  page: z.number().int().min(0).max(400),
+}).strict();
+const revealReasonSchema = z.enum(['customer_support', 'account_recovery', 'legal_request', 'security_incident']);
+const revealInputSchema = z.object({
+  userId: z.string().uuid(), reasonCode: revealReasonSchema, reference: incidentReferenceSchema, confirmed: z.literal(true),
+}).strict();
+const revealedMemberSchema = z.object({
+  userKey: z.string().uuid(),
+  name: z.string().min(1),
+  email: z.string().email(),
+  role: z.enum(['admin', 'staff']),
+  active: z.boolean(),
+  createdAt: timestampSchema,
+  mfaEnrolled: z.boolean(),
+  lastActiveDay: daySchema.nullable(),
+  company: z.object({
+    id: z.string().uuid(),
+    name: z.string().min(1),
+    businessRegistrationNumber: z.string().regex(/^\d{10}$/),
+    companyType: z.enum(['supplier', 'buyer']),
+    verified: z.boolean(),
+    held: z.boolean(),
+    createdAt: timestampSchema,
+    memberCount: count,
+  }).strict(),
+  reasonCode: revealReasonSchema,
+  reference: incidentReferenceSchema,
+}).strict();
+
+export type PlatformMemberDirectory = z.infer<typeof memberDirectorySchema>;
+export type PlatformMemberRow = z.infer<typeof memberRowSchema>;
+export type PlatformRevealedMember = z.infer<typeof revealedMemberSchema>;
 export type PlatformAdminDashboard = z.infer<typeof dashboardSchema>;
 export type PlatformAdminLive = z.infer<typeof liveSchema>;
 export type PlatformLockdown = z.infer<typeof lockdownSchema>;
@@ -502,6 +557,43 @@ export async function lookupPlatformIncidentTargetBy(
   if (data === null) return ok(null);
   const target = incidentTargetSchema.safeParse(data);
   return target.success ? ok(target.data) : fail('UNEXPECTED', '사고 대응 대상을 검증하지 못했습니다.');
+}
+
+/** 회원 목록(가린 값). 펼칠 때만 부르고, 한 쪽(25명)을 볼 때마다 감사 기록에 남는다. */
+export async function getPlatformMemberDirectory(
+  input: z.input<typeof directoryInputSchema>,
+): Promise<ActionResult<PlatformMemberDirectory>> {
+  const parsed = directoryInputSchema.safeParse(input);
+  if (!parsed.success) return fail('VALIDATION_FAILED', '회원 목록 조건을 확인해 주세요.');
+  const supabase = await createSupabaseServerClient();
+  const { data, error } = await supabase.rpc('platform_admin_member_directory', {
+    p_company_type: parsed.data.companyType, p_status: parsed.data.status, p_page: parsed.data.page,
+  });
+  if (missingFunction(error)) return fail('UNEXPECTED', '회원 목록은 0067 DB 업데이트 후 쓸 수 있습니다.');
+  if (error) return { ok: false, error: toActionError(error) };
+  if (rateLimitedResultSchema.safeParse(data).success) return fail('RATE_LIMITED', '회원 목록 조회가 너무 잦습니다. 1분 후 다시 시도해 주세요.');
+  const result = memberDirectorySchema.safeParse(data);
+  return result.success ? ok(result.data) : fail('UNEXPECTED', '회원 목록 응답을 검증하지 못했습니다.');
+}
+
+/** 한 명의 원문. 사유와 문의·사건번호가 감사 기록에 남고, 운영자마다 24시간에 50명까지만 열 수 있다. */
+export async function revealPlatformMember(
+  input: z.input<typeof revealInputSchema>,
+): Promise<ActionResult<PlatformRevealedMember>> {
+  const parsed = revealInputSchema.safeParse(input);
+  if (!parsed.success) return fail('VALIDATION_FAILED', '열람 사유와 문의·사건번호, 확인 항목을 점검해 주세요.');
+  const supabase = await createSupabaseServerClient();
+  const { data, error } = await supabase.rpc('platform_admin_reveal_member', {
+    p_user_id: parsed.data.userId, p_reason_code: parsed.data.reasonCode,
+    p_reference: parsed.data.reference.toUpperCase(), p_confirmed: true,
+  });
+  if (error) return { ok: false, error: toActionError(error) };
+  if (rateLimitedResultSchema.safeParse(data).success) return fail('RATE_LIMITED', '원문 열람이 너무 잦습니다. 1분 후 다시 시도해 주세요.');
+  if (z.object({ error: z.literal('DAILY_LIMIT') }).strict().safeParse(data).success) {
+    return fail('RATE_LIMITED', '24시간 동안 열 수 있는 50명을 모두 열었습니다. 더 필요하면 다른 운영자와 함께 확인해 주세요.');
+  }
+  const result = revealedMemberSchema.safeParse(data);
+  return result.success ? ok(result.data) : fail('UNEXPECTED', '회원 정보 응답을 검증하지 못했습니다.');
 }
 
 export async function publishPlatformNotice(input: z.input<typeof publishNoticeSchema>): Promise<ActionResult<PlatformNotice>> {

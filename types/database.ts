@@ -928,6 +928,12 @@ export type Database = {
       platform_admin_console: { Args: Record<PropertyKey, never>; Returns: Json }
       platform_admin_dashboard: { Args: Record<PropertyKey, never>; Returns: Json }
       platform_admin_live: { Args: Record<PropertyKey, never>; Returns: Json }
+      platform_admin_member_directory: { Args: { p_company_type: string | null; p_status: string | null; p_page: number }; Returns: Json }
+      platform_admin_reveal_member: { Args: { p_user_id: string; p_reason_code: string; p_reference: string; p_confirmed: boolean }; Returns: Json }
+      platform_ops_account_recovery: {
+        Args: { p_user_id: string; p_incident_reference: string; p_factors_removed: number; p_password_reset_sent: boolean; p_apply: boolean }
+        Returns: Json
+      }
       platform_admin_set_lockdown: {
         Args: { p_active: boolean; p_reason_code: string; p_incident_reference: string; p_notice: string | null; p_revoke_sessions: boolean; p_confirmed: boolean }
         Returns: Json

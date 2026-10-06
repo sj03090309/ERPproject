@@ -401,7 +401,7 @@ html:has(.platform-admin) { scroll-behavior: auto; }
 .admin-sidebar-card-text { margin-top: 6px; color: #a9c9be; font-size: 12px; line-height: 1.55; }
 
 /* 좁은 화면: 위에 붙는 구역 막대(3칸 × 2줄 → 640px 부터 한 줄). */
-.admin-section-nav--bar { position: sticky; top: 0; z-index: 30; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); margin: 0 -16px 20px; border-block: 1px solid var(--border); background: var(--background); }
+.admin-section-nav--bar { position: sticky; top: 0; z-index: 30; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); margin: 0 -16px 20px; border-block: 1px solid var(--border); background: var(--background); }
 .admin-section-nav--bar a { display: flex; min-height: 44px; align-items: center; justify-content: center; border-bottom: 2px solid transparent; padding: 8px 4px 6px; font-size: 13px; white-space: nowrap; }
 .admin-section-nav--bar a:hover { background: var(--surface); color: var(--foreground); }
 .admin-section-nav--bar a[aria-current="location"] { border-bottom-color: var(--accent); background: var(--accent-soft); color: var(--accent); }
@@ -581,8 +581,8 @@ html:has(.platform-admin) { scroll-behavior: auto; }
 @media (min-width: 640px) {
   .admin-main { padding: 18px 24px 48px; }
   .platform-admin > section[id] { scroll-margin-top: 64px; }
-  .admin-section-nav--bar { grid-template-columns: repeat(6, max-content); gap: 4px; margin-inline: 0; }
-  .admin-section-nav--bar a { padding-inline: 16px; font-size: 14px; }
+  .admin-section-nav--bar { grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 2px; margin-inline: 0; }
+  .admin-section-nav--bar a { padding-inline: 4px; font-size: 14px; }
   .admin-stat, .admin-card { padding: 20px 22px; }
   .admin-stat-value { font-size: 36px; }
 }
@@ -641,4 +641,17 @@ html:has(.platform-admin) { scroll-behavior: auto; }
 @media (prefers-reduced-motion: reduce) {
   .admin-live-dot::after { animation: none; }
   .admin-bar, .admin-pill-fill, .admin-hbars-track span { transition: none; }
+}
+
+/* 회원 관리(0067): 가린 목록과 한 명씩 여는 원문 */
+.admin-members { display: grid; grid-template-columns: minmax(0, 1fr); border-top: 1px solid var(--border); }
+.admin-members > li { border-bottom: 1px solid var(--border); padding: 12px 0; }
+.admin-member-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+.admin-member-row > .min-w-0 { flex-basis: 220px; }
+.admin-member-chips, .admin-member-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+.admin-member-actions { margin-left: auto; }
+.admin-reveal-form, .admin-revealed { margin-top: 12px; border-radius: 14px; background: var(--background); padding: 14px; }
+.admin-revealed { border: 1px solid color-mix(in srgb, var(--warn) 35%, transparent); background: var(--warn-soft); }
+@media (max-width: 359px) {
+  .admin-section-nav--bar a { font-size: 12px; }
 }

@@ -19,6 +19,7 @@ import { AdministratorAccessControl } from './admin-controls';
 import { PlatformIncidentControls } from './incident-controls';
 import { LiveDashboard, type LiveView } from './live-dashboard';
 import { LockdownControls } from './lockdown-controls';
+import { MemberDirectory } from './member-directory';
 import { AdminSectionNav } from './section-nav';
 import { RefreshButton } from './refresh-button';
 import { SessionGuard } from '@/components/session-guard';
@@ -296,6 +297,8 @@ export default async function PlatformAdminPage() {
               )}
             />
 
+            <MemberDirectory totalUsers={view?.totals.users ?? null} />
+
             {consoleData.migrationReady ? (
               <PlatformIncidentControls
                 activeIncidents={activeIncidentsResult?.ok ? activeIncidentsResult.data : null}
@@ -395,7 +398,7 @@ export default async function PlatformAdminPage() {
             <section className="admin-card mt-10">
               <h2 className="font-bold">관리자 접근 경계</h2>
               <div className="mt-4 grid gap-3 text-[14px] leading-6 text-muted sm:grid-cols-2">
-                <p>일반 고객 회사명·직원 이메일·장부·품목·단가를 조회하지 않습니다.</p>
+                <p>회원 목록은 가린 값만 보이고, 원문은 사유와 문의·사건번호를 남긴 한 명씩만 열립니다(운영자당 24시간 50명). 장부·품목·단가는 조회하지 않습니다.</p>
                 <p>사용 현황은 날짜별 건수만 집계하며 회사·사용자를 식별할 수 있는 값은 보내지 않습니다.</p>
                 <p>사고 대응 시 정확히 지정한 한 회사의 식별정보와 계정 상태만 사건번호와 함께 조회합니다.</p>
                 <p>원본 파일·암구문·복호화 키는 플랫폼에 존재하지 않습니다.</p>

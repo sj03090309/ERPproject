@@ -388,6 +388,8 @@ const TOKEN_MAP: Record<string, { code: ErrorCode; message: string }> = {
     code: 'VALIDATION_FAILED',
     message: '전체 중지 사유·사건번호·고객 안내 문구(5~200자)를 확인해 주세요.',
   },
+  invalid_member_directory: { code: 'VALIDATION_FAILED', message: '회원 목록 조건을 확인해 주세요.' },
+  invalid_member_reveal: { code: 'VALIDATION_FAILED', message: '열람 사유와 문의·사건번호를 확인해 주세요.' },
   invalid_platform_notice: {
     code: 'VALIDATION_FAILED',
     message: '공지는 한 줄 5~200자, 종료 시각은 5분 뒤부터 30일 안이어야 합니다.',

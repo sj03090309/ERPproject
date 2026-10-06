@@ -27,6 +27,7 @@
     "test:server:mfa:apply": "node scripts/test-mfa-bypass.mjs apply",
     "supabase:heartbeat": "node --env-file-if-exists=.env.local scripts/supabase-heartbeat.mjs",
     "admin:bootstrap": "node scripts/bootstrap-platform-admin.mjs",
+    "admin:recover-account": "node scripts/recover-member-account.mjs",
     "onprem:check": "node scripts/check-on-prem-config.mjs",
     "production:check": "node scripts/check-production-config.mjs",
     "check:secrets": "node scripts/check-secrets.mjs",
