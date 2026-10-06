@@ -802,7 +802,19 @@ try{
   assert.equal(requests.filter(request=>request.name==='platform_admin_incident_target'&&request.body.p_incident_reference==='SEC-BROWSER-001').length,2);
   assert.ok(requests.some(request=>request.name==='platform_admin_set_company_hold'&&request.body.p_hold_active===true));
   assert.ok(requests.some(request=>request.name==='platform_admin_set_customer_user_active'&&request.body.p_active===false));
+  // PC 폭: 1024(왼쪽 메뉴 + 2칸)·1440(12칸)에서 가로 넘침이 없어야 한다.
+  for(const viewport of [{width:1024,height:768},{width:1440,height:900}]){
+    await page.setViewportSize(viewport);
+    await page.waitForTimeout(150);
+    const overflow=await page.evaluate(()=>({scroll:document.documentElement.scrollWidth,width:innerWidth}));
+    assert.ok(overflow.scroll<=overflow.width,`Admin overflows at ${viewport.width}px: ${JSON.stringify(overflow)}`);
+    await page.screenshot({path:`/tmp/erp-platform-admin-${viewport.width}.png`,fullPage:true});
+  }
+  await page.setViewportSize({width:1280,height:900});
+  // 모바일 점검은 고객 화면 위에 긴 공지 띠가 떠 있는 상태로 한다(320px 에서도 넘치지 않아야 한다).
+  noticeState.active={id:noticeState.nextId++,message:'시스템 점검으로 오늘 23시부터 다음 날 01시까지 거래 등록과 확인이 잠시 멈춥니다. 저장된 자료는 그대로 남습니다.',tone:'warning',startsAt:new Date().toISOString(),endsAt:null};
   await checkMobileUI({browser,engine:requestedBrowser,appBase,ignoreHTTPSErrors:productionBuild,customerState,adminState:await context.storageState()});
+  noticeState.active=null;
   legacyPlatformConsole=true;
   await page.reload();
   await page.getByText('보안 콘솔 DB 업데이트가 필요합니다',{exact:true}).waitFor();

@@ -162,8 +162,8 @@ export function LiveDashboard({ initial, liveReady, usageError, attention, guide
 
         {data && today && yesterday ? (
           <div className="admin-stats">
-            <StatCard featured label="오늘 방문자" value={today.visitors} unit="명" href="#usage" detail={compare(today.visitors, yesterday.visitors, '명')} />
-            <StatCard label="7일 로그인 사용자" value={data.activity.last7Days} unit="명" href="#usage" detail={`오늘 ${number(data.activity.today)} · 협력사 ${number(data.activity.supplierLast7Days)} · 구매기업 ${number(data.activity.buyerLast7Days)}`} />
+            <StatCard featured label="오늘 방문자" value={today.visitors} unit="명" href="#usage" detail={`${compare(today.visitors, yesterday.visitors, '명')} · 웹 기준`} />
+            <StatCard label="7일 로그인 사용자" value={data.activity.last7Days} unit="명" href="#usage" detail={`웹·앱 · 오늘 ${number(data.activity.today)} · 협력사 ${number(data.activity.supplierLast7Days)} · 구매기업 ${number(data.activity.buyerLast7Days)}`} />
             <StatCard label="가입 회사" value={data.totals.companies} unit="곳" href="#usage" detail={`이번 주 신규 ${number(sum(week, 'newCompanies'))}곳 · 인증 ${number(data.totals.verifiedCompanies)}곳`} />
             <StatCard label="7일 거래 기록" value={sum(week, 'transactions')} unit="건" href="#usage" detail={`오늘 ${number(today.transactions)} · 누적 ${number(data.totals.transactions)}건 · 금액은 보지 않음`} />
           </div>
@@ -173,10 +173,10 @@ export function LiveDashboard({ initial, liveReady, usageError, attention, guide
           {data ? <WeeklyVisitors days={data.daily} /> : null}
           {attention}
           {data ? <NoticeControls notice={data.notice} /> : null}
-          {data ? <AdminActionFeed actions={data.recentAdminActions} className="lg:col-span-5" /> : null}
+          {data ? <AdminActionFeed actions={data.recentAdminActions} className="xl:col-span-5" /> : null}
           {data ? <VerificationGauge verified={data.totals.verifiedCompanies} total={data.totals.companies} attempts={data.businessVerification7d} /> : null}
 
-          <section className={`admin-card admin-card--ink ${data ? 'lg:col-span-3' : 'lg:col-span-5'}`} aria-labelledby="security-summary-title">
+          <section className={`admin-card admin-card--ink ${data ? 'xl:col-span-3' : 'xl:col-span-5'}`} aria-labelledby="security-summary-title">
             <div className="admin-card-head">
               <div>
                 <h3 id="security-summary-title">24시간 보안 기록</h3>
@@ -196,7 +196,7 @@ export function LiveDashboard({ initial, liveReady, usageError, attention, guide
           </section>
 
           {security ? (
-            <section className="admin-card lg:col-span-7" aria-labelledby="live-security-title">
+            <section className="admin-card xl:col-span-7" aria-labelledby="live-security-title">
               <div className="admin-card-head">
                 <div>
                   <h3 id="live-security-title">실시간 보안 이벤트</h3>
@@ -212,7 +212,7 @@ export function LiveDashboard({ initial, liveReady, usageError, attention, guide
           ) : null}
 
           {security ? (
-            <section className="admin-card lg:col-span-5" aria-labelledby="sources-title">
+            <section className="admin-card xl:col-span-5" aria-labelledby="sources-title">
               <div className="admin-card-head">
                 <div>
                   <h3 id="sources-title">이상 징후 대상</h3>

@@ -19,7 +19,7 @@ export function NoticeControls({ notice }: { notice: PlatformNotice | null }) {
   }
 
   return (
-    <section className="admin-card lg:col-span-3" aria-labelledby="notice-title">
+    <section className="admin-card xl:col-span-3" aria-labelledby="notice-title">
       <div className="admin-card-head">
         <div>
           <h3 id="notice-title">서비스 공지</h3>
@@ -86,7 +86,7 @@ export function NoticeControls({ notice }: { notice: PlatformNotice | null }) {
               className="ui-control w-full rounded-[10px] border border-line-strong bg-surface px-3 py-2 text-[15px] focus:border-accent focus:outline-none focus:ring-3 focus:ring-accent/15"
             />
           </Field>
-          <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-1">
+          <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-1">
             <Field label="종류">
               <Select name="tone" defaultValue="info">
                 <option value="info">서비스 공지</option>

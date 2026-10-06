@@ -60,6 +60,10 @@ const POSTCHECKS = {
     and not has_function_privilege('authenticated','public.platform_ops_account_recovery(uuid,text,integer,boolean,boolean)','execute')
     and not has_function_privilege('anon','public.platform_ops_account_recovery(uuid,text,integer,boolean,boolean)','execute') ok
     from pg_proc p where p.oid='public.platform_ops_account_recovery(uuid,text,integer,boolean,boolean)'::regprocedure`,
+  '0069': `select position('day < today - 90' in p.prosrc)>0 and position('user_activity_days' in p.prosrc)>0
+    and has_function_privilege('authenticated','public.security_session_touch()','execute')
+    and not has_function_privilege('anon','public.security_session_touch()','execute') ok
+    from pg_proc p where p.oid='public.security_session_touch()'::regprocedure`,
 };
 
 const root = fileURLToPath(new URL('../', import.meta.url));

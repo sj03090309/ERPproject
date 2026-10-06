@@ -63,11 +63,11 @@ export function WeeklyVisitors({ days }: { days: Day[] }) {
   const max = niceMax(Math.max(...week.map((day) => day.visitors)));
   const total = sum(week, 'visitors');
   return (
-    <section className="admin-card lg:col-span-5" aria-labelledby="weekly-visitors-title">
+    <section className="admin-card xl:col-span-5" aria-labelledby="weekly-visitors-title">
       <div className="admin-card-head">
         <div>
           <h3 id="weekly-visitors-title">이번 주 방문자</h3>
-          <p>최근 7일 · 하루 방문자 합계 {number(total)}명</p>
+          <p>최근 7일 · 웹 화면 · 하루 방문자 합계 {number(total)}명</p>
         </div>
         <ArrowLink href="#usage" label="사용 현황으로 이동" />
       </div>
@@ -141,7 +141,7 @@ export function VerificationGauge({ verified, total, attempts }: {
   const radius = 80;
   const length = Math.PI * radius;
   return (
-    <section className="admin-card lg:col-span-4" aria-labelledby="verification-title">
+    <section className="admin-card xl:col-span-4" aria-labelledby="verification-title">
       <div className="admin-card-head">
         <div>
           <h3 id="verification-title">사업자 인증</h3>
@@ -255,7 +255,7 @@ export function UsageSection({ dashboard }: { dashboard: PlatformAdminDashboard 
             <div><p>30일 방문자 합계</p><strong>{number(sum(daily, 'visitors'))}</strong></div>
             <div><p>30일 화면 조회</p><strong>{number(sum(daily, 'pageViews'))}</strong></div>
           </div>
-          <DailyBars days={daily} metric="visitors" title="하루 방문자" caption="같은 브라우저는 하루 한 번만" unit="명" />
+          <DailyBars days={daily} metric="visitors" title="하루 방문자" caption="웹 화면 · 같은 브라우저는 하루 한 번" unit="명" />
         </div>
         <div className="admin-card">
           <div className="admin-mini-stats">
@@ -263,7 +263,7 @@ export function UsageSection({ dashboard }: { dashboard: PlatformAdminDashboard 
             <div><p>7일</p><strong>{number(activity.last7Days)}</strong></div>
             <div><p>30일</p><strong>{number(activity.last30Days)}</strong></div>
           </div>
-          <DailyBars days={daily} metric="activeUsers" title="로그인 사용자" caption="실제로 쓴 고객 계정 수 · 운영자 제외" unit="명" />
+          <DailyBars days={daily} metric="activeUsers" title="로그인 사용자" caption="웹·iOS 앱에서 실제로 쓴 고객 계정 · 운영자 제외" unit="명" />
         </div>
         <div className="admin-card">
           <div className="admin-mini-stats">
@@ -322,7 +322,7 @@ export function UsageSection({ dashboard }: { dashboard: PlatformAdminDashboard 
         </div>
       </details>
       <p className="mt-3 text-[13px] leading-5 text-muted">
-        방문자는 쿠키 없이 셉니다. IP와 브라우저 정보는 서버에서 지문으로 바꾸고, DB가 하루짜리 비밀값을 섞어 그날 안의 중복만 거릅니다. 원래 IP는 저장하지 않으며 지문은 다음 날 지웁니다. 추적 거부(GPC·DNT)를 켠 브라우저와 자동화 도구, 운영자 화면은 세지 않습니다. 로그인 사용자는 실제 사용이 있을 때 세션마다 하루 한 번 기록합니다.
+        방문자는 웹 화면만 쿠키 없이 셉니다. iOS 앱 사용은 ‘로그인 사용자’에 들어갑니다. IP와 브라우저 정보는 서버에서 지문으로 바꾸고, DB가 하루짜리 비밀값을 섞어 그날 안의 중복만 거릅니다. 원래 IP는 저장하지 않으며 지문은 다음 날 지웁니다. 추적 거부(GPC·DNT)를 켠 브라우저와 자동화 도구, 운영자 화면은 세지 않습니다. 로그인 사용자는 실제 사용이 있을 때 세션마다 하루 한 번 기록합니다.
       </p>
     </section>
   );

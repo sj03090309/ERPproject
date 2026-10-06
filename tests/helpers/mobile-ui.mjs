@@ -163,7 +163,7 @@ export async function checkMobileUI({ browser, engine, appBase, ignoreHTTPSError
     await operator.goto(`${appBase}/platform-admin`);
     await checkAdminNavigation(operator);
     const nav = operator.getByRole('navigation', { name: navName });
-    for (const viewport of [{ width: 320, height: 568 }, { width: 375, height: 667 }, { width: 844, height: 390 }, { width: 768, height: 1024 }]) {
+    for (const viewport of [{ width: 320, height: 568 }, { width: 375, height: 667 }, { width: 844, height: 390 }, { width: 768, height: 1024 }, { width: 1024, height: 768 }]) {
       await operator.setViewportSize(viewport);
       await noOverflow(operator, `${engine} administrator ${viewport.width}`);
       const actionBounds = await operator.locator('.admin-header-actions > a, .admin-header-actions > form > button').evaluateAll(elements => elements.map(element => {

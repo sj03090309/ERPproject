@@ -269,7 +269,7 @@ export default async function PlatformAdminPage() {
                 activeHolds: overview.activeCompanyHoldCount,
               }}
               attention={(
-                <section className={`admin-card ${view ? 'lg:col-span-4' : 'lg:col-span-7'}`} aria-labelledby="attention-title">
+                <section className={`admin-card ${view ? 'xl:col-span-4' : 'xl:col-span-7'}`} aria-labelledby="attention-title">
                   <div className="admin-card-head">
                     <div>
                       <h3 id="attention-title">{tasks.length ? `지금 확인할 일 ${tasks.length}개` : '이 화면에서 확인된 긴급 항목이 없습니다'}</h3>

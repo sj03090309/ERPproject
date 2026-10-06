@@ -73,6 +73,11 @@ test('운영자 대시보드는 MFA 운영자에게 건수만 주고, 공지는 
     await db.exec('reset role');
     assert.equal((await db.query('select sessions from app.user_activity_days where user_id=$1', [customer])).rows[0].sessions, 2, 'a new sign-in is a new visit');
     assert.ok(firstSession);
+    // 90일 보관: 웹 방문이 없어도(앱만 쓴 날) 로그인 기록 시점에 오래된 기록을 지운다.
+    await db.query("insert into app.user_activity_days(day,user_id,sessions) values((clock_timestamp() at time zone 'Asia/Seoul')::date - 91,$1,1)", [customer]);
+    await as({ sub: customer, aal: 'aal2' });
+    await db.exec('reset role');
+    assert.equal((await db.query("select count(*)::int n from app.user_activity_days where day < (clock_timestamp() at time zone 'Asia/Seoul')::date - 90")).rows[0].n, 0, 'activity older than 90 days is pruned on touch');
 
     await as({ sub: customer, aal: 'aal2' });
     await assert.rejects(() => db.query('select public.platform_admin_dashboard()'), (e) => e.code === '42501');
@@ -98,7 +103,7 @@ test('운영자 대시보드는 MFA 운영자에게 건수만 주고, 공지는 
     assert.equal(dashboard.daily.length, 30);
     const day = dashboard.daily.at(-1);
     assert.equal(day.day, dashboard.today);
-    assert.deepEqual({ ...day, day: undefined }, { day: undefined, pageViews: 1, visitors: 1, activeUsers: 1, signedInVisits: 3, newUsers: 1, newCompanies: 1, transactions: 0 });
+    assert.deepEqual({ ...day, day: undefined }, { day: undefined, pageViews: 1, visitors: 1, activeUsers: 1, signedInVisits: 4, newUsers: 1, newCompanies: 1, transactions: 0 });
     assert.deepEqual(dashboard.pageViews7d, { home: 1, auth: 0, legal: 0, workspace: 0 });
     assert.deepEqual(dashboard.businessVerification7d, { matched: 0, mismatched: 0, apiError: 0 });
     assert.equal(dashboard.notice, null);
