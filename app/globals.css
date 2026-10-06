@@ -183,45 +183,7 @@ body {
 }
 
 
-/* Same-page navigation, not tabs: keep native links, history and keyboard use. */
-html:has(.platform-admin) { scroll-behavior: auto; }
-.admin-section-nav {
-  position: sticky;
-  top: 0;
-  z-index: 30;
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  margin-bottom: 28px;
-  border-block: 1px solid var(--border);
-  background: var(--background);
-}
-.admin-section-nav a {
-  display: flex;
-  min-height: 52px;
-  align-items: center;
-  justify-content: center;
-  border-bottom: 2px solid transparent;
-  padding: 10px 4px 8px;
-  color: var(--muted);
-  font-size: 13px;
-  font-weight: 600;
-  white-space: nowrap;
-}
-.admin-section-nav a:hover { color: var(--foreground); background: var(--surface); }
-.admin-section-nav a[aria-current="location"] {
-  border-bottom-color: var(--accent);
-  background: var(--accent-soft);
-  color: var(--accent);
-}
-.platform-admin > section[id] { scroll-margin-top: 74px; }
-@media (min-width: 640px) {
-  .admin-section-nav { grid-template-columns: repeat(4, max-content); gap: 8px; }
-  .admin-section-nav a { padding-inline: 22px; font-size: 14px; }
-}
 @media (max-width: 639px) {
-  .admin-header-actions { display: grid; width: 100%; grid-template-columns: auto 1fr 1fr; gap: 4px; }
-  .admin-header-actions a, .admin-header-actions button { font-size: 13px; white-space: nowrap; }
-  .admin-header-actions > a, .admin-header-actions > form > button { justify-content: center; width: 100%; padding-inline: 4px; }
   .ui-page-header { gap: 12px; }
   .ui-page-header h1 { overflow-wrap: anywhere; }
 }

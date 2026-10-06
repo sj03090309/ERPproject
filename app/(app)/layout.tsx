@@ -9,6 +9,7 @@ import { Brand } from '@/components/brand';
 import { BRAND } from '@/lib/brand';
 import { NavLink } from './nav-link';
 import { SessionGuard } from '@/components/session-guard';
+import { ServiceNotice } from '@/components/service-notice';
 import { VaultLockBoundary } from '@/components/vault-lock-boundary';
 import { LEDGER_PATHS } from '@/lib/navigation';
 
@@ -87,6 +88,7 @@ export default async function AppLayout({ children }: LayoutProps<'/'>) {
           <p className="mobile-header-company" title={profile.company.name}>{profile.company.name}</p>
         </header>
 
+        <ServiceNotice className="workspace-notice" />
         <main id="main-content" className="workspace-content">
           <RouteMotion>{children}</RouteMotion>
         </main>

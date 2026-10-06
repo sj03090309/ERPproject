@@ -7,6 +7,7 @@ import { Brand, BrandMark } from '@/components/brand';
 import { BRAND } from '@/lib/brand';
 import { localTestAccounts } from '@/lib/security/test-accounts';
 import { LoginForm } from './login-form';
+import { ServiceNotice } from '@/components/service-notice';
 
 export default async function LoginPage({
   searchParams,
@@ -48,6 +49,7 @@ export default async function LoginPage({
           <Link href="/trust">서비스 안내</Link>
           <AppearanceSetting />
         </nav>
+        <ServiceNotice className="auth-notice" />
         <div className="auth-panel">
           <LoginForm
             returnTo={returnTo}

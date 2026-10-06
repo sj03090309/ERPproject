@@ -926,6 +926,14 @@ export type Database = {
         Returns: Json
       }
       platform_admin_console: { Args: Record<PropertyKey, never>; Returns: Json }
+      platform_admin_dashboard: { Args: Record<PropertyKey, never>; Returns: Json }
+      platform_admin_publish_notice: {
+        Args: { p_message: string; p_tone: string; p_ends_at: string | null; p_confirmed: boolean }
+        Returns: Json
+      }
+      platform_admin_clear_notice: { Args: { p_confirmed: boolean }; Returns: Json }
+      platform_notice: { Args: Record<PropertyKey, never>; Returns: Json }
+      record_site_visit: { Args: { p_page_group: string; p_fingerprint: string }; Returns: undefined }
       platform_admin_active_incidents: { Args: Record<PropertyKey, never>; Returns: Json }
       platform_admin_incident_target: {
         Args: {

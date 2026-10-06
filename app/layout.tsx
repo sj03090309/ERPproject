@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 import { cookies } from 'next/headers';
 import { connection } from 'next/server';
 import { ThemeProvider } from '@/components/theme-provider';
+import { VisitBeacon } from '@/components/visit-beacon';
 import { BRAND } from '@/lib/brand';
 import { parseThemePreference, THEME_COOKIE } from '@/lib/theme';
 import "./globals.css";
@@ -40,6 +41,7 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
     >
       <body className="flex min-h-full flex-col">
         <ThemeProvider initialPreference={theme}>{children}</ThemeProvider>
+        <VisitBeacon />
       </body>
     </html>
   );

@@ -58,6 +58,7 @@ export async function proxy(request: NextRequest) {
   return response;
 }
 
+// /api/visit 는 쿠키를 쓰지 않는 방문 집계라 세션 갱신(Auth 호출)을 거치지 않는다.
 export const config = {
-  matcher: ['/((?!_next/static|_next/image|favicon.ico|.*\\.(?:svg|png|jpg|jpeg|gif|webp)$).*)'],
+  matcher: ['/((?!_next/static|_next/image|favicon.ico|api/visit$|.*\\.(?:svg|png|jpg|jpeg|gif|webp)$).*)'],
 };

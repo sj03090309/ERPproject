@@ -12,11 +12,14 @@ export async function checkAdminNavigation(page) {
   }
   await nav.getByRole('link', { name: '서비스 상태', exact: true }).click();
   await selected('서비스 상태');
-  const colors = await nav.locator('a').evaluateAll(links => links.map(link => getComputedStyle(link).backgroundColor));
-  assert.notEqual(colors[0], colors[1], 'The first menu item must lose its active background');
-  assert.ok(await page.locator('#service-health').evaluate(section =>
-    section.getBoundingClientRect().top >= document.querySelector('.admin-section-nav').getBoundingClientRect().bottom),
-  'Sticky navigation must not cover the destination heading');
+  const colors = await nav.locator('a').evaluateAll(links => links.map(link => ({ color: getComputedStyle(link).backgroundColor, current: link.getAttribute('aria-current') === 'location' })));
+  assert.notEqual(colors[0].color, colors.find(link => link.current).color, 'The first menu item must lose its active background');
+  // The narrow-screen bar sticks to the top; the wide-screen menu sits beside the content.
+  assert.ok(await page.locator('#service-health').evaluate(section => {
+    const visible = [...document.querySelectorAll('.admin-section-nav')].find(element => element.offsetParent);
+    const cover = visible?.classList.contains('admin-section-nav--bar') ? visible.getBoundingClientRect().bottom : 0;
+    return section.getBoundingClientRect().top >= cover;
+  }), 'Sticky navigation must not cover the destination heading');
   await nav.getByRole('link', { name: '기록 무결성', exact: true }).click();
   await selected('기록 무결성');
   await nav.getByRole('link', { name: '운영자 권한', exact: true }).click();

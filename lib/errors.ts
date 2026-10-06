@@ -384,6 +384,10 @@ const TOKEN_MAP: Record<string, { code: ErrorCode; message: string }> = {
     code: 'ALREADY_RESOLVED',
     message: '이미 같은 접근 상태입니다. 최신 상태를 다시 확인해 주세요.',
   },
+  invalid_platform_notice: {
+    code: 'VALIDATION_FAILED',
+    message: '공지는 한 줄 5~200자, 종료 시각은 5분 뒤부터 30일 안이어야 합니다.',
+  },
 };
 
 /** SQLSTATE → 도메인 오류 (토큰 매칭 실패 시 폴백) */

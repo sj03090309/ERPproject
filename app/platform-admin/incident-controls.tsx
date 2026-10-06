@@ -107,24 +107,24 @@ export function PlatformIncidentControls({
 
   return (
     <section id="incident-response" className="mt-10" aria-labelledby="incident-response-title">
-      <div className="overflow-hidden rounded-[22px] border border-line bg-surface shadow-[var(--shadow-card)]">
-        <div className="grid gap-6 border-b border-line bg-inverse px-5 py-6 text-inverse-foreground sm:px-7 lg:grid-cols-[minmax(0,1fr)_260px] lg:items-end">
+      <div className="overflow-hidden rounded-[20px] border border-line bg-surface shadow-[var(--shadow-card)]">
+        <div className="admin-incident-head grid gap-6 border-b border-line px-5 py-6 sm:px-7 lg:grid-cols-[minmax(0,1fr)_260px] lg:items-end">
           <div>
             <div className="mb-3 flex items-center gap-2">
               <Badge tone="danger">사고 대응 전용</Badge>
-              <span className="text-[13px] font-semibold text-inverse-muted">모든 조회·변경 기록</span>
+              <span className="text-[13px] font-semibold admin-ink-muted">모든 조회·변경 기록</span>
             </div>
             <h2 id="incident-response-title" className="text-[23px] font-bold tracking-[-0.03em] sm:text-[27px]">
               고객 접근 긴급 제어
             </h2>
-            <p className="mt-2 max-w-2xl text-[14px] leading-6 text-inverse-muted">
+            <p className="mt-2 max-w-2xl text-[14px] leading-6 admin-ink-muted">
               신고나 보안 경보에 포함된 사업자등록번호로 한 회사만 지정합니다. 회사 전체 또는 침해 의심 계정을 즉시 멈추고, 확인이 끝난 뒤 같은 화면에서 복구할 수 있습니다.
             </p>
           </div>
           <div className="rounded-2xl border border-white/10 bg-white/5 px-4 py-4">
-            <p className="text-[13px] font-semibold text-inverse-muted">계속 차단되는 범위</p>
+            <p className="text-[13px] font-semibold admin-ink-muted">계속 차단되는 범위</p>
             <p className="mt-1 text-[15px] font-bold">장부 · 금액 · 품목 · 원본파일</p>
-            <p className="mt-1 text-[12px] leading-5 text-inverse-muted">운영자는 사고 대응에 필요한 회사 식별값과 계정 상태만 봅니다.</p>
+            <p className="mt-1 text-[12px] leading-5 admin-ink-muted">운영자는 사고 대응에 필요한 회사 식별값과 계정 상태만 봅니다.</p>
           </div>
         </div>
 

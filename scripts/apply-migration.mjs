@@ -24,6 +24,16 @@ const POSTCHECKS = {
     and not has_function_privilege('authenticated','public.secure_workspace(text,jsonb)','execute')
     and not has_function_privilege('anon','public.secure_workspace(text,jsonb)','execute') ok
     from pg_proc p where p.oid='public.secure_workspace(text,jsonb)'::regprocedure`,
+  '0065': `select has_function_privilege('authenticated','public.platform_admin_dashboard()','execute')
+    and not has_function_privilege('anon','public.platform_admin_dashboard()','execute')
+    and has_function_privilege('anon','public.record_site_visit(text,text)','execute')
+    and not has_function_privilege('authenticated','public.record_site_visit(text,text)','execute')
+    and has_function_privilege('anon','public.platform_notice()','execute')
+    and not has_function_privilege('anon','public.platform_admin_publish_notice(text,text,timestamptz,boolean)','execute')
+    and not has_function_privilege('anon','public.platform_admin_clear_notice(boolean)','execute')
+    and position('user_activity_days' in p.prosrc)>0
+    and (select bool_and(relrowsecurity) from pg_class where oid in ('app.site_visitor_days'::regclass,'app.user_activity_days'::regclass,'app.platform_notices'::regclass)) ok
+    from pg_proc p where p.oid='public.security_session_touch()'::regprocedure`,
 };
 
 const root = fileURLToPath(new URL('../', import.meta.url));

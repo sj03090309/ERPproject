@@ -74,6 +74,22 @@ const incidentState={
 };
 let legacyPlatformConsole=false;
 function platformConsole(){const overview={platformAdminCount:1,securityEventCount24h:7,deniedSecurityEventCount24h:1,rateLimitedSecurityEventCount24h:0,lastSecurityEventAt:new Date().toISOString(),securityChainCheckedCount:7,securityChainRecentHealthy:true};return {...(legacyPlatformConsole?{}:{hardeningVersion:60}),overview:legacyPlatformConsole?overview:{...overview,activeCompanyHoldCount:incidentState.held?1:0},administrators:[{userId:users.operator.id,displayName:'플랫폼 운영자',email:users.operator.email,active:true,createdAt:users.operator.created_at,emailConfirmed:true}]};}
+const noticeState={active:null,nextId:1};
+// 0065 사용 현황 DTO. 실제 SQL 은 tests/usage-dashboard.test.mjs 가 PGlite 로 확인하고, 여기서는 화면만 본다.
+function platformDashboard(){
+  const today=new Date(Date.now()+9*3_600_000);
+  const daily=Array.from({length:30},(_,index)=>{
+    const day=new Date(today.getTime()-(29-index)*86_400_000).toISOString().slice(0,10);
+    const visitors=index===29?9:(index*7)%11;
+    return {day,pageViews:visitors*3,visitors,activeUsers:index%4,signedInVisits:(index%4)*2,newUsers:index%9===0?1:0,newCompanies:index===27?1:0,transactions:index%5};
+  });
+  return {generatedAt:new Date().toISOString(),today:daily.at(-1).day,
+    totals:{companies:2,supplierCompanies:1,buyerCompanies:1,verifiedCompanies:2,users:3,activeAccounts:3,pendingInvitations:1,transactions:42},
+    activity:{today:2,last7Days:3,last30Days:3,supplierLast7Days:2,buyerLast7Days:1},
+    daily,pageViews7d:{home:12,auth:20,legal:3,workspace:31},businessVerification7d:{matched:2,mismatched:0,apiError:0},
+    recentAdminActions:[{action:'platform.incident_target_read',occurredAt:new Date().toISOString(),actorName:'플랫폼 운영자',reasonCode:null,incidentReference:'SEC-BROWSER-001',active:null}],
+    notice:noticeState.active};
+}
 function platformIncidentTarget(){return {company:{id:users.supplier.company,name:'supplier',businessRegistrationNumber:'8881112222',companyType:'supplier',tier:null},access:{held:incidentState.held,changedAt:incidentState.changedAt,reasonCode:incidentState.reasonCode,incidentReference:incidentState.incidentReference},security:{deniedCount24h:1,rateLimitedCount24h:0,lastEventAt:new Date().toISOString()},members:incidentState.members,memberCount:incidentState.members.length,membersTruncated:false};}
 // PGlite's wire adapter uses one underlying session, so only Go owns it after
 // seeding. Auth/profile are fixture DTOs; business SQL and privilege tests are real.
@@ -123,9 +139,12 @@ const backendHandler=async(req,res)=>{
   if(path==='/auth/v1/user'){res.statusCode=user?200:401;res.end(JSON.stringify(user??{message:'not authenticated'}));return;}
   if(path==='/auth/v1/logout'){res.end('{}');return;}
   if(path==='/rest/v1/companies'&&req.method==='GET'&&user){res.end(JSON.stringify({encryption_salt:null,public_key_jwk:null,public_key_registered_at:null}));return;}
+  // 쿠키 없는 방문 집계와 공지 읽기는 로그인 없이(anon) 부른다.
+  if(path==='/rest/v1/rpc/record_site_visit'){requests.push({name:'record_site_visit',body});res.statusCode=204;res.end();return;}
+  if(path==='/rest/v1/rpc/platform_notice'){res.end(JSON.stringify(noticeState.active));return;}
   if(path.startsWith('/rest/v1/rpc/')&&user){
     const name=path.split('/').at(-1);
-    if(!['platform_admin_session','platform_admin_console','platform_admin_active_incidents','platform_admin_incident_target','platform_admin_incident_history','platform_admin_block_user_sessions','platform_admin_set_company_hold','platform_admin_set_customer_user_active','platform_admin_set_active','security_profile','security_session','security_session_touch','secure_workspace','list_company_invitations','revoke_invitation'].includes(name)){res.statusCode=404;res.end('{}');return;}
+    if(!['platform_admin_session','platform_admin_console','platform_admin_dashboard','platform_admin_publish_notice','platform_admin_clear_notice','platform_admin_active_incidents','platform_admin_incident_target','platform_admin_incident_history','platform_admin_block_user_sessions','platform_admin_set_company_hold','platform_admin_set_customer_user_active','platform_admin_set_active','security_profile','security_session','security_session_touch','secure_workspace','list_company_invitations','revoke_invitation'].includes(name)){res.statusCode=404;res.end('{}');return;}
     requests.push({name,body});
     if(name==='security_session_touch'){
       const now=Date.now(),admin=user.id===users.operator.id;
@@ -133,6 +152,9 @@ const backendHandler=async(req,res)=>{
     }
     if(name==='platform_admin_session'){res.end(JSON.stringify(user.id===users.operator.id?{userId:user.id,displayName:'플랫폼 운영자',email:user.email}:null));return;}
     if(name==='platform_admin_console'){if(user.id!==users.operator.id){res.statusCode=403;res.end(JSON.stringify({code:'42501',message:'platform_admin_required'}));return;}res.end(JSON.stringify(platformConsole()));return;}
+    if(name==='platform_admin_dashboard'){if(user.id!==users.operator.id){res.statusCode=403;res.end(JSON.stringify({code:'42501',message:'platform_admin_required'}));return;}if(legacyPlatformConsole){res.statusCode=404;res.end(JSON.stringify({code:'PGRST202',message:'Could not find the function public.platform_admin_dashboard'}));return;}res.end(JSON.stringify(platformDashboard()));return;}
+    if(name==='platform_admin_publish_notice'){if(user.id!==users.operator.id||body.p_confirmed!==true){res.statusCode=403;res.end('{}');return;}noticeState.active={id:noticeState.nextId++,message:body.p_message.replace(/\s+/g,' ').trim(),tone:body.p_tone,startsAt:new Date().toISOString(),endsAt:body.p_ends_at};res.end(JSON.stringify(noticeState.active));return;}
+    if(name==='platform_admin_clear_notice'){if(user.id!==users.operator.id){res.statusCode=403;res.end('{}');return;}const cleared=Boolean(noticeState.active);noticeState.active=null;res.end(JSON.stringify({cleared}));return;}
     if(name==='platform_admin_active_incidents'){if(user.id!==users.operator.id){res.statusCode=403;res.end(JSON.stringify({code:'42501',message:'platform_admin_required'}));return;}res.end(JSON.stringify({incidents:incidentState.held?[{companyName:'supplier',businessRegistrationNumber:'8881112222',reasonCode:incidentState.reasonCode,incidentReference:incidentState.incidentReference,changedAt:incidentState.changedAt}]:[]}));return;}
     if(name==='platform_admin_incident_target'){if(user.id!==users.operator.id){res.statusCode=403;res.end(JSON.stringify({code:'42501',message:'platform_admin_required'}));return;}res.end(JSON.stringify(body.p_business_registration_number==='8881112222'?platformIncidentTarget():null));return;}
     if(name==='platform_admin_set_company_hold'){incidentState.held=body.p_hold_active;incidentState.changedAt=new Date().toISOString();incidentState.reasonCode=body.p_reason_code;incidentState.incidentReference=body.p_incident_reference;res.end(JSON.stringify({companyId:users.supplier.company,held:incidentState.held,changedAt:incidentState.changedAt,reasonCode:body.p_reason_code,incidentReference:body.p_incident_reference}));return;}
@@ -199,6 +221,28 @@ try{
     const response=await fetch(`${appBase}/api/workspace`,{method:'POST',headers:{Origin:attack.origin,Authorization:attack.authorization,'Content-Type':attack.type},body:attack.body});
     assert.equal(response.status,attack.status,'Hostile request passed the API boundary');
     assert.deepEqual(Object.keys(await response.json()),['error']);
+  }
+  // 방문 집계: 같은 출처·사람 브라우저·추적 허용일 때만, 화면 묶음과 지문만 보낸다(IP 원문 없음). 운영자 화면은 세지 않는다.
+  const visitAgent='Mozilla/5.0 (Macintosh; Intel Mac OS X 14_0) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Safari/605.1.15';
+  for(const visit of [
+    {path:'/login',headers:{},recorded:'auth'},
+    {path:'/dashboard',headers:{'Sec-Fetch-Site':'same-origin'},recorded:'workspace'},
+    {path:'/platform-admin',headers:{},recorded:null},
+    {path:'/login',headers:{'Sec-GPC':'1'},recorded:null},
+    {path:'/login',headers:{'User-Agent':'Mozilla/5.0 (compatible; Googlebot/2.1)'},recorded:null},
+    {path:'/login',headers:{'Sec-Fetch-Site':'cross-site'},recorded:null},
+  ]){
+    const before=requests.filter(request=>request.name==='record_site_visit').length;
+    const response=await fetch(`${appBase}/api/visit`,{method:'POST',headers:{'Content-Type':'application/json','User-Agent':visitAgent,...visit.headers},body:JSON.stringify({path:visit.path})});
+    assert.equal(response.status,204);
+    for(let i=0;i<100&&requests.filter(request=>request.name==='record_site_visit').length===before;i++)await new Promise(resolve=>setTimeout(resolve,visit.recorded?50:5));
+    const recorded=requests.filter(request=>request.name==='record_site_visit').slice(before);
+    assert.equal(recorded.length,visit.recorded?1:0,`Visit ${visit.path} ${JSON.stringify(visit.headers)}`);
+    if(visit.recorded){
+      assert.deepEqual(Object.keys(recorded[0].body).sort(),['p_fingerprint','p_page_group']);
+      assert.equal(recorded[0].body.p_page_group,visit.recorded);
+      assert.match(recorded[0].body.p_fingerprint,/^[0-9a-f]{64}$/);
+    }
   }
   browser=await browserType.launch({
     headless:true,
@@ -571,10 +615,49 @@ try{
   assert.equal(requests.filter(request=>request.name==='platform_admin_console').length,0,
     'Customer and anonymous routes must not invoke the privileged platform console');
   await login('operator','platform-admin');
-  await page.getByRole('heading',{name:'플랫폼 운영자 보안 관리자님',exact:true}).waitFor();
+  await page.getByRole('heading',{name:'운영 대시보드',exact:true}).waitFor();
+  await page.getByText('플랫폼 운영자',{exact:true}).first().waitFor();
   await page.getByRole('heading',{name:'고객 접근 긴급 제어',exact:true}).waitFor();
   await checkAdminNavigation(page);
   await page.getByText('최근 24시간 접근 거부 1건',{exact:true}).waitFor();
+  await page.getByText('오늘 방문자',{exact:true}).waitFor();
+  await page.getByRole('heading',{name:'이번 주 방문자',exact:true}).waitFor();
+  await page.getByRole('heading',{name:'사용 현황',exact:true}).waitFor();
+  await page.getByRole('heading',{name:'최근 운영자 조치',exact:true}).waitFor();
+  for(const hidden of ['supplier@test.local','8881112222'])assert.ok(!(await page.locator('#overview, #usage').allInnerTexts()).join(' ').includes(hidden),`Usage dashboard shows ${hidden}`);
+  await page.screenshot({path:'/tmp/erp-platform-dashboard.png',fullPage:true});
+  const noticeCard=page.locator('section[aria-labelledby="notice-title"]');
+  await noticeCard.getByText('지금 게시 중인 공지가 없습니다.',{exact:true}).waitFor();
+  await noticeCard.locator('summary').click();
+  await noticeCard.getByLabel('공지 내용').fill('오늘 23시부터   30분간 점검합니다.');
+  await noticeCard.getByLabel('종류').selectOption('warning');
+  await noticeCard.getByRole('button',{name:'공지 올리기',exact:true}).click();
+  await noticeCard.getByText('확인 항목을 선택해 주세요.',{exact:true}).waitFor();
+  assert.ok(!requests.some(request=>request.name==='platform_admin_publish_notice'),'Notice must not publish without confirmation');
+  await noticeCard.getByRole('checkbox').check();
+  await noticeCard.getByRole('button',{name:'공지 올리기',exact:true}).click();
+  await noticeCard.getByText('점검·장애 안내 · 게시 중',{exact:true}).waitFor();
+  const published=requests.find(request=>request.name==='platform_admin_publish_notice');
+  assert.equal(published.body.p_tone,'warning');assert.equal(published.body.p_confirmed,true);
+  assert.ok(Date.parse(published.body.p_ends_at)>Date.now()+23*3_600_000,'Default notice expiry is one day');
+  const visitorContext=await browser.newContext({ignoreHTTPSErrors:productionBuild});
+  const visitorPage=await visitorContext.newPage();
+  await visitorPage.goto(`${appBase}/login`);
+  const banner=visitorPage.getByRole('status').filter({hasText:'오늘 23시부터 30분간 점검합니다.'});
+  await banner.waitFor();
+  await visitorPage.screenshot({path:'/tmp/erp-login-notice.png'});
+  await banner.getByRole('button',{name:'공지 닫기',exact:true}).click();
+  await banner.waitFor({state:'detached'});
+  await visitorPage.reload();
+  await visitorPage.getByRole('heading',{name:'로그인',exact:true}).waitFor();
+  await visitorPage.waitForTimeout(300);
+  assert.equal(await banner.count(),0,'A dismissed notice stays closed in this tab');
+  await visitorContext.close();
+  const clearForm=noticeCard.locator('form').filter({has:page.getByRole('button',{name:'공지 내리기',exact:true})});
+  await clearForm.getByRole('checkbox').check();
+  await clearForm.getByRole('button',{name:'공지 내리기',exact:true}).click();
+  await noticeCard.getByText('지금 게시 중인 공지가 없습니다.',{exact:true}).waitFor();
+  assert.equal(noticeState.active,null);
   await page.getByRole('heading',{name:'문제가 생겼을 때 바로 할 일',exact:true}).waitFor();
   assert.equal(await page.getByText('승인 대기, 알림 실패, 보안 이상이 감지되지 않았습니다.',{exact:true}).count(),0);
   assert.equal(await page.getByText('SensitiveWidget-PRIVATE',{exact:true}).count(),0);
@@ -632,6 +715,7 @@ try{
   await page.reload();
   await page.getByText('보안 콘솔 DB 업데이트가 필요합니다',{exact:true}).waitFor();
   await page.getByText('사고 대응 DB 업데이트가 필요합니다',{exact:true}).waitFor();
+  await page.getByText('사용 현황 DB 업데이트(0065)가 필요합니다',{exact:true}).waitFor();
   assert.equal(await page.getByRole('heading',{name:'고객 접근 긴급 제어',exact:true}).count(),0);
   await stopGateway();
   const unavailable=await fetch(`${appBase}/api/health`);

@@ -7,7 +7,7 @@
 export const LEGAL = {
   operator: '최상준',
   privacyOfficer: { name: '최상준', email: 'sangjun03090309@gmail.com' },
-  privacyVersion: '2026-10-05',
+  privacyVersion: '2026-10-06',
   termsVersion: '2026-10-05',
   /** 거래·확인·정정·이용 기록 보관 기간(년). 기간이 지나면 운영자가 파기한다(docs/security/OPERATIONS.md). */
   recordRetentionYears: 3,

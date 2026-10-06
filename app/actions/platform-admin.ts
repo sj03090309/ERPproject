@@ -203,6 +203,64 @@ const activeIncidentsSchema = z.object({
   incidents: z.array(activeIncidentSchema).max(20),
 }).strict();
 
+const count = z.number().int().nonnegative();
+const daySchema = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
+
+const noticeSchema = z.object({
+  id: z.number().int().positive(),
+  message: z.string().min(5).max(200),
+  tone: z.enum(['info', 'warning']),
+  startsAt: timestampSchema,
+  endsAt: timestampSchema.nullable(),
+}).strict();
+
+const adminActionSchema = z.object({
+  action: z.enum([
+    'platform.company_access_suspended', 'platform.company_access_restored',
+    'platform.customer_user_suspended', 'platform.customer_user_restored',
+    'platform.customer_sessions_blocked', 'platform.admin_access_changed',
+    'platform.incident_target_read', 'platform.notice_published', 'platform.notice_cleared',
+  ]),
+  occurredAt: timestampSchema,
+  actorName: z.string().min(1).max(80),
+  // Display-only fields from older audit rows; unknown codes fall back to a generic label.
+  reasonCode: z.string().max(64).nullable(),
+  incidentReference: z.string().max(64).nullable(),
+  active: z.boolean().nullable(),
+}).strict();
+
+// 0065: counts only. No company, user, amount or record content is accepted here.
+const dashboardSchema = z.object({
+  generatedAt: timestampSchema,
+  today: daySchema,
+  totals: z.object({
+    companies: count, supplierCompanies: count, buyerCompanies: count, verifiedCompanies: count,
+    users: count, activeAccounts: count, pendingInvitations: count, transactions: count,
+  }).strict(),
+  activity: z.object({
+    today: count, last7Days: count, last30Days: count, supplierLast7Days: count, buyerLast7Days: count,
+  }).strict(),
+  daily: z.array(z.object({
+    day: daySchema, pageViews: count, visitors: count, activeUsers: count, signedInVisits: count,
+    newUsers: count, newCompanies: count, transactions: count,
+  }).strict()).min(1).max(31),
+  pageViews7d: z.object({ home: count, auth: count, legal: count, workspace: count }).strict(),
+  businessVerification7d: z.object({ matched: count, mismatched: count, apiError: count }).strict(),
+  recentAdminActions: z.array(adminActionSchema).max(12),
+  notice: noticeSchema.nullable(),
+}).strict();
+
+const NOTICE_DURATIONS = { '1h': 1, '4h': 4, '24h': 24, '72h': 72, '7d': 168 } as const;
+const publishNoticeSchema = z.object({
+  message: z.string().trim().min(5).max(200),
+  tone: z.enum(['info', 'warning']),
+  duration: z.enum(['none', ...Object.keys(NOTICE_DURATIONS) as Array<keyof typeof NOTICE_DURATIONS>]),
+  confirmed: z.literal(true),
+}).strict();
+
+export type PlatformAdminDashboard = z.infer<typeof dashboardSchema>;
+export type PlatformNotice = z.infer<typeof noticeSchema>;
+export type PlatformAdminAction = z.infer<typeof adminActionSchema>;
 export type PlatformAdminOverview = z.infer<typeof overviewSchema>;
 export type PlatformAdministrator = z.infer<typeof administratorSchema>;
 export type PlatformIncidentTarget = z.infer<typeof incidentTargetSchema>;
@@ -315,6 +373,55 @@ export async function getPlatformAdminConsole(): Promise<ActionResult<PlatformAd
     incidentResponseReady,
     serviceHealth: externalServiceHealth(gateway),
   });
+}
+
+/** PostgREST reports a function missing from its schema cache as PGRST202 (and plain SQL as 42883). */
+function missingFunction(error: { code?: string } | null): boolean {
+  return error?.code === 'PGRST202' || error?.code === '42883';
+}
+
+export async function getPlatformAdminDashboard(): Promise<ActionResult<PlatformAdminDashboard | null>> {
+  const supabase = await createSupabaseServerClient();
+  const { data, error } = await supabase.rpc('platform_admin_dashboard');
+  // Before 0065 the console keeps working; the page shows a DB-update notice instead of usage cards.
+  if (missingFunction(error)) return ok(null);
+  if (error) return { ok: false, error: toActionError(error) };
+  if (rateLimitedResultSchema.safeParse(data).success) {
+    return fail('RATE_LIMITED', '보호를 위해 사용 현황 조회를 잠시 제한했습니다. 1분 후 다시 시도해 주세요.');
+  }
+  const parsed = dashboardSchema.safeParse(data);
+  return parsed.success ? ok(parsed.data) : fail('UNEXPECTED', '사용 현황 응답을 검증하지 못했습니다.');
+}
+
+export async function publishPlatformNotice(input: z.input<typeof publishNoticeSchema>): Promise<ActionResult<PlatformNotice>> {
+  const parsed = publishNoticeSchema.safeParse(input);
+  if (!parsed.success) return fail('VALIDATION_FAILED', '공지 내용(5~200자)과 확인 항목을 점검해 주세요.');
+  const { message, tone, duration } = parsed.data;
+  const endsAt = duration === 'none'
+    ? null
+    : new Date(Date.now() + NOTICE_DURATIONS[duration] * 3_600_000).toISOString();
+  const supabase = await createSupabaseServerClient();
+  const { data, error } = await supabase.rpc('platform_admin_publish_notice', {
+    p_message: message, p_tone: tone, p_ends_at: endsAt, p_confirmed: true,
+  });
+  if (error) return { ok: false, error: toActionError(error) };
+  if (rateLimitedResultSchema.safeParse(data).success) return fail('RATE_LIMITED', '공지 변경이 너무 잦습니다. 1분 후 다시 시도해 주세요.');
+  const result = noticeSchema.safeParse(data);
+  if (!result.success) return fail('UNEXPECTED', '공지 등록 결과를 검증하지 못했습니다.');
+  revalidatePath('/platform-admin');
+  return ok(result.data);
+}
+
+export async function clearPlatformNotice(input: { confirmed: true }): Promise<ActionResult<{ cleared: boolean }>> {
+  if (input?.confirmed !== true) return fail('VALIDATION_FAILED', '확인 항목을 선택해 주세요.');
+  const supabase = await createSupabaseServerClient();
+  const { data, error } = await supabase.rpc('platform_admin_clear_notice', { p_confirmed: true });
+  if (error) return { ok: false, error: toActionError(error) };
+  if (rateLimitedResultSchema.safeParse(data).success) return fail('RATE_LIMITED', '공지 변경이 너무 잦습니다. 1분 후 다시 시도해 주세요.');
+  const result = z.object({ cleared: z.boolean() }).strict().safeParse(data);
+  if (!result.success) return fail('UNEXPECTED', '공지 내림 결과를 검증하지 못했습니다.');
+  revalidatePath('/platform-admin');
+  return ok(result.data);
 }
 
 export async function getPlatformIncidentHistory(input: { companyId: string; incidentReference: string }): Promise<ActionResult<PlatformIncidentHistory>> {
