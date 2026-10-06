@@ -72,4 +72,7 @@ Supabase 보안 린터에 이 함수와 `platform_notice` 가 “로그인 없�
 
 검증: `tests/member-directory.test.mjs`(실제 SQL: 가리기·필터·권한·사유 검증·50명 상한·서비스 역할 전용 기록·조치 목록), `tests/recover-member-account.test.mjs`(가짜 Auth 관리 API 로 확인만/실행/거부 경로와 호출 순서), `npm test` 77건, `npm run test:browser` 개발·운영 빌드(목록은 펼칠 때만 조회, 가린 값만 표시, 확인 없이 열람 불가, 원문 열기·닫기, 7칸 메뉴 320px).
 
-남은 것: 이상 징후 자동 알림(메일·메신저), 유출 비밀번호 차단(Supabase Pro), iOS 앱의 서비스 공지 표시.
+계정 복구 실검증(2026-10-06): 실제 테스트 DB 에서 복구 기록 함수·로그인 끊기·감사 기록·일반 사용자 거부·회원 목록 가리기·원문 열람·조치 목록 12항목을 실행하고 모두 되돌렸다(전부 통과). 인증 서버(인증 수단 삭제)까지 끝까지 도는 검증은 `npm run admin:verify-recovery` 로 준비했다. 테스트 프로젝트 secret 키(`ERP_TEST_SERVICE_ROLE_KEY`)를 `.env.migration.local` 에 넣으면 실행된다. TOTP 생성기는 RFC 6238 시험값 4개로 확인했다.
+
+보류(운영자 결정 2026-10-06): 유출 비밀번호 차단(Supabase Pro 필요), 이상 징후 자동 알림(메일·메신저).
+남은 것: iOS 앱의 서비스 공지 표시.
