@@ -927,6 +927,12 @@ export type Database = {
       }
       platform_admin_console: { Args: Record<PropertyKey, never>; Returns: Json }
       platform_admin_dashboard: { Args: Record<PropertyKey, never>; Returns: Json }
+      platform_admin_live: { Args: Record<PropertyKey, never>; Returns: Json }
+      platform_admin_set_lockdown: {
+        Args: { p_active: boolean; p_reason_code: string; p_incident_reference: string; p_notice: string | null; p_revoke_sessions: boolean; p_confirmed: boolean }
+        Returns: Json
+      }
+      platform_admin_incident_lookup: { Args: { p_kind: string; p_value: string; p_incident_reference: string }; Returns: Json }
       platform_admin_publish_notice: {
         Args: { p_message: string; p_tone: string; p_ends_at: string | null; p_confirmed: boolean }
         Returns: Json

@@ -11,6 +11,12 @@ export function NoticeControls({ notice }: { notice: PlatformNotice | null }) {
   const [message, setMessage] = useState('');
   const [result, setResult] = useState<{ tone: 'ok' | 'danger'; text: string } | null>(null);
   const [pending, start] = useTransition();
+  const [shownNoticeId, setShownNoticeId] = useState(notice?.id ?? null);
+  // 공지가 바뀌면(다른 운영자·전체 중지·자동 내림) 지난 결과 문구를 지운다.
+  if ((notice?.id ?? null) !== shownNoticeId) {
+    setShownNoticeId(notice?.id ?? null);
+    setResult(null);
+  }
 
   return (
     <section className="admin-card lg:col-span-3" aria-labelledby="notice-title">
@@ -80,7 +86,7 @@ export function NoticeControls({ notice }: { notice: PlatformNotice | null }) {
               className="ui-control w-full rounded-[10px] border border-line-strong bg-surface px-3 py-2 text-[15px] focus:border-accent focus:outline-none focus:ring-3 focus:ring-accent/15"
             />
           </Field>
-          <div className="grid grid-cols-2 gap-2">
+          <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-1">
             <Field label="종류">
               <Select name="tone" defaultValue="info">
                 <option value="info">서비스 공지</option>

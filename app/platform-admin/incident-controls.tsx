@@ -1,8 +1,9 @@
 'use client';
 
-import { useState, useTransition } from 'react';
+import { useEffect, useRef, useState, useTransition, type Ref } from 'react';
 import {
   lookupPlatformIncidentTarget,
+  lookupPlatformIncidentTargetBy,
   setPlatformCompanyHold,
   setPlatformCustomerUserActive,
   blockPlatformCustomerSessions,
@@ -21,14 +22,14 @@ import {
 } from '@/components/ui';
 import { IncidentHistory } from './incident-history';
 
-const SUSPENSION_REASONS = [
+export const SUSPENSION_REASONS = [
   ['suspected_account_takeover', '계정 탈취 의심'],
   ['suspected_data_exposure', '정보 노출 의심'],
   ['malicious_activity', '악성 행위 탐지'],
   ['customer_request', '고객사 요청'],
 ] as const;
 
-const RESTORATION_REASONS = [
+export const RESTORATION_REASONS = [
   ['threat_contained', '위협 차단 완료'],
   ['identity_verified', '본인 확인 완료'],
   ['false_positive', '오탐 확인'],
@@ -38,6 +39,11 @@ const RESTORATION_REASONS = [
 const REASON_LABEL = Object.fromEntries([...SUSPENSION_REASONS, ...RESTORATION_REASONS]);
 
 type Notice = { tone: 'ok' | 'danger' | 'warn'; text: string };
+type LookupKind = 'brn' | 'email' | 'company';
+
+/** 이상 징후 목록이 넘겨주는 대상(회사 키). 회사 이름은 사건번호를 넣고 조회해야 보인다. */
+export const INCIDENT_TARGET_EVENT = 'moarc:incident-target';
+export type IncidentTargetHandoff = { kind: 'company'; value: string; label: string };
 
 function normalizeBusinessNumber(value: FormDataEntryValue | null): string {
   return String(value ?? '').replace(/\D/g, '');
@@ -47,7 +53,7 @@ function normalizeReference(value: FormDataEntryValue | null): string {
   return String(value ?? '').trim().toUpperCase();
 }
 
-function IncidentReferenceField({ defaultValue }: { defaultValue: string }) {
+function IncidentReferenceField({ defaultValue, inputRef }: { defaultValue: string; inputRef?: Ref<HTMLInputElement> }) {
   return (
     <Field
       label="사건번호"
@@ -55,6 +61,7 @@ function IncidentReferenceField({ defaultValue }: { defaultValue: string }) {
       required
     >
       <Input
+        ref={inputRef}
         name="incidentReference"
         defaultValue={defaultValue}
         required
@@ -83,14 +90,32 @@ export function PlatformIncidentControls({
   const [incidentReference, setIncidentReference] = useState('');
   const [notice, setNotice] = useState<Notice | null>(null);
   const [pending, startTransition] = useTransition();
+  const [kind, setKind] = useState<LookupKind>('brn');
+  const [handoff, setHandoff] = useState<IncidentTargetHandoff | null>(null);
+  const referenceInput = useRef<HTMLInputElement>(null);
 
-  function lookupTarget(businessRegistrationNumber: string, reference: string) {
+  useEffect(() => {
+    function receive(event: Event) {
+      const detail = (event as CustomEvent<IncidentTargetHandoff>).detail;
+      if (detail?.kind !== 'company' || !/^[0-9a-f-]{36}$/.test(detail.value)) return;
+      setKind('company');
+      setHandoff(detail);
+      setNotice({ tone: 'warn', text: `${detail.label}을(를) 넘겨받았습니다. 사건번호를 넣고 대상 확인을 누르면 회사가 보입니다.` });
+      window.setTimeout(() => referenceInput.current?.focus(), 50);
+    }
+    window.addEventListener(INCIDENT_TARGET_EVENT, receive);
+    return () => window.removeEventListener(INCIDENT_TARGET_EVENT, receive);
+  }, []);
+
+  function lookupTarget(businessRegistrationNumber: string, reference: string, by?: { kind: 'email' | 'company'; value: string }) {
     setNotice(null);
     startTransition(async () => {
-      const result = await lookupPlatformIncidentTarget({
-        businessRegistrationNumber,
-        incidentReference: reference,
-      });
+      const result = by
+        ? await lookupPlatformIncidentTargetBy({ kind: by.kind, value: by.value, incidentReference: reference })
+        : await lookupPlatformIncidentTarget({
+          businessRegistrationNumber,
+          incidentReference: reference,
+        });
       setSearched(true);
       if (!result.ok) {
         setTarget(null);
@@ -101,7 +126,7 @@ export function PlatformIncidentControls({
       setIncidentReference(reference);
       setNotice(result.data
         ? { tone: 'ok', text: '지정한 회사의 사고 대응 상태를 불러왔습니다.' }
-        : { tone: 'warn', text: '일치하는 협력사 또는 구매기업이 없습니다.' });
+        : { tone: 'warn', text: by?.kind === 'email' ? '그 이메일을 쓰는 협력사·구매기업 구성원이 없습니다.' : '일치하는 협력사 또는 구매기업이 없습니다.' });
     });
   }
 
@@ -161,29 +186,56 @@ export function PlatformIncidentControls({
         </div>
 
         <form
-          className="grid gap-4 px-5 py-5 sm:px-7 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] lg:items-end"
+          className="px-5 py-5 sm:px-7"
           onSubmit={(event) => {
             event.preventDefault();
             const data = new FormData(event.currentTarget);
-            const businessRegistrationNumber = normalizeBusinessNumber(data.get('businessRegistrationNumber'));
             const reference = normalizeReference(data.get('incidentReference'));
-            lookupTarget(businessRegistrationNumber, reference);
+            if (kind === 'email') lookupTarget('', reference, { kind: 'email', value: String(data.get('email') ?? '').trim() });
+            else if (kind === 'company' && handoff) lookupTarget('', reference, { kind: 'company', value: handoff.value });
+            else lookupTarget(normalizeBusinessNumber(data.get('businessRegistrationNumber')), reference);
           }}
         >
-          <Field label="사업자등록번호" hint="하이픈 없이 10자리 · 정확히 일치할 때만 결과 표시" required>
-            <Input
-              name="businessRegistrationNumber"
-              inputMode="numeric"
-              autoComplete="off"
-              placeholder="1234567890"
-              pattern="[0-9-]{10,12}"
-              required
-            />
-          </Field>
-          <IncidentReferenceField defaultValue={incidentReference} />
-          <Button disabled={pending} className="lg:min-w-32">
-            {pending ? '확인 중…' : '대상 확인'}
-          </Button>
+          <fieldset className="admin-segment" disabled={pending}>
+            <legend className="sr-only">대상을 찾는 방법</legend>
+            {([['brn', '사업자번호로 찾기'], ['email', '이메일로 찾기'], ...(handoff ? [['company', '넘겨받은 대상'] as const] : [])] as const).map(([value, label]) => (
+              <label key={value} data-checked={kind === value || undefined}>
+                <input type="radio" name="lookupKind" value={value} checked={kind === value} onChange={() => setKind(value)} className="sr-only" />
+                {label}
+              </label>
+            ))}
+          </fieldset>
+          <div className="mt-4 grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] lg:items-end">
+            {kind === 'email' ? (
+              <Field key="email" label="직원 이메일" hint="신고된 계정의 이메일과 정확히 같을 때만 그 회사가 보입니다." required>
+                <Input name="email" type="email" inputMode="email" autoComplete="off" spellCheck={false} placeholder="name@company.co.kr" maxLength={254} required />
+              </Field>
+            ) : kind === 'company' && handoff ? (
+              <div key="company" className="ui-field">
+                <p className="mb-2 block text-[15px] font-semibold">이상 징후 대상</p>
+                <p className="flex min-h-12 items-center justify-between gap-2 rounded-[10px] border border-line bg-surface-muted px-4 text-[15px]">
+                  <span>{handoff.label}</span>
+                  <button type="button" className="text-[13px] font-semibold text-accent" onClick={() => { setHandoff(null); setKind('brn'); }}>지우기</button>
+                </p>
+                <p className="mt-1.5 text-[14px] leading-6 text-muted">회사 이름은 아직 보이지 않습니다. 사건번호를 넣어야 조회되고 기록이 남습니다.</p>
+              </div>
+            ) : (
+              <Field key="brn" label="사업자등록번호" hint="하이픈 없이 10자리 · 정확히 일치할 때만 결과 표시" required>
+                <Input
+                  name="businessRegistrationNumber"
+                  inputMode="numeric"
+                  autoComplete="off"
+                  placeholder="1234567890"
+                  pattern="[0-9-]{10,12}"
+                  required
+                />
+              </Field>
+            )}
+            <IncidentReferenceField defaultValue={incidentReference} inputRef={referenceInput} />
+            <Button disabled={pending} className="lg:min-w-32">
+              {pending ? '확인 중…' : '대상 확인'}
+            </Button>
+          </div>
         </form>
 
         {notice ? (

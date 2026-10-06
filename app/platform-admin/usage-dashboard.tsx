@@ -188,6 +188,8 @@ const ACTION_LABEL: Record<PlatformAdminAction['action'], { label: string; tone:
   'platform.incident_target_read': { label: '사고 대상 조회', tone: 'neutral' },
   'platform.notice_published': { label: '공지 올림', tone: 'neutral' },
   'platform.notice_cleared': { label: '공지 내림', tone: 'neutral' },
+  'platform.lockdown_placed': { label: '전체 긴급 중지', tone: 'danger' },
+  'platform.lockdown_released': { label: '전체 중지 해제', tone: 'ok' },
 };
 
 /** 최근 운영자 조치. 회사 이름은 넣지 않고 사건번호·처리자만 보여 준다(대상 회사는 사건별 이력에서 확인). */
@@ -321,5 +323,44 @@ export function UsageSection({ dashboard }: { dashboard: PlatformAdminDashboard 
         방문자는 쿠키 없이 셉니다. IP와 브라우저 정보는 서버에서 지문으로 바꾸고, DB가 하루짜리 비밀값을 섞어 그날 안의 중복만 거릅니다. 원래 IP는 저장하지 않으며 지문은 다음 날 지웁니다. 추적 거부(GPC·DNT)를 켠 브라우저와 자동화 도구, 운영자 화면은 세지 않습니다. 로그인 사용자는 실제 사용이 있을 때 세션마다 하루 한 번 기록합니다.
       </p>
     </section>
+  );
+}
+
+const TIME = new Intl.DateTimeFormat('ko-KR', { timeZone: 'Asia/Seoul', hour: '2-digit', minute: '2-digit', hour12: false });
+export const SURGE_PER_BUCKET = 5;
+
+/** 최근 60분 거부·제한(5분 단위, 한 계열). 5분에 5건 이상인 칸만 위험색으로 칠하고 글자로도 적는다. */
+export function SecurityTimeline({ recent }: { recent: Array<{ at: string; denied: number; rateLimited: number }> }) {
+  const values = recent.map((bucket) => bucket.denied + bucket.rateLimited);
+  const total = values.reduce((sum, value) => sum + value, 0);
+  const max = niceMax(Math.max(...values));
+  const surges = values.filter((value) => value >= SURGE_PER_BUCKET).length;
+  return (
+    <figure className="admin-bars admin-bars--live" aria-labelledby="security-timeline-title">
+      <figcaption id="security-timeline-title">
+        <span className="font-bold">최근 60분 거부·요청 제한</span>
+        <span className="text-[13px] text-muted">5분 단위 · 합계 {number(total)}건{surges ? ` · 급증 ${surges}칸` : ''}</span>
+      </figcaption>
+      <div className="admin-bars-plot" role="img" aria-label={`최근 60분 거부·요청 제한 ${total}건, 5분에 ${SURGE_PER_BUCKET}건 이상인 구간 ${surges}개`}>
+        <div className="admin-bars-axis" aria-hidden="true"><span>{number(max)}</span><span>{number(max / 2)}</span><span>0</span></div>
+        <ol style={{ gridTemplateColumns: `repeat(${recent.length}, minmax(0, 1fr))` }}>
+          {recent.map((bucket, index) => {
+            const value = values[index];
+            return (
+              <li key={bucket.at} data-current={index === recent.length - 1 || undefined} data-surge={value >= SURGE_PER_BUCKET || undefined}>
+                <span className="admin-bar" style={{ height: `${(value / max) * 100}%` }}>
+                  {value >= SURGE_PER_BUCKET ? <span className="admin-bar-value">{number(value)}</span> : null}
+                </span>
+                <span className="admin-tip">{TIME.format(new Date(bucket.at))}부터 5분<br />거부 {number(bucket.denied)} · 제한 {number(bucket.rateLimited)}</span>
+              </li>
+            );
+          })}
+        </ol>
+        <div className="admin-bars-dates" aria-hidden="true">
+          <span>{TIME.format(new Date(recent[0].at))}</span>
+          <span>지금</span>
+        </div>
+      </div>
+    </figure>
   );
 }

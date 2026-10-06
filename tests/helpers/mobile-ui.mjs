@@ -183,7 +183,7 @@ export async function checkMobileUI({ browser, engine, appBase, ignoreHTTPSError
     await readableInput(businessNumber);
     await expect(businessNumber).toHaveAttribute('inputmode', 'numeric');
     await businessNumber.fill('8881112222');
-    await operator.getByLabel('사건번호').fill('SEC-MOBILE-001');
+    await operator.getByLabel('사건번호', { exact: true }).fill('SEC-MOBILE-001');
     await operator.getByRole('button', { name: '대상 확인', exact: true }).tap();
     await operator.getByRole('heading', { name: 'supplier', exact: true }).waitFor();
     await noOverflow(operator, `${engine} incident controls`);

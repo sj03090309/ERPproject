@@ -75,12 +75,14 @@ const incidentState={
 let legacyPlatformConsole=false;
 function platformConsole(){const overview={platformAdminCount:1,securityEventCount24h:7,deniedSecurityEventCount24h:1,rateLimitedSecurityEventCount24h:0,lastSecurityEventAt:new Date().toISOString(),securityChainCheckedCount:7,securityChainRecentHealthy:true};return {...(legacyPlatformConsole?{}:{hardeningVersion:60}),overview:legacyPlatformConsole?overview:{...overview,activeCompanyHoldCount:incidentState.held?1:0},administrators:[{userId:users.operator.id,displayName:'플랫폼 운영자',email:users.operator.email,active:true,createdAt:users.operator.created_at,emailConfirmed:true}]};}
 const noticeState={active:null,nextId:1};
+const lockdownState={active:null};
+const liveState={todayVisitors:9};
 // 0065 사용 현황 DTO. 실제 SQL 은 tests/usage-dashboard.test.mjs 가 PGlite 로 확인하고, 여기서는 화면만 본다.
 function platformDashboard(){
   const today=new Date(Date.now()+9*3_600_000);
   const daily=Array.from({length:30},(_,index)=>{
     const day=new Date(today.getTime()-(29-index)*86_400_000).toISOString().slice(0,10);
-    const visitors=index===29?9:(index*7)%11;
+    const visitors=index===29?liveState.todayVisitors:(index*7)%11;
     return {day,pageViews:visitors*3,visitors,activeUsers:index%4,signedInVisits:(index%4)*2,newUsers:index%9===0?1:0,newCompanies:index===27?1:0,transactions:index%5};
   });
   return {generatedAt:new Date().toISOString(),today:daily.at(-1).day,
@@ -89,6 +91,12 @@ function platformDashboard(){
     daily,pageViews7d:{home:12,auth:20,legal:3,workspace:31},businessVerification7d:{matched:2,mismatched:0,apiError:0},
     recentAdminActions:[{action:'platform.incident_target_read',occurredAt:new Date().toISOString(),actorName:'플랫폼 운영자',reasonCode:null,incidentReference:'SEC-BROWSER-001',active:null}],
     notice:noticeState.active};
+}
+function platformLive(){
+  const slot=Math.floor(Date.now()/300_000)*300_000;
+  return {...platformDashboard(),lockdown:lockdownState.active,security:{events24h:7,denied24h:1,rateLimited24h:0,activeHolds:incidentState.held?1:0,lastEventAt:new Date().toISOString(),
+    recent:Array.from({length:12},(_,index)=>({at:new Date(slot-(11-index)*300_000).toISOString(),denied:index===11?1:0,rateLimited:0})),
+    sources:[{companyKey:users.supplier.company,denied:1,rateLimited:0,lastAt:new Date().toISOString()}]}};
 }
 function platformIncidentTarget(){return {company:{id:users.supplier.company,name:'supplier',businessRegistrationNumber:'8881112222',companyType:'supplier',tier:null},access:{held:incidentState.held,changedAt:incidentState.changedAt,reasonCode:incidentState.reasonCode,incidentReference:incidentState.incidentReference},security:{deniedCount24h:1,rateLimitedCount24h:0,lastEventAt:new Date().toISOString()},members:incidentState.members,memberCount:incidentState.members.length,membersTruncated:false};}
 // PGlite's wire adapter uses one underlying session, so only Go owns it after
@@ -144,7 +152,7 @@ const backendHandler=async(req,res)=>{
   if(path==='/rest/v1/rpc/platform_notice'){res.end(JSON.stringify(noticeState.active));return;}
   if(path.startsWith('/rest/v1/rpc/')&&user){
     const name=path.split('/').at(-1);
-    if(!['platform_admin_session','platform_admin_console','platform_admin_dashboard','platform_admin_publish_notice','platform_admin_clear_notice','platform_admin_active_incidents','platform_admin_incident_target','platform_admin_incident_history','platform_admin_block_user_sessions','platform_admin_set_company_hold','platform_admin_set_customer_user_active','platform_admin_set_active','security_profile','security_session','security_session_touch','secure_workspace','list_company_invitations','revoke_invitation'].includes(name)){res.statusCode=404;res.end('{}');return;}
+    if(!['platform_admin_session','platform_admin_console','platform_admin_dashboard','platform_admin_live','platform_admin_set_lockdown','platform_admin_incident_lookup','platform_admin_publish_notice','platform_admin_clear_notice','platform_admin_active_incidents','platform_admin_incident_target','platform_admin_incident_history','platform_admin_block_user_sessions','platform_admin_set_company_hold','platform_admin_set_customer_user_active','platform_admin_set_active','security_profile','security_session','security_session_touch','secure_workspace','list_company_invitations','revoke_invitation'].includes(name)){res.statusCode=404;res.end('{}');return;}
     requests.push({name,body});
     if(name==='security_session_touch'){
       const now=Date.now(),admin=user.id===users.operator.id;
@@ -153,6 +161,9 @@ const backendHandler=async(req,res)=>{
     if(name==='platform_admin_session'){res.end(JSON.stringify(user.id===users.operator.id?{userId:user.id,displayName:'플랫폼 운영자',email:user.email}:null));return;}
     if(name==='platform_admin_console'){if(user.id!==users.operator.id){res.statusCode=403;res.end(JSON.stringify({code:'42501',message:'platform_admin_required'}));return;}res.end(JSON.stringify(platformConsole()));return;}
     if(name==='platform_admin_dashboard'){if(user.id!==users.operator.id){res.statusCode=403;res.end(JSON.stringify({code:'42501',message:'platform_admin_required'}));return;}if(legacyPlatformConsole){res.statusCode=404;res.end(JSON.stringify({code:'PGRST202',message:'Could not find the function public.platform_admin_dashboard'}));return;}res.end(JSON.stringify(platformDashboard()));return;}
+    if(name==='platform_admin_live'){if(user.id!==users.operator.id){res.statusCode=403;res.end(JSON.stringify({code:'42501',message:'platform_admin_required'}));return;}if(legacyPlatformConsole){res.statusCode=404;res.end(JSON.stringify({code:'PGRST202',message:'Could not find the function public.platform_admin_live'}));return;}res.end(JSON.stringify(platformLive()));return;}
+    if(name==='platform_admin_incident_lookup'){if(user.id!==users.operator.id){res.statusCode=403;res.end('{}');return;}const value=String(body.p_value).toLowerCase();const match=body.p_kind==='email'?Object.values(users).some(candidate=>candidate.email===value&&candidate.company===users.supplier.company):body.p_kind==='company'&&value===users.supplier.company;res.end(JSON.stringify(match?platformIncidentTarget():null));return;}
+    if(name==='platform_admin_set_lockdown'){if(user.id!==users.operator.id||body.p_confirmed!==true){res.statusCode=403;res.end('{}');return;}const changedAt=new Date().toISOString();if(body.p_active){lockdownState.active={since:changedAt,reasonCode:body.p_reason_code,incidentReference:body.p_incident_reference,actorName:'플랫폼 운영자',sessionsRevoked:body.p_revoke_sessions===true};noticeState.active={id:noticeState.nextId++,message:String(body.p_notice).replace(/\s+/g,' ').trim(),tone:'warning',startsAt:changedAt,endsAt:null};}else{lockdownState.active=null;noticeState.active=null;}res.end(JSON.stringify({active:body.p_active,changedAt,reasonCode:body.p_reason_code,incidentReference:body.p_incident_reference,sessionsRevoked:body.p_active===true&&body.p_revoke_sessions===true}));return;}
     if(name==='platform_admin_publish_notice'){if(user.id!==users.operator.id||body.p_confirmed!==true){res.statusCode=403;res.end('{}');return;}noticeState.active={id:noticeState.nextId++,message:body.p_message.replace(/\s+/g,' ').trim(),tone:body.p_tone,startsAt:new Date().toISOString(),endsAt:body.p_ends_at};res.end(JSON.stringify(noticeState.active));return;}
     if(name==='platform_admin_clear_notice'){if(user.id!==users.operator.id){res.statusCode=403;res.end('{}');return;}const cleared=Boolean(noticeState.active);noticeState.active=null;res.end(JSON.stringify({cleared}));return;}
     if(name==='platform_admin_active_incidents'){if(user.id!==users.operator.id){res.statusCode=403;res.end(JSON.stringify({code:'42501',message:'platform_admin_required'}));return;}res.end(JSON.stringify({incidents:incidentState.held?[{companyName:'supplier',businessRegistrationNumber:'8881112222',reasonCode:incidentState.reasonCode,incidentReference:incidentState.incidentReference,changedAt:incidentState.changedAt}]:[]}));return;}
@@ -658,11 +669,26 @@ try{
   await clearForm.getByRole('button',{name:'공지 내리기',exact:true}).click();
   await noticeCard.getByText('지금 게시 중인 공지가 없습니다.',{exact:true}).waitFor();
   assert.equal(noticeState.active,null);
+  // 실시간 갱신: 화면을 그대로 두면 20초 안에 새 값을 받아 숫자가 바뀐다. 일시정지·다시 켜기도 된다.
+  await page.getByText('실시간 갱신 중 · 20초마다',{exact:true}).waitFor();
+  const livePolls=requests.filter(request=>request.name==='platform_admin_live').length;
+  liveState.todayVisitors=12;
+  await page.locator('.admin-stat--featured .admin-stat-value').filter({hasText:/^12명$/}).waitFor({timeout:30_000});
+  assert.ok(requests.filter(request=>request.name==='platform_admin_live').length>livePolls,'The dashboard polls the live endpoint');
+  await page.getByRole('button',{name:'일시정지',exact:true}).click();
+  await page.getByText('실시간 갱신 일시정지',{exact:true}).waitFor();
+  await page.getByRole('button',{name:'다시 켜기',exact:true}).click();
+  await page.getByText('실시간 갱신 중 · 20초마다',{exact:true}).waitFor();
+  await page.getByRole('heading',{name:'실시간 보안 이벤트',exact:true}).waitFor();
+  const sourcesCard=page.locator('section[aria-labelledby="sources-title"]');
+  await sourcesCard.getByText('이상 징후 대상 1',{exact:true}).waitFor();
+  for(const hidden of ['supplier','8881112222'])assert.equal(await sourcesCard.getByText(hidden,{exact:true}).count(),0,`Anomaly list shows ${hidden}`);
   await page.getByRole('heading',{name:'문제가 생겼을 때 바로 할 일',exact:true}).waitFor();
   assert.equal(await page.getByText('승인 대기, 알림 실패, 보안 이상이 감지되지 않았습니다.',{exact:true}).count(),0);
   assert.equal(await page.getByText('SensitiveWidget-PRIVATE',{exact:true}).count(),0);
+  const lookupForm=page.locator('form').filter({has:page.getByRole('button',{name:'대상 확인',exact:true})});
   await page.getByLabel('사업자등록번호',{exact:true}).fill('8881112222');
-  await page.getByLabel('사건번호').fill('SEC-BROWSER-001');
+  await lookupForm.getByLabel('사건번호',{exact:true}).fill('SEC-BROWSER-001');
   await page.getByRole('button',{name:'대상 확인',exact:true}).click();
   await page.getByRole('heading',{name:'supplier',exact:true}).waitFor();
   await page.getByText('supplier@test.local',{exact:true}).waitFor();
@@ -702,6 +728,43 @@ try{
   await page.getByRole('button',{name:'조치 이력 새로고침',exact:true}).click();
   await page.getByText('기존 세션 차단',{exact:true}).waitFor();
   assert.ok(requests.some(request=>request.name==='platform_admin_block_user_sessions'));
+  // 이상 징후 대상 → 사고 대응으로 넘기기. 회사는 사건번호를 넣고 조회해야 보인다.
+  await sourcesCard.getByRole('button',{name:'사고로 열기',exact:true}).click();
+  await page.getByText(/이상 징후 대상 1을\(를\) 넘겨받았습니다/).waitFor();
+  await lookupForm.getByLabel('사건번호',{exact:true}).fill('SEC-ANOMALY-001');
+  await lookupForm.getByRole('button',{name:'대상 확인',exact:true}).click();
+  await page.getByText('지정한 회사의 사고 대응 상태를 불러왔습니다.',{exact:true}).waitFor();
+  assert.ok(requests.some(request=>request.name==='platform_admin_incident_lookup'&&request.body.p_kind==='company'&&request.body.p_value===users.supplier.company&&request.body.p_incident_reference==='SEC-ANOMALY-001'));
+  // 사업자번호를 모를 때: 직원 이메일로 찾는다.
+  await lookupForm.getByText('이메일로 찾기',{exact:true}).click();
+  await lookupForm.getByLabel('직원 이메일').fill('Supplier-Staff@test.local');
+  await lookupForm.getByLabel('사건번호',{exact:true}).fill('SEC-EMAIL-001');
+  await lookupForm.getByRole('button',{name:'대상 확인',exact:true}).click();
+  for(let i=0;i<100&&!requests.some(request=>request.name==='platform_admin_incident_lookup'&&request.body.p_kind==='email');i++)await page.waitForTimeout(50);
+  assert.ok(requests.some(request=>request.name==='platform_admin_incident_lookup'&&request.body.p_kind==='email'&&request.body.p_value==='Supplier-Staff@test.local'&&request.body.p_incident_reference==='SEC-EMAIL-001'));
+  await page.getByText('지정한 회사의 사고 대응 상태를 불러왔습니다.',{exact:true}).waitFor();
+  await lookupForm.getByText('사업자번호로 찾기',{exact:true}).click();
+  assert.equal(await page.getByLabel('사업자등록번호',{exact:true}).inputValue(),'','Switching lookup mode must not carry the e-mail into the business-number field');
+  // 플랫폼 전체 긴급 중지 → 띠·할 일 → 해제
+  const lockdownCard=page.locator('section#lockdown');
+  await lockdownCard.getByText('전체 중지 준비하기',{exact:true}).click();
+  await lockdownCard.getByLabel('전체 중지 사건번호').fill('SEC-LOCK-001');
+  await lockdownCard.getByRole('checkbox',{name:/모든 고객 회사의 업무가/}).check();
+  assert.ok(await lockdownCard.getByRole('button',{name:'플랫폼 전체 중지',exact:true}).isDisabled(),'The stop needs the typed phrase');
+  await lockdownCard.getByLabel("확인을 위해 '전체 중지'를 입력하세요").fill('전체 중지');
+  await lockdownCard.getByRole('button',{name:'플랫폼 전체 중지',exact:true}).click();
+  await page.getByRole('alert').filter({hasText:'플랫폼 전체 긴급 중지 중'}).waitFor();
+  await page.getByText('플랫폼 전체 긴급 중지 중입니다',{exact:true}).waitFor();
+  const placedLockdown=requests.find(request=>request.name==='platform_admin_set_lockdown'&&request.body.p_active===true);
+  assert.equal(placedLockdown.body.p_incident_reference,'SEC-LOCK-001');
+  assert.equal(placedLockdown.body.p_revoke_sessions,false);
+  assert.ok(placedLockdown.body.p_notice.length>=5);
+  await page.screenshot({path:'/tmp/erp-platform-lockdown.png',fullPage:true});
+  await lockdownCard.getByRole('checkbox').check();
+  await lockdownCard.getByRole('button',{name:'전체 중지 풀기',exact:true}).click();
+  await lockdownCard.getByText('정상 운영',{exact:true}).waitFor();
+  assert.equal(await page.getByRole('alert').filter({hasText:'플랫폼 전체 긴급 중지 중'}).count(),0);
+  assert.equal(lockdownState.active,null);
   await page.setViewportSize({width:390,height:844});
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth),'Mobile admin overflows');
   await page.screenshot({path:'/tmp/erp-platform-admin-mobile.png',fullPage:true});

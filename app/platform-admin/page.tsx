@@ -4,6 +4,7 @@ import { getSessionProfile, signOut } from '@/app/actions/auth';
 import {
   getPlatformAdminConsole,
   getPlatformAdminDashboard,
+  getPlatformAdminLive,
   getPlatformActiveIncidents,
   type PlatformServiceHealth,
 } from '@/app/actions/platform-admin';
@@ -16,19 +17,10 @@ import { AppearanceSetting } from '@/components/appearance-setting';
 import { BrandMark } from '@/components/brand';
 import { AdministratorAccessControl } from './admin-controls';
 import { PlatformIncidentControls } from './incident-controls';
+import { LiveDashboard, type LiveView } from './live-dashboard';
+import { LockdownControls } from './lockdown-controls';
 import { AdminSectionNav } from './section-nav';
-import { NoticeControls } from './notice-controls';
 import { RefreshButton } from './refresh-button';
-import {
-  AdminActionFeed,
-  ArrowLink,
-  StatCard,
-  UsageSection,
-  VerificationGauge,
-  WeeklyVisitors,
-  compare,
-  sum,
-} from './usage-dashboard';
 import { SessionGuard } from '@/components/session-guard';
 import { BRAND } from '@/lib/brand';
 
@@ -85,24 +77,33 @@ export default async function PlatformAdminPage() {
   if (session.requiresMfa) redirect('/mfa');
   if (!session.platformAdmin) redirect('/');
   const platformAdmin = session.platformAdmin;
-  const [consoleResult, incidentsResult, dashboardResult] = await Promise.all([
-    getPlatformAdminConsole(), getPlatformActiveIncidents(), getPlatformAdminDashboard(),
+  const [consoleResult, incidentsResult, liveResult] = await Promise.all([
+    getPlatformAdminConsole(), getPlatformActiveIncidents(), getPlatformAdminLive(),
   ]);
+  // 0066 전 DB 에서는 0065 대시보드로 같은 화면을 그리고 실시간 갱신만 끈다.
+  const liveReady = liveResult.ok && liveResult.data !== null;
+  const dashboardResult = liveResult.ok && liveResult.data === null ? await getPlatformAdminDashboard() : null;
 
   const consoleData = consoleResult.ok ? consoleResult.data : null;
   const activeIncidentsResult = consoleData?.migrationReady
     ? incidentsResult
     : null;
   const overview = consoleData?.overview;
-  const dashboard = dashboardResult.ok ? dashboardResult.data : null;
-  const today = dashboard?.daily.at(-1);
-  const yesterday = dashboard?.daily.at(-2);
-  const week = dashboard?.daily.slice(-7) ?? [];
+  const view: LiveView | null = liveResult.ok && liveResult.data
+    ? liveResult.data
+    : dashboardResult?.ok && dashboardResult.data ? { ...dashboardResult.data, security: null, lockdown: null } : null;
+  const usageError = !liveResult.ok ? liveResult.error.message : dashboardResult && !dashboardResult.ok ? dashboardResult.error.message : null;
+  const recentFailures = view?.security?.recent.reduce((total, bucket) => total + bucket.denied + bucket.rateLimited, 0) ?? 0;
   const migrationDetail = consoleData?.incidentResponseReady
     ? '0056 마이그레이션을 적용하면 속도 제한이 포함된 사고 대응 권한과 감사기록을 사용할 수 있습니다.'
     : '0055와 0056 마이그레이션을 적용하면 사고 대응 권한, 속도 제한, 감사기록을 사용할 수 있습니다.';
 
   const tasks = overview && consoleData ? [
+    view?.lockdown ? {
+      title: '플랫폼 전체 긴급 중지 중입니다',
+      detail: `${formatDateTime(view.lockdown.since)}부터 모든 고객의 업무 접근이 막혀 있습니다. 원인을 막은 뒤 사고 대응의 ‘플랫폼 전체 긴급 중지’에서 풀어 주세요.`,
+      href: '#lockdown', tone: 'danger' as const,
+    } : null,
     !consoleData.migrationReady ? {
       title: '보안 콘솔 DB 업데이트가 필요합니다',
       detail: migrationDetail,
@@ -143,19 +144,29 @@ export default async function PlatformAdminPage() {
       detail: '인증 메일과 비밀번호 재설정 링크가 잘못될 수 있으므로 배포 환경의 주소를 확인하세요.',
       href: '#service-health', tone: 'danger' as const,
     } : null,
-    dashboardResult.ok && !dashboard ? {
+    !view && !usageError ? {
       title: '사용 현황 DB 업데이트(0065)가 필요합니다',
       detail: '방문 수·로그인 사용자·서비스 공지는 0065 마이그레이션을 적용한 뒤 표시됩니다. 보안 콘솔과 사고 대응은 그대로 쓸 수 있습니다.',
       href: '#usage', tone: 'warn' as const,
     } : null,
-    !dashboardResult.ok ? {
+    usageError ? {
       title: '사용 현황을 불러오지 못했습니다',
-      detail: dashboardResult.error.message,
+      detail: usageError,
       href: '#usage', tone: 'warn' as const,
     } : null,
-    dashboard && dashboard.businessVerification7d.apiError > 0
-      && dashboard.businessVerification7d.apiError >= dashboard.businessVerification7d.matched ? {
-      title: `최근 7일 국세청 확인 응답 실패 ${dashboard.businessVerification7d.apiError.toLocaleString('ko-KR')}건`,
+    view && !liveReady ? {
+      title: '실시간 갱신·전체 긴급 중지 DB 업데이트(0066)가 필요합니다',
+      detail: '0066을 적용하면 화면이 20초마다 갱신되고, 플랫폼 전체 긴급 중지와 이메일·이상 징후 대상 조회를 쓸 수 있습니다.',
+      href: '#incident-response', tone: 'warn' as const,
+    } : null,
+    view?.security && recentFailures >= 10 ? {
+      title: `최근 1시간 거부·요청 제한 ${recentFailures.toLocaleString('ko-KR')}건`,
+      detail: '평소보다 많습니다. 이상 징후 대상을 사건번호와 함께 열어 회사와 계정을 확인하세요.',
+      href: '#overview', tone: 'warn' as const,
+    } : null,
+    view && view.businessVerification7d.apiError > 0
+      && view.businessVerification7d.apiError >= view.businessVerification7d.matched ? {
+      title: `최근 7일 국세청 확인 응답 실패 ${view.businessVerification7d.apiError.toLocaleString('ko-KR')}건`,
       detail: '신규 가입이 사업자 확인 단계에서 막힐 수 있습니다. 공공데이터포털 인증키·사용량 한도와 서비스 상태를 확인하세요.',
       href: '#service-health', tone: 'warn' as const,
     } : null,
@@ -245,21 +256,19 @@ export default async function PlatformAdminPage() {
           <Alert tone="danger" title="운영 현황을 불러오지 못했습니다">{consoleResult.error.message}</Alert>
         ) : consoleData && overview ? (
           <>
-            <section id="overview" aria-labelledby="overview-title">
-              <h2 id="overview-title" className="sr-only">개요</h2>
-              {dashboard && today && yesterday ? (
-                <div className="admin-stats">
-                  <StatCard featured label="오늘 방문자" value={today.visitors} unit="명" href="#usage" detail={compare(today.visitors, yesterday.visitors, '명')} />
-                  <StatCard label="7일 로그인 사용자" value={dashboard.activity.last7Days} unit="명" href="#usage" detail={`협력사 ${dashboard.activity.supplierLast7Days.toLocaleString('ko-KR')} · 구매기업 ${dashboard.activity.buyerLast7Days.toLocaleString('ko-KR')}`} />
-                  <StatCard label="가입 회사" value={dashboard.totals.companies} unit="곳" href="#usage" detail={`이번 주 신규 ${sum(week, 'newCompanies').toLocaleString('ko-KR')}곳 · 인증 ${dashboard.totals.verifiedCompanies.toLocaleString('ko-KR')}곳`} />
-                  <StatCard label="7일 거래 기록" value={sum(week, 'transactions')} unit="건" href="#usage" detail={`누적 ${dashboard.totals.transactions.toLocaleString('ko-KR')}건 · 금액은 보지 않음`} />
-                </div>
-              ) : null}
-
-              <div className="admin-bento">
-                {dashboard ? <WeeklyVisitors days={dashboard.daily} /> : null}
-
-                <section className={`admin-card ${dashboard ? 'lg:col-span-4' : 'lg:col-span-7'}`} aria-labelledby="attention-title">
+            <LiveDashboard
+              initial={view}
+              liveReady={liveReady}
+              usageError={usageError}
+              chainHealthy={overview.securityChainRecentHealthy}
+              fallbackSecurity={{
+                events24h: overview.securityEventCount24h,
+                denied24h: overview.deniedSecurityEventCount24h,
+                rateLimited24h: overview.rateLimitedSecurityEventCount24h,
+                activeHolds: overview.activeCompanyHoldCount,
+              }}
+              attention={(
+                <section className={`admin-card ${view ? 'lg:col-span-4' : 'lg:col-span-7'}`} aria-labelledby="attention-title">
                   <div className="admin-card-head">
                     <div>
                       <h3 id="attention-title">{tasks.length ? `지금 확인할 일 ${tasks.length}개` : '이 화면에서 확인된 긴급 항목이 없습니다'}</h3>
@@ -273,32 +282,9 @@ export default async function PlatformAdminPage() {
                   )}
                   <a href="#incident-response" className="admin-button admin-button--primary mt-4 w-full justify-center">사고 대응 열기</a>
                 </section>
-
-                {dashboard ? <NoticeControls notice={dashboard.notice} /> : null}
-                {dashboard ? <AdminActionFeed actions={dashboard.recentAdminActions} className="lg:col-span-5" /> : null}
-                {dashboard ? <VerificationGauge verified={dashboard.totals.verifiedCompanies} total={dashboard.totals.companies} attempts={dashboard.businessVerification7d} /> : null}
-
-                <section className={`admin-card admin-card--ink ${dashboard ? 'lg:col-span-3' : 'lg:col-span-5'}`} aria-labelledby="security-summary-title">
-                  <div className="admin-card-head">
-                    <div>
-                      <h3 id="security-summary-title">24시간 보안 기록</h3>
-                      <p>읽기·변경·거부를 모두 기록</p>
-                    </div>
-                    <ArrowLink href="#security-health" label="기록 무결성으로 이동" inverse />
-                  </div>
-                  <p className="admin-ink-value tnum">{overview.securityEventCount24h.toLocaleString('ko-KR')}<span>건</span></p>
-                  <dl className="admin-ink-facts">
-                    <div><dt>접근 거부</dt><dd>{overview.deniedSecurityEventCount24h.toLocaleString('ko-KR')}</dd></div>
-                    <div><dt>요청 제한</dt><dd>{overview.rateLimitedSecurityEventCount24h.toLocaleString('ko-KR')}</dd></div>
-                    <div><dt>접근 중지 회사</dt><dd>{overview.activeCompanyHoldCount.toLocaleString('ko-KR')}</dd></div>
-                  </dl>
-                  <p className="admin-ink-status" data-ok={overview.securityChainRecentHealthy || undefined}>
-                    <span aria-hidden="true" />{overview.securityChainRecentHealthy ? '감사 체인 정상' : '감사 체인 확인 필요'}
-                  </p>
-                </section>
-              </div>
-
-              <details className="admin-card mt-4">
+              )}
+              guide={(
+                <details className="admin-card mt-4">
                 <summary className="cursor-pointer"><span role="heading" aria-level={2} id="response-guide-title" className="font-bold">문제가 생겼을 때 바로 할 일</span><span className="ml-3 text-[13px] text-muted">대응 절차 펼치기</span></summary>
                 <ol className="mt-3 list-decimal space-y-2 pl-5 text-[14px] leading-6 text-muted">
                   <li>고객 신고·접근 거부: 내부 사건번호와 정확한 사업자번호를 확인하고 아래에서 회사 또는 해당 계정을 중지합니다. 복구는 본인 확인과 위협 차단 후 따로 진행합니다.</li>
@@ -307,16 +293,8 @@ export default async function PlatformAdminPage() {
                 </ol>
                 <p className="mt-3 text-[13px] leading-5 text-muted">수치는 화면을 연 시점의 조회 결과입니다. 자동 사고 탐지·알림과 기기에 이미 저장된 자료의 회수는 제공하지 않습니다.</p>
               </details>
-            </section>
-
-            {dashboard ? <UsageSection dashboard={dashboard} /> : (
-              <section id="usage" className="mt-10" aria-labelledby="usage-title">
-                <div className="admin-section-head"><div><h2 id="usage-title">사용 현황</h2></div></div>
-                <Alert tone="warn" title={dashboardResult.ok ? '사용 현황 DB 업데이트가 필요합니다' : '사용 현황을 불러오지 못했습니다'}>
-                  {dashboardResult.ok ? '0065 마이그레이션을 적용하면 방문 수, 로그인 사용자, 가입·거래 건수와 서비스 공지를 쓸 수 있습니다.' : dashboardResult.error.message}
-                </Alert>
-              </section>
-            )}
+              )}
+            />
 
             {consoleData.migrationReady ? (
               <PlatformIncidentControls
@@ -332,6 +310,8 @@ export default async function PlatformAdminPage() {
               </section>
             )}
 
+            {consoleData.migrationReady && liveReady ? <LockdownControls lockdown={view?.lockdown ?? null} /> : null}
+
             <section id="service-health" className="mt-10" aria-labelledby="service-health-title">
               <div className="admin-section-head">
                 <div>
@@ -345,7 +325,7 @@ export default async function PlatformAdminPage() {
                     '데이터베이스 권한 경계',
                     consoleData.migrationReady ? consoleData.serviceHealth.database : 'unavailable',
                     consoleData.migrationReady
-                      ? `사고 대응·호출 제한 적용됨${dashboard ? ' · 사용 현황 0065 적용됨' : ' · 사용 현황 0065 적용 필요'}`
+                      ? `사고 대응·호출 제한 적용됨 · ${liveReady ? '사용 현황·실시간·전체 중지 0066 적용됨' : view ? '실시간·전체 중지 0066 적용 필요' : '사용 현황 0065 적용 필요'}`
                       : consoleData.incidentResponseReady
                         ? '0055 적용됨 · 호출 제한과 응답 상한을 위해 0056 적용 필요'
                         : '사고 대응을 위해 0055와 0056 적용 필요',

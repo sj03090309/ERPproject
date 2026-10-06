@@ -34,6 +34,17 @@ const POSTCHECKS = {
     and position('user_activity_days' in p.prosrc)>0
     and (select bool_and(relrowsecurity) from pg_class where oid in ('app.site_visitor_days'::regclass,'app.user_activity_days'::regclass,'app.platform_notices'::regclass)) ok
     from pg_proc p where p.oid='public.security_session_touch()'::regprocedure`,
+  '0066': `select has_function_privilege('authenticated','public.platform_admin_live()','execute')
+    and not has_function_privilege('anon','public.platform_admin_live()','execute')
+    and has_function_privilege('authenticated','public.platform_admin_set_lockdown(boolean,text,text,text,boolean,boolean)','execute')
+    and not has_function_privilege('anon','public.platform_admin_set_lockdown(boolean,text,text,text,boolean,boolean)','execute')
+    and has_function_privilege('authenticated','public.platform_admin_incident_lookup(text,text,text)','execute')
+    and not has_function_privilege('anon','public.platform_admin_incident_lookup(text,text,text)','execute')
+    and not has_function_privilege('authenticated','app.company_security_hold_active(uuid)','execute')
+    and position('platform_lockdown_active' in p.prosrc)>0
+    and not app.platform_lockdown_active()
+    and (select relrowsecurity from pg_class where oid='app.platform_lockdown_events'::regclass) ok
+    from pg_proc p where p.oid='app.company_security_hold_active(uuid)'::regprocedure`,
 };
 
 const root = fileURLToPath(new URL('../', import.meta.url));

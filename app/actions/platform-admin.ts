@@ -220,6 +220,7 @@ const adminActionSchema = z.object({
     'platform.customer_user_suspended', 'platform.customer_user_restored',
     'platform.customer_sessions_blocked', 'platform.admin_access_changed',
     'platform.incident_target_read', 'platform.notice_published', 'platform.notice_cleared',
+    'platform.lockdown_placed', 'platform.lockdown_released',
   ]),
   occurredAt: timestampSchema,
   actorName: z.string().min(1).max(80),
@@ -230,7 +231,7 @@ const adminActionSchema = z.object({
 }).strict();
 
 // 0065: counts only. No company, user, amount or record content is accepted here.
-const dashboardSchema = z.object({
+const dashboardShape = {
   generatedAt: timestampSchema,
   today: daySchema,
   totals: z.object({
@@ -248,7 +249,56 @@ const dashboardSchema = z.object({
   businessVerification7d: z.object({ matched: count, mismatched: count, apiError: count }).strict(),
   recentAdminActions: z.array(adminActionSchema).max(12),
   notice: noticeSchema.nullable(),
+};
+const dashboardSchema = z.object(dashboardShape).strict();
+
+const lockdownSchema = z.object({
+  since: timestampSchema,
+  reasonCode: suspensionReasonSchema,
+  incidentReference: incidentReferenceSchema,
+  actorName: z.string().min(1).max(80),
+  sessionsRevoked: z.boolean(),
 }).strict();
+
+// 0066: the dashboard counts plus failures by 5 minutes and opaque failure sources.
+const liveSchema = z.object({
+  ...dashboardShape,
+  lockdown: lockdownSchema.nullable(),
+  security: z.object({
+    events24h: count, denied24h: count, rateLimited24h: count, activeHolds: count,
+    lastEventAt: timestampSchema.nullable(),
+    recent: z.array(z.object({ at: timestampSchema, denied: count, rateLimited: count }).strict()).length(12),
+    sources: z.array(z.object({
+      companyKey: z.string().uuid().nullable(), denied: count, rateLimited: count, lastAt: timestampSchema,
+    }).strict()).max(5),
+  }).strict(),
+}).strict();
+
+const lockdownChangeSchema = z.discriminatedUnion('active', [
+  z.object({
+    active: z.literal(true),
+    reasonCode: suspensionReasonSchema,
+    incidentReference: incidentReferenceSchema,
+    notice: z.string().trim().min(5).max(200),
+    revokeSessions: z.boolean(),
+    confirmed: z.literal(true),
+  }).strict(),
+  z.object({
+    active: z.literal(false),
+    reasonCode: restorationReasonSchema,
+    incidentReference: incidentReferenceSchema,
+    confirmed: z.literal(true),
+  }).strict(),
+]);
+const lockdownResultSchema = z.object({
+  active: z.boolean(), changedAt: timestampSchema, reasonCode: z.union([suspensionReasonSchema, restorationReasonSchema]),
+  incidentReference: incidentReferenceSchema, sessionsRevoked: z.boolean(),
+}).strict();
+
+const lookupByKindSchema = z.discriminatedUnion('kind', [
+  z.object({ kind: z.literal('email'), value: z.string().trim().email().max(254), incidentReference: incidentReferenceSchema }).strict(),
+  z.object({ kind: z.literal('company'), value: z.string().uuid(), incidentReference: incidentReferenceSchema }).strict(),
+]);
 
 const NOTICE_DURATIONS = { '1h': 1, '4h': 4, '24h': 24, '72h': 72, '7d': 168 } as const;
 const publishNoticeSchema = z.object({
@@ -259,6 +309,8 @@ const publishNoticeSchema = z.object({
 }).strict();
 
 export type PlatformAdminDashboard = z.infer<typeof dashboardSchema>;
+export type PlatformAdminLive = z.infer<typeof liveSchema>;
+export type PlatformLockdown = z.infer<typeof lockdownSchema>;
 export type PlatformNotice = z.infer<typeof noticeSchema>;
 export type PlatformAdminAction = z.infer<typeof adminActionSchema>;
 export type PlatformAdminOverview = z.infer<typeof overviewSchema>;
@@ -391,6 +443,65 @@ export async function getPlatformAdminDashboard(): Promise<ActionResult<Platform
   }
   const parsed = dashboardSchema.safeParse(data);
   return parsed.success ? ok(parsed.data) : fail('UNEXPECTED', '사용 현황 응답을 검증하지 못했습니다.');
+}
+
+/**
+ * 0066 실시간 화면용. 화면이 열려 있는 동안 몇십 초마다 부른다. 분당 60회 제한과 같은 통에 들어가고,
+ * 읽기 감사 기록은 DB 가 운영자별 10분에 한 번만 남긴다. 0066 전 DB 면 null(화면은 0065 대시보드로 대신 그린다).
+ */
+export async function getPlatformAdminLive(): Promise<ActionResult<PlatformAdminLive | null>> {
+  const supabase = await createSupabaseServerClient();
+  const { data, error } = await supabase.rpc('platform_admin_live');
+  if (missingFunction(error)) return ok(null);
+  if (error) return { ok: false, error: toActionError(error) };
+  if (rateLimitedResultSchema.safeParse(data).success) {
+    return fail('RATE_LIMITED', '실시간 조회가 잠시 제한되었습니다. 1분 후 다시 갱신합니다.');
+  }
+  const parsed = liveSchema.safeParse(data);
+  return parsed.success ? ok(parsed.data) : fail('UNEXPECTED', '실시간 현황 응답을 검증하지 못했습니다.');
+}
+
+export async function setPlatformLockdown(
+  input: z.input<typeof lockdownChangeSchema>,
+): Promise<ActionResult<z.infer<typeof lockdownResultSchema>>> {
+  const parsed = lockdownChangeSchema.safeParse(input);
+  if (!parsed.success) return fail('VALIDATION_FAILED', '사유, 사건번호, 고객 안내 문구(5~200자)와 확인 항목을 점검해 주세요.');
+  const change = parsed.data;
+  const supabase = await createSupabaseServerClient();
+  const { data, error } = await supabase.rpc('platform_admin_set_lockdown', {
+    p_active: change.active,
+    p_reason_code: change.reasonCode,
+    p_incident_reference: change.incidentReference.toUpperCase(),
+    p_notice: change.active ? change.notice : null,
+    p_revoke_sessions: change.active ? change.revokeSessions : false,
+    p_confirmed: true,
+  });
+  if (error) return { ok: false, error: toActionError(error) };
+  if (rateLimitedResultSchema.safeParse(data).success) return fail('RATE_LIMITED', '사고 대응 변경이 너무 잦습니다. 1분 후 다시 시도해 주세요.');
+  const result = lockdownResultSchema.safeParse(data);
+  if (!result.success) return fail('UNEXPECTED', '전체 중지 결과를 검증하지 못했습니다.');
+  revalidatePath('/platform-admin');
+  return ok(result.data);
+}
+
+/** 사업자번호를 모를 때: 직원 이메일(정확히 일치) 또는 이상 징후 목록의 대상 키로 찾는다. 결과·기록은 사업자번호 조회와 같다. */
+export async function lookupPlatformIncidentTargetBy(
+  input: z.input<typeof lookupByKindSchema>,
+): Promise<ActionResult<PlatformIncidentTarget | null>> {
+  const parsed = lookupByKindSchema.safeParse(input);
+  if (!parsed.success) return fail('VALIDATION_FAILED', '이메일(또는 대상 키)과 사건번호를 확인해 주세요.');
+  const supabase = await createSupabaseServerClient();
+  const { data, error } = await supabase.rpc('platform_admin_incident_lookup', {
+    p_kind: parsed.data.kind,
+    p_value: parsed.data.value,
+    p_incident_reference: parsed.data.incidentReference.toUpperCase(),
+  });
+  if (missingFunction(error)) return fail('UNEXPECTED', '이메일 조회는 0066 DB 업데이트 후 쓸 수 있습니다. 사업자등록번호로 조회해 주세요.');
+  if (error) return { ok: false, error: toActionError(error) };
+  if (rateLimitedResultSchema.safeParse(data).success) return fail('RATE_LIMITED', '사고 대상 조회가 너무 잦습니다. 1분 후 다시 시도해 주세요.');
+  if (data === null) return ok(null);
+  const target = incidentTargetSchema.safeParse(data);
+  return target.success ? ok(target.data) : fail('UNEXPECTED', '사고 대응 대상을 검증하지 못했습니다.');
 }
 
 export async function publishPlatformNotice(input: z.input<typeof publishNoticeSchema>): Promise<ActionResult<PlatformNotice>> {
