@@ -23,7 +23,7 @@ grant napum_gateway to napum_gateway_login with inherit true, set true;
 비밀번호는 승인된 비밀 관리 경로 또는 psql의 `\password napum_gateway_login`으로 설정한다. 다른 역할·테이블·스키마 생성 권한을 추가하지 않는다. `authenticated`나 소유자 역할을 이 계정에 부여하지 않는다. DB와 API 계정 권한 변경은 운영 배포 절차에서 검토한다.
 
 3. Next.js에 `SECURITY_GATEWAY_URL`, `GATEWAY_SHARED_KEY`를 설정한다. Go에는 `services/security-gateway/.env.example`의 변수를 서버 환경으로 주입한다. 두 서비스의 공유 값은 32자 이상 난수이며 브라우저 공개 환경변수로 만들지 않는다. Go의 DB 비밀번호는 Next.js에 넣지 않는다.
-4. Go 1.27.1 이상에서 `services/security-gateway` 디렉터리의 `go build -o security-gateway .`로 빌드하고 실행한다. `.env` 파일은 자동으로 읽지 않는다. 제공한 Dockerfile은 같은 프로그램을 빌드하며 온프레미스 Compose에서 사용한다.
+4. Go 1.27.5 이상에서 `services/security-gateway` 디렉터리의 `go build -o security-gateway .`로 빌드하고 실행한다. `.env` 파일은 자동으로 읽지 않는다. 제공한 Dockerfile은 같은 프로그램을 빌드하며 온프레미스 Compose에서 사용한다.
 5. 같은 서버의 로컬 개발은 `127.0.0.1:8081`로 연결한다. 별도 호스트는 검증된 HTTPS 내부 엔드포인트와 TLS 종료 프록시를 사용한다. Go HTTP 포트를 공개 인터넷에 직접 노출하지 않는다. 온프레미스 Compose는 `SECURITY_GATEWAY_PRIVATE_HTTP_HOST=security-gateway`로 정확히 지정한 컨테이너 호스트만 내부 HTTP로 허용하고 포트를 호스트에 공개하지 않는다.
 6. DB 연결은 `sslmode=verify-full` 및 신뢰할 수 있는 CA로 인증서를 확인한다. loopback 개발 외에는 미검증 TLS·평문·평문 fallback 설정을 거부한다. DB 방화벽에서 Go 실행 환경만 허용하고 비밀 회전·인증서 만료 감시를 구성한다.
 

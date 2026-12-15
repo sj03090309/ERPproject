@@ -143,7 +143,7 @@ async function gatewayBinary() {
   try {
     await promisify(execFile)(await resolveGoBinary(), ['build', '-trimpath', '-o', out, '.'], { cwd: serviceDir });
   } catch {
-    throw new Error('Go 게이트웨이 빌드가 필요합니다. Go 1.27.1 이상을 설치하거나 GO_BINARY 를 지정한 뒤 다시 실행해 주세요.');
+    throw new Error('Go 게이트웨이 빌드가 필요합니다. Go 1.27.5 이상을 설치하거나 GO_BINARY 를 지정한 뒤 다시 실행해 주세요.');
   }
   return out;
 }

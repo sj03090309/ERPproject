@@ -5,6 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "next dev",
+    "demo": "NEXT_PUBLIC_SUPABASE_URL=https://demo.invalid NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=sb_publishable_demo_only next dev -H 127.0.0.1",
     "predev": "node scripts/check-local-isolation.mjs",
     "build": "next build",
     "start": "next start",
@@ -42,7 +43,7 @@
     "@supabase/ssr": "^0.12.7",
     "@supabase/supabase-js": "^2.116.0",
     "fflate": "^0.8.3",
-    "next": "16.3.5",
+    "next": "16.5.1",
     "react": "19.2.8",
     "react-dom": "19.2.8",
     "server-only": "^0.0.1",
@@ -53,16 +54,16 @@
     "@electric-sql/pglite-socket": "^0.2.11",
     "@playwright/test": "^1.63.0",
     "@tailwindcss/postcss": "^4",
-    "@types/node": "^20",
+    "@types/node": "20.19.43",
     "@types/pg": "^8.23.1",
-    "@types/react": "^19",
+    "@types/react": "19.3.4",
     "@types/react-dom": "^19",
     "@xmldom/xmldom": "^0.9.12",
     "eslint": "^9",
-    "eslint-config-next": "16.3.5",
+    "eslint-config-next": "16.5.1",
     "fake-indexeddb": "^6.2.5",
     "pg": "^8.23.0",
     "tailwindcss": "^4",
-    "typescript": "^5"
+    "typescript": "5.9.3"
   }
 }
