@@ -64,6 +64,23 @@ const POSTCHECKS = {
     and has_function_privilege('authenticated','public.security_session_touch()','execute')
     and not has_function_privilege('anon','public.security_session_touch()','execute') ok
     from pg_proc p where p.oid='public.security_session_touch()'::regprocedure`,
+  '0070': `select exists(select 1 from information_schema.columns where table_schema='public' and table_name='users' and column_name='platform_suspended_at')
+    and exists(select 1 from pg_constraint where conname='users_platform_suspension_inactive')
+    and exists(select 1 from pg_constraint where conname='companies_name_length')
+    and position('platform_suspended_at' in pg_get_functiondef('app.current_company_id()'::regprocedure))>0
+    and position('platform_suspended_at' in pg_get_functiondef('public.secure_workspace(text,jsonb)'::regprocedure))>0
+    and has_function_privilege('napum_gateway','public.secure_workspace(text,jsonb)','execute')
+    and not has_function_privilege('authenticated','public.secure_workspace(text,jsonb)','execute')
+    and not has_function_privilege('anon','public.secure_workspace(text,jsonb)','execute')
+    and has_function_privilege('authenticated','public.invite_user(text,public.user_role,inet,text)','execute')
+    and not has_function_privilege('anon','public.invite_user(text,public.user_role,inet,text)','execute')
+    and has_function_privilege('authenticated','public.platform_admin_set_lockdown(boolean,text,text,text,boolean,boolean)','execute')
+    and not has_function_privilege('anon','public.platform_admin_set_lockdown(boolean,text,text,text,boolean,boolean)','execute')
+    and has_function_privilege('anon','public.platform_heartbeat()','execute')
+    and has_function_privilege('anon','public.record_site_visit(text,text)','execute')
+    and has_function_privilege('anon','public.platform_notice()','execute')
+    and has_function_privilege('service_role','public.platform_ops_account_recovery(uuid,text,integer,boolean,boolean)','execute')
+    and not has_table_privilege('authenticated','public.unconfirmed_deliveries','select') ok`,
 };
 
 const root = fileURLToPath(new URL('../', import.meta.url));

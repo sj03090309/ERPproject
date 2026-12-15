@@ -27,8 +27,14 @@ actor SessionStore {
             Keychain.delete(service: Self.service)
             return nil
         }
-        guard let data = try? Keychain.read(service: Self.service, account: Self.account),
-              let session = try? JSONDecoder().decode(AuthSession.self, from: data) else {
+        let stored: Data?
+        do {
+            stored = try Keychain.read(service: Self.service, account: Self.account)
+        } catch {
+            // 기기가 잠겨 있는 등 일시적으로 읽지 못한 경우다. 저장된 세션을 지우지 않고 이번에만 로그인 화면으로 보낸다.
+            return nil
+        }
+        guard let data = stored, let session = try? JSONDecoder().decode(AuthSession.self, from: data) else {
             Keychain.delete(service: Self.service)
             return nil
         }
