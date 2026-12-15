@@ -9,6 +9,14 @@ updates:
     schedule:
       interval: weekly
     open-pull-requests-limit: 5
+    # react 와 react-dom 처럼 버전이 같아야 하는 것이 따로 올라오면 CI 가 실패하므로 한 PR 로 묶는다.
+    groups:
+      minor-and-patch:
+        update-types: [minor, patch]
+    # 주 버전 올리기는 코드 수정이 필요해 직접 한다(TypeScript 7, ESLint 10, @types/node 26 등).
+    ignore:
+      - dependency-name: '*'
+        update-types: [version-update:semver-major]
   - package-ecosystem: github-actions
     directory: /
     schedule:
@@ -17,6 +25,10 @@ updates:
     directory: /
     schedule:
       interval: weekly
+    # Node 는 LTS(24)를 쓴다.
+    ignore:
+      - dependency-name: node
+        update-types: [version-update:semver-major]
   - package-ecosystem: docker
     directory: /services/security-gateway
     schedule:

@@ -17,7 +17,10 @@ jobs:
       - run: npm ci
       - uses: actions/setup-go@v5
         with:
-          go-version-file: services/security-gateway/go.mod
+          # go.mod 의 값은 최소 버전이다. 최신 패치로 검사해야 Go 보안 패치가 나올 때마다 CI 가 막히지 않는다.
+          # 배포 이미지(golang:1.27)도 같은 최신 패치를 받는다.
+          go-version: '1.27.x'
+          check-latest: true
           cache-dependency-path: services/security-gateway/go.sum
       - run: go test -race ./...
         working-directory: services/security-gateway
