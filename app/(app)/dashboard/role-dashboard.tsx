@@ -10,6 +10,7 @@ import { receivableReadiness, sumRecordAmounts } from '@/lib/security/finance';
 import { formatRecordAmount } from '@/lib/security/workspace';
 import { CONFIRMATION_LABEL, CONFIRMATION_TONE, shortDate } from '@/lib/labels';
 import { BackupReminder } from './backup-reminder';
+import { useAppPath, useIsDemo } from '@/components/app-path';
 import type { CompanyType, UserRole } from '@/types/erp';
 
 type Props = {
@@ -28,6 +29,8 @@ type Task = { title: string; count: number; href: string; tone: 'accent' | 'warn
  */
 export function RoleDashboard({ companyId, userId, companyType, role, userName }: Props) {
   const { state, readAt, error, phase, refresh } = useWorkspaceState(companyId);
+  const path = useAppPath();
+  const demo = useIsDemo();
   const isAdmin = role === 'admin';
   const isBuyer = companyType === 'buyer';
 
@@ -72,12 +75,12 @@ export function RoleDashboard({ companyId, userId, companyType, role, userName }
 
       <Box>
         {tasks.length ? <Rows label="지금 할 일">
-          {tasks.map((task) => <Row key={task.title} href={task.href} title={task.title} value={`${task.count.toLocaleString('ko-KR')}건`} />)}
+          {tasks.map((task) => <Row key={task.title} href={path(task.href)} title={task.title} value={`${task.count.toLocaleString('ko-KR')}건`} />)}
         </Rows> : <p className="home-done" role="status"><span aria-hidden="true">✓</span>{isBuyer ? '확인해 줄 거래가 없어요.' : '새 거래를 기록하면 상대 회사가 확인할 수 있어요.'}</p>}
-        <Link href={isBuyer ? '/deliveries' : '/inventory?write=new'} prefetch={false} className="home-cta">{isBuyer ? '받은 거래 확인하기' : '+ 납품 기록하기'}</Link>
+        <Link href={path(isBuyer ? '/deliveries' : '/inventory?write=new')} prefetch={false} className="home-cta">{isBuyer ? '받은 거래 확인하기' : '+ 납품 기록하기'}</Link>
       </Box>
 
-      <BackupReminder namespace={`${companyId}:${userId}`} />
+      {demo ? null : <BackupReminder namespace={`${companyId}:${userId}`} />}
 
       <Box title={isBuyer ? '받은 거래' : '보낸 거래'} id="home-summary">
         <p className="home-total-label">{isBuyer ? '받은 거래 금액' : '기록한 거래 금액'}</p>
@@ -89,11 +92,11 @@ export function RoleDashboard({ companyId, userId, companyType, role, userName }
         </dl>
       </Box>
 
-      <Box title="최근 거래" id="home-recent" action={related.length ? <Link href="/deliveries" prefetch={false} className="box-link">전체 보기</Link> : undefined}>
+      <Box title="최근 거래" id="home-recent" action={related.length ? <Link href={path('/deliveries')} prefetch={false} className="box-link">전체 보기</Link> : undefined}>
         {related.length ? <Rows label="최근 거래">
           {related.slice(0, 5).map((event) => {
             const status = confirmationOf(decisions.get(event.id));
-            return <Row key={event.id} href={`/deliveries?from=${event.delivered_on}&to=${event.delivered_on}`}
+            return <Row key={event.id} href={path(`/deliveries?from=${event.delivered_on}&to=${event.delivered_on}`)}
               title={formatBusinessNumber(isBuyer ? event.supplier_number : event.buyer_number)}
               sub={`${shortDate(event.delivered_on, thisYear)} 납품`}
               value={formatRecordAmount(event.amount)} note={CONFIRMATION_LABEL[status]} tone={CONFIRMATION_TONE[status]} />;

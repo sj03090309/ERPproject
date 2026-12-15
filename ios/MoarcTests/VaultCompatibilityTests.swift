@@ -132,6 +132,27 @@ struct VaultCompatibilityTests {
         #expect(!manifest.usage(partnerId: buyer.id).editable)
     }
 
+    /// 웹의 수금·발주 기록: 앱이 열고 다시 저장해도 그대로 남고, 없는 장부에는 키를 만들지 않는다.
+    @Test func keepsWebPaymentsAndOrders() throws {
+        var manifest = VaultManifest(companyId: VaultCrypto.uuid())
+        #expect(!manifest.json.objectKeys!.contains("payments") && !manifest.json.objectKeys!.contains("orders"))
+        let partner = VaultCrypto.uuid()
+        manifest.payments = [.object([("id", .string(VaultCrypto.uuid())), ("amount", .string("1000"))])]
+        manifest.orders = [.object([("id", .string(VaultCrypto.uuid())), ("partnerId", .string(partner))])]
+        let reopened = try VaultManifest(json: manifest.json)
+        #expect(reopened.payments.count == 1 && reopened.orders.count == 1)
+        #expect(reopened.json.objectKeys == manifest.json.objectKeys)
+        #expect(!reopened.usage(partnerId: partner).removable && reopened.usage(partnerId: partner).editable)
+    }
+
+    /// 웹에서 올린 전자세금계산서 XML 은 앱에서도 같은 이름과 형식으로 읽는다.
+    @Test func acceptsTaxInvoiceXmlLikeWeb() throws {
+        let inspected = try DocumentInspector.inspect(name: "세금계산서.xml", bytes: Data("<?xml version=\"1.0\"?><TaxInvoice/>".utf8))
+        #expect(inspected == DocumentInspector.Inspected(type: "application/xml", format: "XML"))
+        #expect(throws: (any Error).self) { try DocumentInspector.inspect(name: "a.xml", bytes: Data("<!DOCTYPE a><a/>".utf8)) }
+        #expect(throws: (any Error).self) { try DocumentInspector.inspect(name: "a.xml", bytes: Data("plain".utf8)) }
+    }
+
     /// 암구문 바꾸기: 지금 암구문이 틀리면 그대로 두고, 바꾸면 새 키로만 열리며 예전 키 원본 파일이 남지 않는다(웹 시험과 같은 기준).
     @Test func passphraseChangeResealsEverythingAndDropsOldKeyFiles() async throws {
         let root = FileManager.default.temporaryDirectory.appending(path: "vault-rekey-\(UUID().uuidString)")

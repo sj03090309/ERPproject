@@ -1,6 +1,7 @@
 'use client';
 import { createSupabaseBrowserClient } from '@/lib/supabase/client';
 import { operationSchemas, type Operation } from './workspace';
+import { isDemoPath } from '../demo/ids';
 export const WORKSPACE_CHANGED = 'napum-workspace-changed';
 const messages: Record<string, string> = {
   GATEWAY_UNAVAILABLE: '서버에 연결하지 못했어요. 이 기기에 저장한 내용은 그대로 있어요. 잠시 뒤 다시 시도해 주세요.',
@@ -15,8 +16,24 @@ const messages: Record<string, string> = {
   admin_required: '관리자만 할 수 있어요.',
   RATE_LIMITED: '요청이 너무 많아요. 1분 뒤에 다시 시도해 주세요.',
 };
+function announce(operation: Operation) {
+  if (operation !== 'record' && operation !== 'decide') return;
+  window.dispatchEvent(new Event(WORKSPACE_CHANGED));
+  try {
+    const channel = new BroadcastChannel(WORKSPACE_CHANGED);
+    channel.postMessage('changed');
+    channel.close();
+  } catch { /* Automatic refresh remains available in restricted browsers. */ }
+}
 export async function workspaceRequest<T>(operation: Operation, input: unknown = {}): Promise<T> {
   const payload = operationSchemas[operation].parse(input);
+  // 체험 모드(/demo)는 로그인도 서버 호출도 없이 메모리 자료만 쓴다. 판정은 주소로만 해서 실제 화면에 섞이지 않는다.
+  if (typeof window !== 'undefined' && isDemoPath(window.location.pathname)) {
+    const { demoRequest } = await import('../demo/server');
+    const result = await demoRequest(operation, payload);
+    announce(operation);
+    return result as T;
+  }
   const {data:session,error}=await createSupabaseBrowserClient().auth.getSession();
   if(error || !session.session)throw new Error(messages.UNAUTHENTICATED);
   const response=await fetch('/api/workspace',{method:'POST',cache:'no-store',signal:AbortSignal.timeout(20_000),
@@ -27,13 +44,6 @@ export async function workspaceRequest<T>(operation: Operation, input: unknown =
     throw new Error(messages[data.error] ?? '처리하지 못했어요. 다시 시도해 주세요.');
   }
   if(!response.ok)throw new Error(messages.GATEWAY_UNAVAILABLE);
-  if (operation === 'record' || operation === 'decide') {
-    window.dispatchEvent(new Event(WORKSPACE_CHANGED));
-    try {
-      const channel = new BroadcastChannel(WORKSPACE_CHANGED);
-      channel.postMessage('changed');
-      channel.close();
-    } catch { /* Automatic refresh remains available in restricted browsers. */ }
-  }
+  announce(operation);
   return data as T;
 }

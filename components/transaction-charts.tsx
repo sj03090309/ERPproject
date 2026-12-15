@@ -1,6 +1,7 @@
 'use client';
 
 import Link from 'next/link';
+import { useAppPath } from '@/components/app-path';
 import { useLayoutEffect, useRef } from 'react';
 import { aggregatePeriods, relativeSizes, trendPeriods } from '@/lib/security/analytics';
 import { formatRecordAmount, type LedgerEvent } from '@/lib/security/workspace';
@@ -11,6 +12,7 @@ import { sumRecordAmounts } from '@/lib/security/finance';
  * 막대를 누르면 그 달의 거래 목록으로 간다. 정확한 금액은 막대 아래 글자로 함께 적는다.
  */
 export function DeliveryTrend({ events, today, truncated }: { events: LedgerEvent[]; today: string; truncated?: boolean }) {
+  const path = useAppPath();
   const plot = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     // 좁은 화면에서는 가장 최근 달부터 보이게 한다. 이전 달은 옆으로 밀어서 본다.
@@ -25,7 +27,7 @@ export function DeliveryTrend({ events, today, truncated }: { events: LedgerEven
     <div ref={plot} className="mt-4 overflow-x-auto overscroll-x-contain pb-2">
       <ul className="chart-columns" style={{ gridTemplateColumns: `repeat(${buckets.length}, minmax(52px, 1fr))` }}>
         {buckets.map((bucket, index) => <li key={bucket.key} className="min-w-0">
-          <Link prefetch={false} className="chart-column" data-current={index === buckets.length - 1} href={`/deliveries?from=${bucket.from}&to=${bucket.to}`} aria-label={`${bucket.label} ${bucket.count}건, ${formatRecordAmount(bucket.amount)}, 거래 보기`}>
+          <Link prefetch={false} className="chart-column" data-current={index === buckets.length - 1} href={path(`/deliveries?from=${bucket.from}&to=${bucket.to}`)} aria-label={`${bucket.label} ${bucket.count}건, ${formatRecordAmount(bucket.amount)}, 거래 보기`}>
             <span className="chart-plot" aria-hidden="true"><span style={{ height: `${sizes[index]}%` }} /></span>
             <span className="chart-column-label tnum">{bucket.label}</span>
             <span className="chart-column-value tnum">{bucket.count ? formatRecordAmount(bucket.amount) : '-'}</span>

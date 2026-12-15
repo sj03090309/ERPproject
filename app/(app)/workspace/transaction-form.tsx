@@ -9,6 +9,7 @@ import { AmountPreview, DueDateShortcuts } from '@/components/transaction-form-h
 import { DOCUMENT_ACCEPT, DOCUMENT_HELP } from '@/lib/local/documents';
 import { daysBetween, shiftDay } from '@/lib/security/analytics';
 import type { LocalTransaction, VaultData } from '@/lib/local/vault';
+import { useAppPath } from '@/components/app-path';
 
 export type WriteMode = { kind: 'new' } | { kind: 'copy'; source: LocalTransaction } | { kind: 'fix' | 'cancel'; source: LocalTransaction };
 
@@ -20,6 +21,7 @@ export function TransactionForm({ data, mode, today, scope, encryptionKey, pendi
   data: VaultData; mode: WriteMode; today: string; scope: string; encryptionKey: CryptoKey; pending: boolean;
   onSubmit: (event: FormEvent<HTMLFormElement>) => void; onDirtyChange: (dirty: boolean) => void; onStartBlank: () => void;
 }) {
+  const path = useAppPath();
   const source = mode.kind === 'new' ? undefined : mode.source;
   const fixing = mode.kind === 'fix' || mode.kind === 'cancel';
   // 고칠 때는 원래 값을 그대로 불러온다(거래일이 오늘로 바뀌는 사고 방지). 새 거래의 결제일은 30일 뒤,
@@ -34,7 +36,7 @@ export function TransactionForm({ data, mode, today, scope, encryptionKey, pendi
   const partnerName = (id: string | null) => data.partners.find(partner => partner.id === id)?.name ?? '거래처 없음';
 
   return <div className="write">
-    <Link href="/inventory" prefetch={false} className="text-link" scroll={false}>← 거래 목록</Link>
+    <Link href={path('/inventory')} prefetch={false} className="text-link" scroll={false}>← 거래 목록</Link>
     <h2 className="page-title mt-1">{title}</h2>
     {fixing ? <p className="page-lead">{itemName(source!.itemId)} · {partnerName(source!.partnerId)} · 원래 기록은 그대로 남고, 고친 내용이 새 기록으로 더해져요. 납품이라면 상대 회사가 다시 확인해요.</p> : null}
     <div className="box mt-5">

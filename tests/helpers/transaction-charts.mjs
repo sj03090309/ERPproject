@@ -77,7 +77,7 @@ export async function checkTransactionCharts(page, appBase, engine) {
     const download = page.waitForEvent('download');
     await page.getByRole('button', { name: '엑셀용 목록 내려받기', exact: true }).click();
     expect((await exported).status()).toBe(200);
-    expect((await download).suggestedFilename()).toMatch(/^거래목록-\d{4}-\d{2}-\d{2}\.csv$/);
+    expect((await download).suggestedFilename().normalize('NFC')).toMatch(/^거래목록-\d{4}-\d{2}-\d{2}\.csv$/);
     await page.goto(`${appBase}/dashboard`);
     empty = true;
     await page.reload();

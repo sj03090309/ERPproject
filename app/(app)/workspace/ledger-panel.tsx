@@ -10,6 +10,7 @@ import { Alert, Box, Button, EmptyState, Row, RowDetail, Rows, formatBusinessNum
 import { workspaceRequest } from '@/lib/security/api';
 import { useWorkspaceState } from '@/components/use-workspace-state';
 import { WorkspaceSyncStatus } from '@/components/workspace-sync-status';
+import { useAppPath } from '@/components/app-path';
 import { formatRecordAmount, type Decision, type LedgerEvent, type SecurityEvent, type WorkspaceState } from '@/lib/security/workspace';
 import { downloadFile } from '@/lib/local/download';
 import { confirmationRequestText, deliveryListCsv } from '@/lib/security/delivery-export';
@@ -67,6 +68,7 @@ function DecisionControl({ disabled, onDecide }: { disabled: boolean; onDecide: 
 
 export function LedgerPanel({ companyId, companyName, userId, view, companySide }: { companyId: string; companyName: string; userId: string; view: string; companySide: 'supplier' | 'buyer' }) {
   const params = useSearchParams();
+  const path = useAppPath();
   const { state, readAt, phase, error, refresh } = useWorkspaceState(companyId, view !== 'audit');
   const [logs, setLogs] = useState<SecurityEvent[] | null>(null);
   const [moreLogs, setMoreLogs] = useState(false);
@@ -144,7 +146,7 @@ export function LedgerPanel({ companyId, companyName, userId, view, companySide 
   const hrefFor = (key: ConfirmationKey | 'all') => {
     const query = new URLSearchParams(dateQuery);
     if (key !== 'all') query.set('confirmation', key);
-    return query.size ? `/deliveries?${query}` : '/deliveries';
+    return path(query.size ? `/deliveries?${query}` : '/deliveries');
   };
 
   function decide(event: LedgerEvent, reason: string) {
@@ -216,7 +218,7 @@ export function LedgerPanel({ companyId, companyName, userId, view, companySide 
       </nav>
       {filter.from || filter.to ? <p className="period-filter" role="status">
         <span>{filter.from === filter.to && filter.from ? `${shortDate(filter.from, thisYear)} 납품만 보는 중` : `${filter.from ? shortDate(filter.from, thisYear) : '처음'} ~ ${filter.to ? shortDate(filter.to, thisYear) : '오늘'} 납품만 보는 중`}</span>
-        <Link href={filter.confirmation ? `/deliveries?confirmation=${filter.confirmation}` : '/deliveries'} prefetch={false} scroll={false}>모든 날짜 보기</Link>
+        <Link href={path(filter.confirmation ? `/deliveries?confirmation=${filter.confirmation}` : '/deliveries')} prefetch={false} scroll={false}>모든 날짜 보기</Link>
       </p> : null}
       {bulk.length >= 2 ? <div className="bulk-confirm box" role="group" aria-label="한 번에 확인">
         <p className="text-[15px] leading-6"><strong>확인 전 {bulk.length}건</strong> · 합계 <strong className="tnum">{formatRecordAmount(sumRecordAmounts(bulk.map(event => event.amount)))}</strong>

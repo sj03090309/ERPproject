@@ -7,7 +7,7 @@ export type VisitPageGroup = 'home' | 'auth' | 'legal' | 'workspace';
 const AUTH_PATHS = ['/login', '/onboarding', '/reset-password', '/mfa', '/session-recovery', '/suspended', '/auth'];
 const LEGAL_PATHS = ['/trust', '/privacy', '/terms'];
 const WORKSPACE_PATHS = [
-  '/dashboard', '/access', '/audit', '/deliveries', '/evidence', '/financing', '/imports',
+  '/dashboard', '/access', '/audit', '/collections', '/deliveries', '/evidence', '/financing', '/imports', '/orders',
   '/inbox', '/inventory', '/items', '/partners', '/settings', '/tax-invoices', '/workspace',
 ];
 

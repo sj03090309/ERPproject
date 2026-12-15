@@ -3,7 +3,7 @@ import Foundation
 /// 원본 파일의 기본 형식 검사. lib/local/documents.ts 와 같은 규칙이다.
 /// 파일을 렌더링·변환·전송하지 않는다. 형식 일치 확인일 뿐 악성코드 검사나 내용 검증이 아니다.
 enum DocumentInspector {
-    static let help = "PDF · CSV · 엑셀(XLS/XLSX) · 한글(HWP/HWPX) · 워드(DOC/DOCX) · PNG/JPG / 파일당 10MB, 한 번에 20개·합계 40MB"
+    static let help = "PDF · CSV · 엑셀(XLS/XLSX) · 한글(HWP/HWPX) · 워드(DOC/DOCX) · PNG/JPG · XML / 파일당 10MB, 한 번에 20개·합계 40MB"
 
     static let mime: [String: String] = [
         "csv": "text/csv", "pdf": "application/pdf", "xls": "application/vnd.ms-excel",
@@ -11,6 +11,7 @@ enum DocumentInspector {
         "hwp": "application/x-hwp", "hwpx": "application/hwp+zip", "doc": "application/msword",
         "docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
         "png": "image/png", "jpg": "image/jpeg", "jpeg": "image/jpeg",
+        "xml": "application/xml",
     ]
 
     struct Inspected: Sendable, Equatable {
@@ -54,6 +55,12 @@ enum DocumentInspector {
             func u16(_ offset: Int) -> UInt16 { UInt16(data[offset]) | UInt16(data[offset + 1]) << 8 }
             matches = data.count >= 512 && data.starts(with: signature) && u16(28) == 0xFFFE
                 && ((u16(26) == 3 && u16(30) == 9) || (u16(26) == 4 && u16(30) == 12))
+        case "xml":
+            // 외부 정의가 없는 UTF-8/EUC-KR XML(전자세금계산서). 내용 해석은 웹이 한다.
+            let text = String(decoding: data, as: UTF8.self)
+            let start = text.drop { $0 == "\u{FEFF}" || $0.isWhitespace }
+            matches = start.hasPrefix("<") && text.range(of: "<!DOCTYPE", options: .caseInsensitive) == nil
+                && text.range(of: "<!ENTITY", options: .caseInsensitive) == nil
         case "png":
             matches = data.starts(with: [137, 80, 78, 71, 13, 10, 26, 10])
         case "jpg", "jpeg":

@@ -1,4 +1,4 @@
-const routes = new Set(['/dashboard', '/inventory', '/partners', '/items', '/tax-invoices', '/evidence', '/deliveries', '/financing', '/audit', '/settings', '/imports', '/inbox', '/platform-admin']);
+const routes = new Set(['/dashboard', '/inventory', '/partners', '/items', '/tax-invoices', '/evidence', '/deliveries', '/financing', '/collections', '/orders', '/audit', '/settings', '/imports', '/inbox', '/platform-admin']);
 
 /** Accept only known local screens; never redirect to a supplied origin or API. */
 export function safeReturnPath(input: unknown): string | null {

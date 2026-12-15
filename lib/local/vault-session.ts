@@ -1,5 +1,6 @@
 import { createSupabaseBrowserClient } from '@/lib/supabase/client';
 import type { OpenVault } from './vault';
+import { DEMO_NAMESPACE } from '../demo/ids';
 
 /**
  * 열린 장부(복호화 키 포함)를 이 탭의 메모리에만 둔다.
@@ -47,7 +48,8 @@ export function lockVault() {
 /** 장부를 열었거나 저장해서 새 판이 생겼을 때 부른다. 다른 공간의 장부가 열려 있었다면 먼저 잠근다. */
 export function holdVault(namespace: string, userId: string, vault: OpenVault) {
   if (current && current.namespace !== namespace) lockVault();
-  if (!removeGuards) removeGuards = installGuards(userId);
+  // 체험 장부는 가짜 자료라 자동으로 잠그지 않는다. 실제 로그인이 있는 브라우저에서 열어도 그 계정과 섞이지 않는다.
+  if (!removeGuards && namespace !== DEMO_NAMESPACE) removeGuards = installGuards(userId);
   current = { namespace, vault };
   emit();
 }

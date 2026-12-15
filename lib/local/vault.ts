@@ -23,12 +23,23 @@ export const localTransactionSchema = z.strictObject({
   nonce: z.string().min(32), attachments: z.array(attachmentSchema).max(20),
   createdAt: z.iso.datetime(), published: z.boolean(),
 });
+const positiveDecimal = z.string().regex(/^(0|[1-9]\d{0,15})(\.\d{1,4})?$/);
+/** 수금 기록. recordId 는 납품 거래(또는 가져온 거래 줄)의 ID 다. 서버로 보내지 않는다. */
+export const localPaymentSchema = z.strictObject({ id: z.uuid(), recordId: z.uuid(), amount: z.string().regex(/^(0|[1-9]\d{0,19})(\.\d{1,4})?$/), paidOn: z.iso.date(), createdAt: z.iso.datetime() });
+/** 발주 기록과, 대조에 연결한 납품·세금계산서 ID. 서버로 보내지 않는다. */
+export const localOrderSchema = z.strictObject({
+  id: z.uuid(), number: text.min(1), partnerId: z.uuid(), itemId: z.uuid(), quantity: positiveDecimal, unitPrice: positiveDecimal,
+  date: z.iso.date(), createdAt: z.iso.datetime(), deliveryIds: z.array(z.uuid()).max(500), invoiceIds: z.array(z.uuid()).max(500),
+});
 export const vaultDataSchema = z.strictObject({
   version: z.literal(1), companyId: z.uuid(),
   items: z.array(localItemSchema).max(10000), partners: z.array(localPartnerSchema).max(10000),
   transactions: z.array(localTransactionSchema).max(50000),
   documents: z.array(attachmentSchema).max(1000),
   imports: z.array(importBatchSchema).max(1000).default([]),
+  // 기록이 있을 때만 저장한다(비어 있으면 키 자체를 넣지 않는다). 이 기능을 쓰지 않는 장부의 형식은 그대로다.
+  payments: z.array(localPaymentSchema).max(50000).optional(),
+  orders: z.array(localOrderSchema).max(10000).optional(),
   // Original legacy payloads remain inside the encrypted device vault.
   legacy: z.array(z.object({ exportId: z.uuid(), payloadHash: z.string(), payload: z.unknown(), blobs: z.array(attachmentSchema) })).max(20),
   activity: z.array(z.object({ at: z.iso.datetime(), action: text, id: z.string().optional() })).max(VAULT_ACTIVITY_LIMIT),
@@ -36,6 +47,8 @@ export const vaultDataSchema = z.strictObject({
 export type VaultData = z.infer<typeof vaultDataSchema>;
 export type LocalTransaction = z.infer<typeof localTransactionSchema>;
 export type Attachment = z.infer<typeof attachmentSchema>;
+export type LocalPayment = z.infer<typeof localPaymentSchema>;
+export type LocalOrder = z.infer<typeof localOrderSchema>;
 const attachmentReferenceSchema = attachmentSchema.omit({ bytes:true });
 const manifestTransactionSchema = localTransactionSchema.extend({ attachments:z.array(attachmentReferenceSchema).max(20) });
 const vaultManifestDataSchema = vaultDataSchema.extend({

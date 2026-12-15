@@ -298,6 +298,9 @@ struct VaultManifest: Sendable, Equatable {
     var documents: [AttachmentRef] = []
     /// 웹의 파일 가져오기 대기열. 앱은 수정하지 않고 그대로 보존한다.
     var imports: [JSONValue] = []
+    /// 웹의 수금·발주 기록. 앱은 수정하지 않고 그대로 보존한다. 비어 있으면 저장할 때 키를 넣지 않는다.
+    var payments: [JSONValue] = []
+    var orders: [JSONValue] = []
     var legacy: [LegacyEntry] = []
     var activity: [ActivityEntry] = []
 
@@ -305,7 +308,7 @@ struct VaultManifest: Sendable, Equatable {
 
     init(json: JSONValue, allowBytes: Bool = false) throws {
         let reader = try JSONObjectReader(json, context: "vault", strictKeys: [
-            "version", "companyId", "items", "partners", "transactions", "documents", "imports", "legacy", "activity",
+            "version", "companyId", "items", "partners", "transactions", "documents", "imports", "payments", "orders", "legacy", "activity",
         ])
         guard try reader.int("version", range: 1...1) == 1 else { throw VaultFormatError(field: "version") }
         companyId = try reader.string("companyId", pattern: VaultPatterns.uuid)
@@ -318,17 +321,30 @@ struct VaultManifest: Sendable, Equatable {
             imports = try reader.array("imports", max: 1_000)
             guard imports.allSatisfy({ $0.objectKeys != nil }) else { throw VaultFormatError(field: "imports") }
         }
+        if json["payments"] != nil {
+            payments = try reader.array("payments", max: 50_000)
+            guard payments.allSatisfy({ $0.objectKeys != nil }) else { throw VaultFormatError(field: "payments") }
+        }
+        if json["orders"] != nil {
+            orders = try reader.array("orders", max: 10_000)
+            guard orders.allSatisfy({ $0.objectKeys != nil }) else { throw VaultFormatError(field: "orders") }
+        }
         legacy = try reader.array("legacy", max: 20).map { try LegacyEntry(json: $0, allowBytes: allowBytes) }
         activity = try reader.array("activity", max: VaultLimits.maxActivity).map(ActivityEntry.init(json:))
     }
 
     var json: JSONValue {
-        .object([
+        var fields: [(String, JSONValue)] = [
             ("version", .int(1)), ("companyId", .string(companyId)),
             ("items", .array(items.map(\.json))), ("partners", .array(partners.map(\.json))),
             ("transactions", .array(transactions.map(\.json))), ("documents", .array(documents.map(\.json))),
-            ("imports", .array(imports)), ("legacy", .array(legacy.map(\.json))), ("activity", .array(activity.map(\.json))),
-        ])
+            ("imports", .array(imports)),
+        ]
+        if !payments.isEmpty { fields.append(("payments", .array(payments))) }
+        if !orders.isEmpty { fields.append(("orders", .array(orders))) }
+        fields.append(("legacy", .array(legacy.map(\.json))))
+        fields.append(("activity", .array(activity.map(\.json))))
+        return .object(fields)
     }
 
     /// 모든 참조 원본 (같은 해시는 하나)
@@ -466,12 +482,15 @@ struct EncryptedObject: Sendable, Equatable {
 struct MasterUsage: Equatable, Sendable {
     let transactions: Int
     let published: Int
+    /// 웹에서 적은 발주 기록이 쓰는 수.
+    var orders: Int = 0
     var editable: Bool { published == 0 }
-    var removable: Bool { transactions == 0 }
+    var removable: Bool { transactions == 0 && orders == 0 }
 
     var lockedReason: String? {
         if published > 0 { return "상대 회사에 보낸 거래가 쓰고 있어 고치거나 지울 수 없습니다. 보낸 기록의 증빙값이 바뀌지 않게 하기 위해서입니다. 바뀐 내용은 새로 등록해 주세요." }
         if transactions > 0 { return "거래가 쓰고 있어 지울 수 없습니다. 내용은 고칠 수 있습니다." }
+        if orders > 0 { return "발주 기록이 쓰고 있어 지울 수 없습니다. 내용은 고칠 수 있습니다." }
         return nil
     }
 }
@@ -479,11 +498,15 @@ struct MasterUsage: Equatable, Sendable {
 extension VaultManifest {
     func usage(itemId: String) -> MasterUsage {
         let used = transactions.filter { $0.itemId == itemId }
-        return MasterUsage(transactions: used.count, published: used.filter(\.published).count)
+        return MasterUsage(transactions: used.count, published: used.filter(\.published).count, orders: orderCount("itemId", itemId))
     }
 
     func usage(partnerId: String) -> MasterUsage {
         let used = transactions.filter { $0.partnerId == partnerId }
-        return MasterUsage(transactions: used.count, published: used.filter(\.published).count)
+        return MasterUsage(transactions: used.count, published: used.filter(\.published).count, orders: orderCount("partnerId", partnerId))
+    }
+
+    private func orderCount(_ key: String, _ id: String) -> Int {
+        orders.filter { $0[key]?.stringValue == id }.count
     }
 }

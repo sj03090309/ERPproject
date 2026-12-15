@@ -2,15 +2,19 @@ import type { Decision, LedgerEvent } from './workspace.ts';
 
 const SCALE = 10000n;
 
-function scaledMoney(value:string):bigint {
+export function scaledMoney(value:string):bigint {
   if(!/^(0|[1-9]\d{0,19})(\.\d{1,4})?$/.test(value))throw new Error('금액 형식이 올바르지 않습니다.');
   const [whole,fraction='']=value.split('.');
   return BigInt(whole)*SCALE+BigInt(fraction.padEnd(4,'0'));
 }
 
+/** 소수 4자리 고정 정수(scaledMoney)를 다시 금액 문자열로. 음수는 다루지 않는다. */
+export function unscaleMoney(value:bigint):string {
+  return `${value/SCALE}.${String(value%SCALE).padStart(4,'0')}`;
+}
+
 export function sumRecordAmounts(values:string[]):string {
-  const total=values.reduce((sum,value)=>sum+scaledMoney(value),0n);
-  return `${total/SCALE}.${String(total%SCALE).padStart(4,'0')}`;
+  return unscaleMoney(values.reduce((sum,value)=>sum+scaledMoney(value),0n));
 }
 
 export type ReadinessCode='ready'|'future_delivery'|'waiting_confirmation'|'disputed'|'missing_original'|'matured'|'cancelled';

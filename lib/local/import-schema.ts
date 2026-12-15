@@ -11,6 +11,8 @@ export const importRowSchema=z.strictObject({
   cells:z.array(z.string().max(10000)).max(128), nonce:z.string().min(32).max(100),
   issues:z.array(z.string().max(300)).max(30), record:recordSchema.nullable(),
   amendment:z.strictObject({reason:z.string().min(1).max(1000)}).optional(),
+  /** 직접 적은 납품과 겹쳐 '빼 둔' 세금계산서의 짝(납품 ID). 사람이 넣기·빼기를 고르면 지운다. */
+  pairedIds:z.array(z.uuid()).max(100).optional(),
   status:z.enum(['blocked','held','pending','registered']), lastError:z.string().max(500),
 });
 export const importBatchSchema=z.strictObject({

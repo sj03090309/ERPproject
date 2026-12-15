@@ -22,6 +22,7 @@ import { checkAdminNavigation, checkMobileUI } from './helpers/mobile-ui.mjs';
 import { checkTransactionCharts } from './helpers/transaction-charts.mjs';
 import { checkBulkConfirm, checkMfaConvenience, checkLoginConvenience, checkDraftAndTable, dropDocuments, checkTransactionConvenience } from './helpers/convenience.mjs';
 import { checkWorkspaceLive } from './helpers/workspace-live.mjs';
+import { checkDemo } from './helpers/demo.mjs';
 import { companyBackupFilename,companyObjectFilename } from '../lib/local/company-folder.ts';
 
 const db=await testDatabase();
@@ -270,7 +271,7 @@ try{
   page.on('requestfailed',request=>console.error('Browser request failed:',new URL(request.url()).pathname,request.failure()?.errorText));
   context.on('request',request=>traffic.push({url:request.url(),body:request.postData()??''}));
   page.on('pageerror',e=>{
-    if(requestedBrowser==='webkit'&&/(?:api\/workspace|security_session_touch) due to access control checks\.$/.test(e.message)){
+    if(requestedBrowser==='webkit'&&/(?:api\/workspace|security_session_touch|rpc\/platform_notice) due to access control checks\.$/.test(e.message)){
       expectedBrowserAbortErrors.push(e.message);return;
     }
     errors.push(e.message);
@@ -815,6 +816,7 @@ try{
   noticeState.active={id:noticeState.nextId++,message:'시스템 점검으로 오늘 23시부터 다음 날 01시까지 거래 등록과 확인이 잠시 멈춥니다. 저장된 자료는 그대로 남습니다.',tone:'warning',startsAt:new Date().toISOString(),endsAt:null};
   await checkMobileUI({browser,engine:requestedBrowser,appBase,ignoreHTTPSErrors:productionBuild,customerState,adminState:await context.storageState()});
   noticeState.active=null;
+  await checkDemo({browser,engine:requestedBrowser,appBase,authBase,ignoreHTTPSErrors:productionBuild});
   legacyPlatformConsole=true;
   await page.reload();
   await page.getByText('보안 콘솔 DB 업데이트가 필요합니다',{exact:true}).waitFor();

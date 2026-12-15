@@ -13,17 +13,19 @@ import type { VaultData } from './vault.ts';
  * iOS(VaultSession.updateItem 등)도 같은 규칙을 쓴다.
  */
 export type MasterKind = 'item' | 'partner';
-export interface MasterUsage { transactions: number; published: number; editable: boolean; removable: boolean }
+export interface MasterUsage { transactions: number; published: number; orders?: number; editable: boolean; removable: boolean }
 
 export function masterUsage(data: VaultData, kind: MasterKind, id: string): MasterUsage {
   const used = data.transactions.filter(transaction => (kind === 'item' ? transaction.itemId : transaction.partnerId) === id);
   const published = used.filter(transaction => transaction.published).length;
-  return { transactions: used.length, published, editable: published === 0, removable: used.length === 0 };
+  const orders = (data.orders ?? []).filter(order => (kind === 'item' ? order.itemId : order.partnerId) === id).length;
+  return { transactions: used.length, published, ...(orders ? { orders } : {}), editable: published === 0, removable: used.length === 0 && orders === 0 };
 }
 
 export function lockedReason(usage: MasterUsage): string {
   if (usage.published) return '상대 회사에 보낸 거래가 쓰고 있어서 고치거나 지울 수 없어요. 보낸 기록의 증빙값이 바뀌지 않게 하기 위해서예요. 바뀐 내용은 새로 등록해 주세요.';
   if (usage.transactions) return '거래가 쓰고 있어서 지울 수 없어요. 내용은 고칠 수 있어요.';
+  if (usage.orders) return '발주 기록이 쓰고 있어서 지울 수 없어요. 내용은 고칠 수 있어요.';
   return '';
 }
 

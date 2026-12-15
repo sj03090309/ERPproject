@@ -135,7 +135,7 @@ function dateValue(value:string,mode:ImportMapping['dateMode'],date1904:boolean)
   }
   return fail('날짜는 YYYY-MM-DD로 입력하거나 엑셀 날짜 번호 방식을 선택해 주세요.');
 }
-export async function prepareImport(source:ImportSource,sheetIndex:number,input:ImportMapping,companyId:string,previous:ImportBatch[],existing:PublicRecord[]=[]):Promise<ImportBatch>{
+export async function prepareImport(source:ImportSource,sheetIndex:number,input:ImportMapping,companyId:string,previous:ImportBatch[],existing:PublicRecord[]=[],options:{allowSameSignature?:boolean}={}):Promise<ImportBatch>{
   const parsedMapping=mappingSchema.safeParse(input);if(!parsedMapping.success)fail('필수 항목마다 원본 파일의 열을 선택해 주세요.');
   const mapping=parsedMapping.data;const sheet=source.sheets[sheetIndex];if(!sheet)fail('시트를 선택해 주세요.');
   const indexes=[mapping.invoice,mapping.buyer,mapping.date,mapping.due,mapping.amount,...(mapping.amountMode==='supply_vat'?[mapping.vat]:[])];
@@ -165,7 +165,7 @@ export async function prepareImport(source:ImportSource,sheetIndex:number,input:
         deliveredOn:dateValue(cells[mapping.date].trim(),mapping.dateMode,sheet.date1904),dueOn:dateValue(cells[mapping.due].trim(),mapping.dateMode,sheet.date1904),
         previousId:null,reasonCode:'initial' as const,documentHash:await sha256Hex(new TextEncoder().encode(JSON.stringify({version:1,companyId,id,nonce,sourceHash:source.file.hash,sheet:sheet.name,row:index+2,mapping,cells}))),evidenceHashes:[source.file.hash]};
       const result=recordSchema.safeParse(dto);if(!result.success)fail('사업자번호·금액·거래일·만기일을 확인해 주세요. 만기일은 거래일 이후여야 합니다.');
-      if(oldSignatures.has(signature(dto)))issues.push('동일 거래처·날짜·금액의 기존 거래가 있습니다. 중복 여부를 확인해 주세요.');
+      if(!options.allowSameSignature&&oldSignatures.has(signature(dto)))issues.push('동일 거래처·날짜·금액의 기존 거래가 있습니다. 중복 여부를 확인해 주세요.');
       record=result.data;
     }catch(error){issues.push(error instanceof Error?error.message:'행을 확인해 주세요.');}
     rows.push({id,rowNumber:index+2,key,cells,nonce,issues,record,status:issues.length?'blocked':'pending',lastError:''});

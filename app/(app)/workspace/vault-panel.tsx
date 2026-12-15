@@ -18,6 +18,8 @@ import {
 import { holdVault, lockVault, openVaultFor, subscribeVault, vaultGeneration } from '@/lib/local/vault-session';
 import { removeDraftsWithPrefix } from '@/lib/local/drafts';
 import { removeMaster, updateItem, updatePartner } from '@/lib/local/masters';
+import { useAppPath, useIsDemo } from '@/components/app-path';
+import type { TaxInvoiceDraft } from '@/lib/local/tax-invoice';
 import { bytesToBase64, sha256Hex } from '@/lib/crypto';
 import { DOCUMENT_ACCEPT, DOCUMENT_HELP } from '@/lib/local/documents';
 import { pickCompanyFolderBackup } from '@/lib/local/company-folder';
@@ -33,7 +35,11 @@ const ImportPanel = dynamic(() => import('./import-panel').then(module => module
   loading: () => <p role="status">파일 검토 도구를 불러오는 중…</p>,
 });
 
-type View = 'items'|'partners'|'inventory'|'tax-invoices'|'evidence'|'dashboard'|'imports';
+const CollectionsPanel = dynamic(() => import('./collections-panel').then(module => module.CollectionsPanel));
+const OrdersPanel = dynamic(() => import('./orders-panel').then(module => module.OrdersPanel));
+const TaxInvoicePanel = dynamic(() => import('./tax-invoice-panel').then(module => module.TaxInvoicePanel));
+
+type View = 'items'|'partners'|'inventory'|'tax-invoices'|'evidence'|'dashboard'|'imports'|'collections'|'orders';
 type Notice = { tone: 'ok'|'danger'|'info'; text: string };
 
 /** 주소의 ?write= 값으로 지금 쓰는 화면을 정한다. 뒤로 가기를 누르면 목록으로 돌아간다. */
@@ -45,7 +51,9 @@ function writeParam(value: string | null, transactions: LocalTransaction[]): Wri
   return { kind: 'new' };
 }
 
-export function VaultPanel({ companyId, userId, isAdmin, view }: { companyId:string;userId:string;isAdmin:boolean;view:View }) {
+export function VaultPanel({ companyId, userId, isAdmin, view, businessNumber }: { companyId:string;userId:string;isAdmin:boolean;view:View;businessNumber:string }) {
+  const path=useAppPath();
+  const demo=useIsDemo();
   const namespace=`${companyId}:${userId}`;
   const params=useSearchParams();
   // 열린 장부는 화면이 아니라 탭 메모리(vault-session)에 있다. 장부 메뉴를 옮겨도 다시 열 필요가 없다.
@@ -67,10 +75,10 @@ export function VaultPanel({ companyId, userId, isAdmin, view }: { companyId:str
   function openWriter(mode:'new'|'fix'|'cancel'|'copy',id=''){
     if(draftDirty&&!window.confirm('작성 중인 내용이 있어요. 다른 거래를 쓸까요?'))return;
     setNotice('');
-    window.history.pushState(null,'',`/inventory?write=${mode==='new'?'new':`${mode}:${id}`}`);
+    window.history.pushState(null,'',path(`/inventory?write=${mode==='new'?'new':`${mode}:${id}`}`));
     requestAnimationFrame(()=>window.scrollTo({top:0,behavior:'auto'}));
   }
-  function closeWriter(){ window.history.replaceState(null,'','/inventory'); }
+  function closeWriter(){ window.history.replaceState(null,'',path('/inventory')); }
   useEffect(()=>{let active=true;loadEnvelope(namespace).then(value=>{if(active)setLocalPresence(value?'present':'missing');}).catch(()=>{if(active)setLocalPresence('error');});return()=>{active=false;};},[namespace]);
   function lock() { lockVault();setNotice(''); }
   // 5분 무활동·탭 숨김·로그아웃 잠금은 vault-session 이 화면과 상관없이 지킨다.
@@ -317,6 +325,25 @@ export function VaultPanel({ companyId, userId, isAdmin, view }: { companyId:str
     const next=await correctImportedRow(companyId,batch,row,input);importVault();
     await persist({...current.data,imports:current.data.imports.map(b=>b.id===batchId?{...b,rows:[...b.rows,next]}:b)},'import.correction_saved',next.id);
   }
+  async function existingRecords(){
+    importVault();const state=await workspaceRequest<WorkspaceState>('state');importVault();
+    return state.events.filter(e=>e.supplier_id===companyId).map(e=>({id:e.id,buyerNumber:e.buyer_number,amount:e.amount,deliveredOn:e.delivered_on,dueOn:e.due_on,previousId:e.previous_id,reasonCode:e.reason_code,documentHash:e.document_hash,evidenceHashes:e.evidence_hashes}));
+  }
+  /** 세금계산서 초안을 한 번에 저장한다. 처음 보는 거래처는 함께 등록해 수금·발주 화면에 이름이 보이게 한다. */
+  async function saveTaxInvoices(drafts:TaxInvoiceDraft[]){
+    await workspaceRequest('client_event',{action:'vault.unlocked'});
+    const current=importVault();
+    if(drafts.some(draft=>current.data.imports.some(b=>b.sourceHash===draft.file.hash)))throw new Error('이미 가져온 세금계산서가 있어요. 아래 목록을 확인해 주세요.');
+    if(current.data.imports.length+drafts.length>1000||current.data.documents.length+drafts.length>1000)throw new Error('가져오기 기록과 서류는 각각 1,000건까지 저장할 수 있어요.');
+    const known=new Set(current.data.partners.map(partner=>partner.businessNumber));
+    const partners=[...current.data.partners];
+    for(const {invoice} of drafts){
+      if(known.has(invoice.buyerNumber))continue;
+      known.add(invoice.buyerNumber);
+      partners.push({id:crypto.randomUUID(),name:invoice.buyerName||invoice.buyerNumber,businessNumber:invoice.buyerNumber,contact:'',terms:''});
+    }
+    await persist({...current.data,partners,documents:mergeAttachments(current.data.documents,drafts.map(draft=>draft.file)),imports:[...current.data.imports,...drafts.map(draft=>draft.batch)]},'import.tax_invoices_saved');
+  }
   const numberedPartners=data.partners.filter(partner=>/^\d{10}$/.test(partner.businessNumber));
   const ready=data.items.length>0&&data.partners.length>0;
   const scope=`${namespace}:${vault.envelope.salt}:${view}`;
@@ -326,7 +353,7 @@ export function VaultPanel({ companyId, userId, isAdmin, view }: { companyId:str
 
   return <div className="stack">
     {/* 쓰기 화면에서는 장부 도구를 숨겨 한 가지 일에만 집중하게 한다. */}
-    {!writing?<div className="ledger-tools">
+    {!writing&&!demo?<div className="ledger-tools">
       <Button variant="soft" size="sm" onClick={backup} disabled={pending}>백업 파일 받기</Button>
       <Button variant="soft" size="sm" onClick={()=>setChanging(value=>!value)} aria-expanded={changing}>비밀번호 바꾸기</Button>
       <Button variant="soft" size="sm" onClick={lock}>잠그기</Button>
@@ -342,28 +369,32 @@ export function VaultPanel({ companyId, userId, isAdmin, view }: { companyId:str
       </form>
     </Box>:null}
     {folderWarning?<Alert tone="warn" onDismiss={()=>setFolderWarning('')}>{folderWarning}</Alert>:null}
-    {backupReminder&&!folderWarning&&!writing?<div className="notice-line" role="status"><span>이 기기에만 저장돼요. 가끔 백업 파일을 받아 두세요.</span><button type="button" onClick={()=>setBackupReminder(false)}>닫기</button></div>:null}
+    {backupReminder&&!demo&&!folderWarning&&!writing?<div className="notice-line" role="status"><span>이 기기에만 저장돼요. 가끔 백업 파일을 받아 두세요.</span><button type="button" onClick={()=>setBackupReminder(false)}>닫기</button></div>:null}
     {notice?<Alert tone={notice.tone} onDismiss={()=>setNotice('')}>{notice.text}</Alert>:null}
 
+    {view==='collections'?<CollectionsPanel data={data} pending={pending} change={changeMaster}/>:null}
+    {view==='orders'?<OrdersPanel data={data} pending={pending} change={changeMaster}/>:null}
+
     {view==='imports'?<>
-      <Link href="/inventory" prefetch={false} className="text-link">← 거래 목록</Link>
-      <ImportPanel data={data} save={saveImport} publish={publishImport} correct={correctImport} select={async(batchId,rowId,included)=>{const current=importVault();await persist({...current.data,imports:current.data.imports.map(b=>b.id===batchId?{...b,rows:b.rows.map(r=>r.id===rowId&&!r.issues.length&&['pending','held'].includes(r.status)?{...r,status:included?'pending':'held'}:r)}:b)},'import.selection_changed',rowId);}} existing={async()=>{importVault();const state=await workspaceRequest<WorkspaceState>('state');importVault();return state.events.filter(e=>e.supplier_id===companyId).map(e=>({id:e.id,buyerNumber:e.buyer_number,amount:e.amount,deliveredOn:e.delivered_on,dueOn:e.due_on,previousId:e.previous_id,reasonCode:e.reason_code,documentHash:e.document_hash,evidenceHashes:e.evidence_hashes}));}}/>
+      <Link href={path('/inventory')} prefetch={false} className="text-link">← 거래 목록</Link>
+      <TaxInvoicePanel data={data} supplierNumber={businessNumber} existing={existingRecords} save={saveTaxInvoices}/>
+      <ImportPanel data={data} save={saveImport} publish={publishImport} correct={correctImport} select={async(batchId,rowId,included)=>{const current=importVault();await persist({...current.data,imports:current.data.imports.map(b=>b.id===batchId?{...b,rows:b.rows.map(r=>r.id===rowId&&!r.issues.length&&['pending','held'].includes(r.status)?{...r,status:included?'pending':'held',pairedIds:undefined}:r)}:b)},'import.selection_changed',rowId);}} existing={existingRecords}/>
     </>:null}
 
     {view==='inventory'&&writing?<TransactionForm data={data} mode={writing} today={seoulDay()} scope={`${scope}:${writing.kind==='new'?'':writing.source.id}:${writing.kind}`}
       encryptionKey={vault.key} pending={pending} onSubmit={addRecord} onDirtyChange={setDraftDirty} onStartBlank={()=>openWriter('new')}/>:null}
 
     {view==='inventory'&&!writing?<Box title={`거래 ${data.transactions.length?`${data.transactions.length}건`:''}`.trim()} id="transactions"
-      action={<Link href="/imports" prefetch={false} className="box-link">엑셀로 한 번에 등록</Link>}>
+      action={<Link href={path('/imports')} prefetch={false} className="box-link">파일로 한 번에 등록</Link>}>
       {!ready?<div className="empty">
         <p className="empty-title">거래를 기록하기 전에 두 가지만 등록해 주세요</p>
         <div className="mt-4 grid gap-2 sm:grid-cols-2">
-          <Link href="/items" prefetch={false} className="setup-step" data-done={data.items.length>0||undefined}><span>1</span>품목 등록{data.items.length?' ✓':''}</Link>
-          <Link href="/partners" prefetch={false} className="setup-step" data-done={data.partners.length>0||undefined}><span>2</span>거래처 등록{data.partners.length?' ✓':''}</Link>
+          <Link href={path('/items')} prefetch={false} className="setup-step" data-done={data.items.length>0||undefined}><span>1</span>품목 등록{data.items.length?' ✓':''}</Link>
+          <Link href={path('/partners')} prefetch={false} className="setup-step" data-done={data.partners.length>0||undefined}><span>2</span>거래처 등록{data.partners.length?' ✓':''}</Link>
         </div>
       </div>:<>
         <Button size="lg" className="mb-3 w-full" onClick={()=>openWriter('new')}>+ 거래 기록하기</Button>
-        {!numberedPartners.length?<p className="mb-3 text-[15px] text-warn">납품을 기록하려면 거래처에 사업자등록번호가 있어야 해요. <Link href="/partners" prefetch={false} className="underline">거래처 보기</Link></p>:null}
+        {!numberedPartners.length?<p className="mb-3 text-[15px] text-warn">납품을 기록하려면 거래처에 사업자등록번호가 있어야 해요. <Link href={path('/partners')} prefetch={false} className="underline">거래처 보기</Link></p>:null}
         <TransactionList data={data} pending={pending} onWrite={openWriter} onRetry={tx=>run(async()=>{await publish(tx);setNotice('상대 회사에 보냈어요.');})} onDownload={downloadAttachment}/>
         {!data.transactions.length?<p className="py-4 text-center text-[15px] text-muted">아직 기록한 거래가 없어요.</p>:null}
       </>}
@@ -392,7 +423,7 @@ export function VaultPanel({ companyId, userId, isAdmin, view }: { companyId:str
       {view==='evidence'||view==='tax-invoices'?<DocumentList files={data.documents} pending={pending} onDownload={downloadAttachment}/>:null}
     </Box>:null}
 
-    {isAdmin&&view==='inventory'&&!writing?<details className="box text-[15px]"><summary className="cursor-pointer font-semibold">예전 서버 자료 가져오기 (관리자)</summary><div className="mt-4 space-y-4">
+    {isAdmin&&!demo&&view==='inventory'&&!writing?<details className="box text-[15px]"><summary className="cursor-pointer font-semibold">예전 서버 자료 가져오기 (관리자)</summary><div className="mt-4 space-y-4">
       <p className="text-muted">예전 ERP에 있던 품목·거래처·입출고를 이 기기 장부로 옮겨요. 서버 자료는 지우지 않아요.</p>
       <Button variant="secondary" disabled={pending} onClick={()=>run(migrate)}>예전 자료 가져오기</Button>
       <p>이 기기에 가져온 묶음: {data.legacy.length}개</p>

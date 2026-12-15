@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import { useMemo, useState, useTransition } from 'react';
 import { useWorkspaceState } from '@/components/use-workspace-state';
+import { useAppPath } from '@/components/app-path';
 import { WorkspaceSyncStatus } from '@/components/workspace-sync-status';
 import { Alert, Box, Button, EmptyState, RowDetail, Rows, formatBusinessNumber } from '@/components/ui';
 import { companyEvents, seoulDay } from '@/lib/security/analytics';
@@ -40,6 +41,7 @@ function collectLineage(event: LedgerEvent, events: LedgerEvent[]): LedgerEvent[
 
 
 export function FinancePanel({ companyId, isAdmin, companySide }: { companyId: string; isAdmin: boolean; companySide: 'supplier' | 'buyer' }) {
+  const path = useAppPath();
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [notice, setNotice] = useState<{ tone: 'ok' | 'danger'; text: string } | null>(null);
   const [pending, start] = useTransition();
@@ -123,7 +125,7 @@ export function FinancePanel({ companyId, isAdmin, companySide }: { companyId: s
     return (
       <Box>
         <EmptyState title="제출 서류는 납품한 회사가 만들어요" body="받은 거래가 맞는지 확인해 주시면, 공급 회사가 그 확인을 바탕으로 은행에 낼 서류를 만들어요."
-          action={<Link prefetch={false} href="/deliveries?confirmation=pending" className="home-cta">확인할 거래 보기</Link>} />
+          action={<Link prefetch={false} href={path('/deliveries?confirmation=pending')} className="home-cta">확인할 거래 보기</Link>} />
       </Box>
     );
   }

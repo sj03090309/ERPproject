@@ -1,8 +1,8 @@
 /** Local, bounded format checks only. Never render, convert or transmit a file. */
 import { unzipSync } from 'fflate';
 
-export const DOCUMENT_ACCEPT = '.pdf,.csv,.xls,.xlsx,.hwp,.hwpx,.doc,.docx,.png,.jpg,.jpeg';
-export const DOCUMENT_HELP = 'PDF · CSV · 엑셀(XLS/XLSX) · 한글(HWP/HWPX) · 워드(DOC/DOCX) · PNG/JPG / 파일당 10MB, 한 번에 20개·합계 40MB';
+export const DOCUMENT_ACCEPT = '.pdf,.csv,.xls,.xlsx,.hwp,.hwpx,.doc,.docx,.png,.jpg,.jpeg,.xml';
+export const DOCUMENT_HELP = 'PDF · CSV · 엑셀(XLS/XLSX) · 한글(HWP/HWPX) · 워드(DOC/DOCX) · PNG/JPG · XML / 파일당 10MB, 한 번에 20개·합계 40MB';
 export const MAX_FILE_BYTES = 10 * 1024 * 1024;
 export const MAX_BATCH_FILES = 20;
 const compoundSignature = [0xd0,0xcf,0x11,0xe0,0xa1,0xb1,0x1a,0xe1];
@@ -11,7 +11,7 @@ const mime: Record<string,string> = {
   xlsx:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
   hwp:'application/x-hwp',hwpx:'application/hwp+zip',doc:'application/msword',
   docx:'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
-  png:'image/png',jpg:'image/jpeg',jpeg:'image/jpeg',
+  png:'image/png',jpg:'image/jpeg',jpeg:'image/jpeg',xml:'application/xml',
 };
 const starts = (bytes:Uint8Array, signature:number[]) => signature.every((value,i)=>bytes[i]===value);
 
@@ -50,6 +50,11 @@ export function inspectDocument(name:string,bytes:Uint8Array):{type:string;forma
   let matches=false;
   try {
     if(extension==='csv')matches=!/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/.test(new TextDecoder('utf-8',{fatal:true}).decode(bytes));
+    // 전자세금계산서 원본. UTF-8·EUC-KR 모두 태그는 ASCII 라 첫 글자와 외부 정의 유무만 본다.
+    else if(extension==='xml') {
+      const ascii=new TextDecoder('windows-1252').decode(bytes).replace(/^\u00ef\u00bb\u00bf/,'');
+      matches=ascii.trimStart().startsWith('<') && !/<!DOCTYPE|<!ENTITY/i.test(ascii);
+    }
     else if(extension==='pdf')matches=/^%PDF-(1\.[0-7]|2\.0)/.test(new TextDecoder().decode(bytes.subarray(0,8)));
     else if(['xls','hwp','doc'].includes(extension)) {
       // HWP 5 / binary Office share CFB. Do not claim to validate their content.
