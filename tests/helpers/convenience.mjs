@@ -22,11 +22,14 @@ export async function checkMfaConvenience({ browser, appBase, email, productionB
   const errors = []; page.on('pageerror', error => errors.push(error.message));
   try {
     await page.goto(`${appBase}/login?next=%2Fitems`);
-    await page.getByLabel('이메일', { exact: true }).fill(email);
-    await page.getByLabel('비밀번호', { exact: true }).fill('TestPassword2026!');
-    await page.getByLabel('로그인 상태 유지', { exact: true }).check();
-    await page.getByRole('button', { name: '로그인', exact: true }).click();
-    await page.waitForURL('**/mfa?next=%2Fitems');
+    // 화면이 켜지기(하이드레이션) 전에 누르면 이동하지 않고 입력값도 지워진다. 느린 기기·CI 에서는 입력부터 다시 한다.
+    await expect(async () => {
+      await page.getByLabel('이메일', { exact: true }).fill(email);
+      await page.getByLabel('비밀번호', { exact: true }).fill('TestPassword2026!');
+      await page.getByLabel('로그인 상태 유지', { exact: true }).check();
+      await page.getByRole('button', { name: '로그인', exact: true }).click();
+      await page.waitForURL('**/mfa?next=%2Fitems', { timeout: 8000 });
+    }).toPass({ timeout: 45000 });
     await page.getByRole('button', { name: '인증 시작', exact: true }).click();
     await page.getByRole('img', { name: '인증 앱 등록용 QR 코드', exact: true }).waitFor();
     await page.waitForFunction(() => document.querySelector('img[alt="인증 앱 등록용 QR 코드"]')?.naturalWidth > 0);
