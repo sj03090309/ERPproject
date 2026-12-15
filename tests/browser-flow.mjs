@@ -198,7 +198,7 @@ const safeBackendHandler=(req,res)=>{
 const backend=productionBuild?createHttpsServer(tlsOptions,safeBackendHandler):createServer(safeBackendHandler);
 await new Promise(resolve=>backend.listen(55329,'127.0.0.1',resolve));
 let output='';
-const appEnv={...process.env,SECURITY_GATEWAY_URL:'http://127.0.0.1:55331',GATEWAY_SHARED_KEY:gatewayKey,NAPUM_TEST_DIST_DIR:'.next-security-browser',NEXT_PUBLIC_SUPABASE_URL:authBase,NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY:'test-publishable-key',NEXT_PUBLIC_SITE_URL:appBase};
+const appEnv={...process.env,SECURITY_GATEWAY_URL:'http://127.0.0.1:55331',GATEWAY_SHARED_KEY:gatewayKey,NAPUM_TEST_DIST_DIR:'.next-security-browser',NEXT_PUBLIC_SUPABASE_URL:authBase,NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY:'test-publishable-key',NEXT_PUBLIC_SITE_URL:appBase,NEXT_PUBLIC_DEMO_MODE:'1'};
 if(productionBuild)Object.assign(appEnv,{NODE_EXTRA_CA_CERTS:certificatePath,SECURITY_GATEWAY_PRIVATE_HTTP_HOST:'127.0.0.1'});
 if(productionBuild){
   try { await promisify(execFile)(process.execPath,['node_modules/next/dist/bin/next','build'],{env:appEnv,maxBuffer:4*1024*1024}); }

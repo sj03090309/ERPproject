@@ -7,6 +7,7 @@ import { Brand, BrandMark } from '@/components/brand';
 import { BRAND } from '@/lib/brand';
 import { localTestAccounts } from '@/lib/security/test-accounts';
 import { LoginForm } from './login-form';
+import { DEMO_ENABLED } from '@/lib/demo/enabled';
 import { ServiceNotice } from '@/components/service-notice';
 
 export default async function LoginPage({
@@ -57,7 +58,7 @@ export default async function LoginPage({
             // 로컬 테스트 서버에서만 채워진다. 운영에서는 빈 배열이라 비밀번호가 브라우저로 가지 않는다.
             testAccounts={localTestAccounts()}
           />
-          <Link href="/demo" prefetch={false} className="demo-entry">로그인 없이 체험하기</Link>
+          {DEMO_ENABLED ? <Link href="/demo" prefetch={false} className="demo-entry">로그인 없이 체험하기</Link> : null}
         </div>
         <footer className="auth-footer"><span>© {BRAND.englishName}</span><span className="auth-footer-links"><Link href="/privacy" className="font-bold">개인정보 처리방침</Link><Link href="/terms">이용약관</Link><Link href="/trust">데이터 보호 방식</Link></span></footer>
       </section>
