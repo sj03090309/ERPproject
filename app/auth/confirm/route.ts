@@ -5,6 +5,8 @@ import { registerSecuritySession } from '@/lib/security/session';
 
 /** 메일 링크에서 열 수 있는 목적지. 열린 리다이렉트를 막기 위해 화이트리스트로 둔다. */
 const ALLOWED_NEXT = new Set(['/reset-password', '/onboarding', '/dashboard']);
+/** 메일 링크가 만들 수 있는 토큰 종류. 그 밖의 값은 verifyOtp 에 넘기지 않는다. */
+const ALLOWED_TYPES = new Set<string>(['recovery', 'signup', 'email', 'invite', 'magiclink', 'email_change']);
 
 /**
  * 메일 링크의 일회용 토큰을 세션으로 바꾼다.
@@ -19,7 +21,8 @@ const ALLOWED_NEXT = new Set(['/reset-password', '/onboarding', '/dashboard']);
 export async function GET(request: NextRequest) {
   const { searchParams } = new URL(request.url);
   const tokenHash = searchParams.get('token_hash');
-  const type = searchParams.get('type') as EmailOtpType | null;
+  const rawType = searchParams.get('type');
+  const type = rawType && ALLOWED_TYPES.has(rawType) ? (rawType as EmailOtpType) : null;
   const code = searchParams.get('code');
   const requestedNext = searchParams.get('next');
   const next = requestedNext && ALLOWED_NEXT.has(requestedNext) ? requestedNext : '/dashboard';

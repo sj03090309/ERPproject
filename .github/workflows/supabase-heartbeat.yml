@@ -31,7 +31,9 @@ jobs:
             echo "::notice::SUPABASE_HEARTBEAT_URL / SUPABASE_HEARTBEAT_PUBLISHABLE_KEY 비밀값이 없어 건너뜁니다."
           fi
       - if: steps.configured.outputs.ready == 'true'
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
       - name: Make a read-only Supabase database request
         if: steps.configured.outputs.ready == 'true'
         env:

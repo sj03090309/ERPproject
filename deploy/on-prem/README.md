@@ -28,7 +28,7 @@ docker compose --env-file deploy/on-prem/.env -f deploy/on-prem/compose.yaml up 
 docker compose --env-file deploy/on-prem/.env -f deploy/on-prem/compose.yaml ps
 ```
 
-앱은 기본적으로 서버의 `127.0.0.1:3000`에만 열린다. 고객사가 관리하는 Caddy, Nginx 또는 기존 L7 장비가 `SITE_URL`의 HTTPS를 종료하고 이 주소로 전달해야 한다. `X-Forwarded-For`, `X-Forwarded-Proto`, `Host`를 정확히 전달하고 요청 본문·Authorization 헤더를 접근 로그에 기록하지 않는다.
+앱은 기본적으로 서버의 `127.0.0.1:3000`에만 열린다. 고객사가 관리하는 Caddy, Nginx 또는 기존 L7 장비가 `SITE_URL`의 HTTPS를 종료하고 이 주소로 전달해야 한다. `X-Forwarded-Proto`, `Host`를 정확히 전달하고, `X-Forwarded-For`는 **클라이언트가 보낸 값을 이어 붙이지 말고 프록시가 본 접속자 IP로 덮어쓴다**(Nginx: `proxy_set_header X-Forwarded-For $remote_addr;`, Caddy 는 기본 동작). 앱은 이 헤더의 첫 값을 감사 로그 IP로 쓰므로, 이어 붙이면 접속자가 IP를 위조할 수 있다. 요청 본문·Authorization 헤더를 접근 로그에 기록하지 않는다.
 
 ## 데이터와 포트
 

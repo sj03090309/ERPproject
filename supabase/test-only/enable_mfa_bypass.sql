@@ -4,6 +4,7 @@ create or replace function app.current_company_id() returns uuid
 language sql stable security definer set search_path='' as $$
   select member.company_id from public.users member
   where member.id=auth.uid() and member.is_active
+    and member.platform_suspended_at is null
     and (
       coalesce(auth.jwt()->>'aal','')='aal2'
       or (

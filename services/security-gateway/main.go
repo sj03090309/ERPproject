@@ -17,6 +17,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"sync"
 	"syscall"
 	"time"
 
@@ -38,6 +39,30 @@ type gateway struct {
 	auth          func(context.Context, string) (identity, error)
 	execute       func(context.Context, identity, request) (json.RawMessage, error)
 	ready         func(context.Context) error
+	// slots 는 동시에 처리하는 업무 요청 수를 제한한다(nil 이면 제한 없음). DB 연결 풀(기본 4개)을
+	// 한 사용자의 연속 요청이 독점해 다른 회사 사용자가 막히는 것을 막는다.
+	slots  chan struct{}
+	health *healthCache
+}
+
+// healthCache 는 인증 없이 부를 수 있는 /healthz 가 호출마다 DB 연결을 잡지 않도록 결과를 잠시 재사용한다.
+type healthCache struct {
+	mu  sync.Mutex
+	at  time.Time
+	err error
+}
+
+const healthTTL = 3 * time.Second
+
+func (c *healthCache) check(ctx context.Context, ready func(context.Context) error) error {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if !c.at.IsZero() && time.Since(c.at) < healthTTL {
+		return c.err
+	}
+	c.err = ready(ctx)
+	c.at = time.Now()
+	return c.err
 }
 
 func strictJSON(raw []byte, target any) error {
@@ -138,7 +163,8 @@ func validate(r request) bool {
 		}
 	}
 	str := func(k string) string { var s string; _ = json.Unmarshal(p[k], &s); return s }
-	for _, k := range []string{"id", "eventId", "grantId", "userId", "exportId", "beforeId"} {
+	// beforeId 는 operation 마다 형식이 다르다(history 는 UUID, audit 은 숫자). 아래 switch 에서 검사한다.
+	for _, k := range []string{"id", "eventId", "grantId", "userId", "exportId"} {
 		if _, ok := p[k]; ok && !uuid.MatchString(str(k)) {
 			return false
 		}
@@ -181,7 +207,7 @@ func validate(r request) bool {
 			return false
 		}
 		_, e := time.Parse(time.RFC3339Nano, at)
-		return e == nil
+		return e == nil && uuid.MatchString(str("beforeId"))
 	case "audit":
 		return len(p) == 0 || digits.MatchString(str("beforeId"))
 	}
@@ -199,9 +225,17 @@ func (g gateway) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if r.URL.Path == "/healthz" && r.Method == http.MethodGet {
 		ctx, cancel := context.WithTimeout(r.Context(), 2*time.Second)
 		defer cancel()
-		if g.ready != nil && g.ready(ctx) != nil {
-			failure(w, http.StatusServiceUnavailable, "NOT_READY")
-			return
+		if g.ready != nil {
+			var err error
+			if g.health != nil {
+				err = g.health.check(ctx, g.ready)
+			} else {
+				err = g.ready(ctx)
+			}
+			if err != nil {
+				failure(w, http.StatusServiceUnavailable, "NOT_READY")
+				return
+			}
 		}
 		_, _ = w.Write([]byte(`{"status":"ok"}`))
 		return
@@ -223,6 +257,15 @@ func (g gateway) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if err != nil || !uniqueJSON(raw) || strictJSON(raw, &req) != nil || !validate(req) {
 		failure(w, 400, "INVALID_REQUEST")
 		return
+	}
+	if g.slots != nil {
+		select {
+		case g.slots <- struct{}{}:
+			defer func() { <-g.slots }()
+		default:
+			failure(w, http.StatusTooManyRequests, "BUSY")
+			return
+		}
 	}
 	token := strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ")
 	if token == "" || token == r.Header.Get("Authorization") || len(token) > 8192 {
@@ -450,6 +493,8 @@ func main() {
 		auth:          authVerifier(base, os.Getenv("SUPABASE_PUBLISHABLE_KEY")),
 		execute:       dbExecutor(pool),
 		ready:         databaseReady(pool),
+		slots:         make(chan struct{}, 16),
+		health:        &healthCache{},
 	}, ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 10 * time.Second, WriteTimeout: 15 * time.Second, IdleTimeout: 30 * time.Second, MaxHeaderBytes: 16384}
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()

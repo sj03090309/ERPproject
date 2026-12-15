@@ -35,6 +35,9 @@ if(required('GATEWAY_SHARED_KEY').length<32)errors.push('GATEWAY_SHARED_KEY: 32�
 if(required('BUSINESS_VERIFICATION_SECRET').length<64)errors.push('BUSINESS_VERIFICATION_SECRET: 64자 이상 난수여야 합니다.');
 required('NTS_BUSINESS_VALIDATION_API_KEY');
 if(process.env.SECURITY_GATEWAY_PRIVATE_HTTP_HOST?.trim())errors.push('SECURITY_GATEWAY_PRIVATE_HTTP_HOST: 관리형 운영 배포에서는 비워 두세요.');
+// 체험 모드와 로컬 테스트 우회는 운영에서 켜지면 안 된다.
+if(process.env.NEXT_PUBLIC_DEMO_MODE?.trim())errors.push('NEXT_PUBLIC_DEMO_MODE: 운영에서는 비워 두세요(체험 모드 전용 값입니다).');
+for(const name of Object.keys(process.env).filter(key=>key.startsWith('NAPUM_LOCAL_')))errors.push(`${name}: 로컬 테스트 전용 값입니다. 운영에서는 비워 두세요.`);
 if(process.env.NAPUM_DEPLOYMENT_MODE?.trim())errors.push('NAPUM_DEPLOYMENT_MODE: 관리형 웹 운영에서는 비워 두세요. 온프레미스는 npm run onprem:check를 사용합니다.');
 
 if(errors.length){

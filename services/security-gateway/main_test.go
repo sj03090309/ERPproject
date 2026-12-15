@@ -69,6 +69,8 @@ func TestGatewayBoundary(t *testing.T) {
 		{"trailing", `{"operation":"state","payload":{}} {}`, "valid", key, 400},
 		{"history bad time", `{"operation":"history","payload":{"beforeAt":"yesterday","beforeId":"fff0eb01-558b-4314-91d6-9f8b3012875a"}}`, "valid", key, 400},
 		{"history bad id", `{"operation":"history","payload":{"beforeAt":"2026-09-21T01:02:03.123456+00:00","beforeId":"x"}}`, "valid", key, 400},
+		{"audit uuid cursor", `{"operation":"audit","payload":{"beforeId":"fff0eb01-558b-4314-91d6-9f8b3012875a"}}`, "valid", key, 400},
+		{"audit text cursor", `{"operation":"audit","payload":{"beforeId":"x"}}`, "valid", key, 400},
 		{"history missing id", `{"operation":"history","payload":{"beforeAt":"2026-09-21T01:02:03.123456+00:00"}}`, "valid", key, 400},
 		{"history extra", `{"operation":"history","payload":{"beforeAt":"2026-09-21T01:02:03.123456+00:00","beforeId":"fff0eb01-558b-4314-91d6-9f8b3012875a","limit":5000}}`, "valid", key, 400},
 		{"unknown client action", `{"operation":"client_event","payload":{"action":"deliveries.deleted"}}`, "valid", key, 400},
@@ -93,6 +95,8 @@ func TestGatewayBoundary(t *testing.T) {
 		`{"operation":"history","payload":{"beforeAt":"2026-09-21T01:02:03.123456+00:00","beforeId":"fff0eb01-558b-4314-91d6-9f8b3012875a"}}`,
 		`{"operation":"history","payload":{"beforeAt":"2026-09-21T01:02:03Z","beforeId":"fff0eb01-558b-4314-91d6-9f8b3012875a"}}`,
 		`{"operation":"client_event","payload":{"action":"deliveries.exported"}}`,
+		`{"operation":"audit","payload":{}}`,
+		`{"operation":"audit","payload":{"beforeId":"123"}}`,
 	} {
 		before := executed
 		r := httptest.NewRequest("POST", "/v1/workspace", strings.NewReader(body))
@@ -204,4 +208,54 @@ func FuzzJSONBoundary(f *testing.F) {
 			}
 		}
 	})
+}
+
+func TestGatewayConcurrencyLimit(t *testing.T) {
+	key := strings.Repeat("test-only-", 4)
+	release := make(chan struct{})
+	started := make(chan struct{}, 2)
+	g := gateway{secret: key, slots: make(chan struct{}, 1),
+		auth: func(context.Context, string) (identity, error) { return identity{Sub: "user", AAL: "aal2"}, nil },
+		execute: func(context.Context, identity, request) (json.RawMessage, error) {
+			started <- struct{}{}
+			<-release
+			return json.RawMessage(`{"ok":true}`), nil
+		}}
+	send := func() *httptest.ResponseRecorder {
+		r := httptest.NewRequest("POST", "/v1/workspace", strings.NewReader(`{"operation":"state","payload":{}}`))
+		r.Header.Set("Content-Type", "application/json")
+		r.Header.Set("Authorization", "Bearer valid")
+		r.Header.Set("X-Gateway-Key", key)
+		w := httptest.NewRecorder()
+		g.ServeHTTP(w, r)
+		return w
+	}
+	done := make(chan int)
+	go func() { done <- send().Code }()
+	<-started
+	if code := send().Code; code != http.StatusTooManyRequests {
+		t.Fatalf("second concurrent request got %d, wanted 429", code)
+	}
+	close(release)
+	if code := <-done; code != 200 {
+		t.Fatalf("first request got %d", code)
+	}
+	if code := send().Code; code != 200 {
+		t.Fatalf("slot was not released: %d", code)
+	}
+}
+
+func TestHealthIsCached(t *testing.T) {
+	calls := 0
+	g := gateway{health: &healthCache{}, ready: func(context.Context) error { calls++; return nil }}
+	for i := 0; i < 5; i++ {
+		w := httptest.NewRecorder()
+		g.ServeHTTP(w, httptest.NewRequest("GET", "/healthz", nil))
+		if w.Code != 200 {
+			t.Fatalf("health status %d", w.Code)
+		}
+	}
+	if calls != 1 {
+		t.Fatalf("health check hit the database %d times", calls)
+	}
 }

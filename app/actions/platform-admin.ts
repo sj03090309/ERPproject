@@ -455,12 +455,12 @@ export async function getPlatformAdminConsole(): Promise<ActionResult<PlatformAd
   const supabase = await createSupabaseServerClient();
   // Every console RPC derives the actor from the JWT, requires AAL2, and returns
   // a fixed purpose-limited projection. No client-supplied tenant id is trusted.
-  const [{ data, error }, gateway] = await Promise.all([
-    supabase.rpc('platform_admin_console'),
-    gatewayState(),
-  ]);
+  const { data, error } = await supabase.rpc('platform_admin_console');
 
   if (error) return { ok: false, error: toActionError(error) };
+  // 권한 확인이 끝난 뒤에만 게이트웨이를 확인한다. 서버 액션은 누구나 호출할 수 있어,
+  // 먼저 부르면 익명 호출이 게이트웨이로 요청을 증폭시킨다.
+  const gateway = await gatewayState();
   if (rateLimitedResultSchema.safeParse(data).success) {
     return fail('RATE_LIMITED', '보호를 위해 관리자 화면 요청을 잠시 제한했습니다. 1분 후 다시 시도해 주세요.');
   }

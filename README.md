@@ -26,7 +26,7 @@ Moarc is a **local-first web + iOS app** that turns a small supplier's delivery 
 - **E-tax-invoice import**: reads the Korean NTS standard XML and pairs each invoice with the matching delivery so nothing is counted twice.
 - **3-way match**: purchase order vs. delivery vs. tax invoice, with shortages, overages, price and amount differences.
 - **Submission pack**: one ZIP (summary DOCX, CSV, verification JSON, SHA-256 list) that the company hands to a bank itself. No bank API, no automatic sending.
-- **Engineering highlights**: Next.js → Go security gateway → restricted Postgres role; one encrypted vault format shared and cross-tested between web and iOS; browser E2E on Chromium **and** WebKit against the real Go gateway and a throwaway Postgres; 69 SQL migrations; no third-party Swift packages.
+- **Engineering highlights**: Next.js → Go security gateway → restricted Postgres role; one encrypted vault format shared and cross-tested between web and iOS; browser E2E on Chromium **and** WebKit against the real Go gateway and a throwaway Postgres; 70 SQL migrations; no third-party Swift packages.
 
 > A no-login demo runs on your own machine with `npm ci && npm run demo` (see below). It is intentionally not exposed on the deployed site.
 
@@ -98,7 +98,7 @@ flowchart LR
 | 영역 | 기술 |
 | --- | --- |
 | 웹 | Next.js 16(App Router) · React 19 · TypeScript · Tailwind CSS · Zod — 런타임 의존성 8개 |
-| 서버 | Go 보안 게이트웨이(제한된 DB 역할로만 접속) · PostgreSQL(Supabase) · 마이그레이션 69개 |
+| 서버 | Go 보안 게이트웨이(제한된 DB 역할로만 접속) · PostgreSQL(Supabase) · 마이그레이션 70개 |
 | iOS | SwiftUI · CryptoKit · 외부 Swift 패키지 없음 |
 | 검증 | node:test · PGlite(DB 정책 시험) · Playwright(Chromium·WebKit) · Swift Testing · govulncheck |
 | 배포 | Vercel(서울 리전) + Go 컨테이너. 운영 도메인에 연결하지 않은 배포로 확인한 뒤 승격 |
@@ -113,7 +113,7 @@ flowchart LR
 
 ## 검증
 
-- **단위·정책** `npm test` — 92개. 암호화 장부, 가져오기, 수금, 3자 대조, 권한, 사고 대응을 시험하고, PGlite로 만든 임시 DB에서 행 단위 보안 정책까지 확인합니다.
+- **단위·정책** `npm test` — 99개. 암호화 장부, 가져오기, 수금, 3자 대조, 권한, 사고 대응을 시험하고, PGlite로 만든 임시 DB에서 행 단위 보안 정책까지 확인합니다.
 - **전체 흐름** `npm run test:browser` — 실제 Go 게이트웨이와 임시 DB를 띄워 Chromium·WebKit으로 로그인부터 거래 확인·제출 ZIP까지, 모바일 폭(320px~)과 체험 모드를 포함해 확인합니다.
 - **서버** `npm run gateway:test` — Go 시험과 퍼징, 취약점 검사(`govulncheck`).
 - **iOS** Swift Testing 27개 + UI 흐름 시험(로컬).
@@ -139,5 +139,6 @@ flowchart LR
 - [운영·사고·복구 절차](docs/security/OPERATIONS.md)
 - [플랫폼 관리자 권한과 생성](docs/security/PLATFORM_ADMIN.md)
 - [2026-09-22 보안·최적화 검토 기록](docs/security/SECURITY_REVIEW_2026-09-22.md)
+- [2026-12-15 전체 보안 점검 기록](docs/security/SECURITY_REVIEW_2026-12-15.md) · [보안 정책·취약점 신고](SECURITY.md)
 - [무설치 로컬 우선 구조](docs/security/WEB_LOCAL_FIRST.md)
 - [선택형 온프레미스 배포](deploy/on-prem/README.md)
