@@ -37,7 +37,7 @@ test('test-only AAL1 reaches tenant and administrator data only with the test is
     assert.equal((await db.query('select app.current_company_id() value')).rows[0].value, company);
     assert.equal((await db.query('select public.security_profile() value')).rows[0].value.id, tenant);
 
-    await claims(tenant, 'aal1', 'https://PROD_PROJECT_REF_REDACTED.supabase.co/auth/v1');
+    await claims(tenant, 'aal1', 'https://aaaaaaaaaaaaaaaaaaaa.supabase.co/auth/v1');
     assert.equal((await db.query('select app.current_company_id() value')).rows[0].value, null);
     await assert.rejects(() => db.query('select public.security_profile()'), e => e.code === '42501');
 
@@ -50,7 +50,7 @@ test('test-only AAL1 reaches tenant and administrator data only with the test is
     assert.equal((await db.query('select public.platform_admin_active_incidents() value')).rows[0].value.incidents.length, 1);
     await db.query("select public.platform_admin_set_company_hold($1,false,'threat_contained','SEC-LOCAL-001',true)", [company]);
 
-    await claims(operator, 'aal1', 'https://PROD_PROJECT_REF_REDACTED.supabase.co/auth/v1');
+    await claims(operator, 'aal1', 'https://aaaaaaaaaaaaaaaaaaaa.supabase.co/auth/v1');
     await assert.rejects(() => db.query('select public.platform_admin_session()'), e => e.code === '42501');
     await assert.rejects(() => db.query('select public.platform_admin_console()'), e => e.code === '42501');
 

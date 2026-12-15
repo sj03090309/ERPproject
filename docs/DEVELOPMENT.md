@@ -39,6 +39,8 @@ npm run test:server:stop
 
 ### 테스트 계정
 
+테스트 계정 비밀번호와 운영 프로젝트 주소는 저장소에 두지 않습니다. 내 컴퓨터의 `.env.local`에 `ERP_TEST_PASSWORD=<비밀번호>`를, `.env.migration.local`에 `ERP_TEST_PASSWORD`와 `NAPUM_PROD_SUPABASE_REF=<운영 프로젝트 ref 20자>`를 적어 둡니다(두 파일 모두 저장소에서 제외됨). 값이 없으면 테스트 계정 목록은 나오지 않습니다. 테스트 DB에 `supabase/seed.sql`을 적용할 때는 같은 세션에서 먼저 `set app.test_password = '<같은 비밀번호>';`를 실행합니다. iOS Debug 빌드는 Xcode 스킴의 환경 변수 `ERP_TEST_PASSWORD`로 받습니다.
+
 로컬 테스트 서버의 로그인 화면 아래에 합성 테스트 계정 목록이 보이고, 터미널에서는 `npm run test:server:accounts`로 확인합니다. 목록은 `lib/security/local-test-server.ts`의 네 가지 조건(개발 모드 · 테스트 서버 실행기 · `127.0.0.1` · 테스트 Supabase 주소)을 모두 만족할 때만 그려지며, 운영 빌드의 브라우저 번들에는 들어가지 않습니다(`tests/test-accounts.test.mjs`). 로그인 없이 화면만 보려면 `npm run demo`를 쓰세요.
 
 필수 환경변수는 `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`, 운영 환경의 HTTPS `NEXT_PUBLIC_SITE_URL`입니다. 앱에 DB 소유자 키나 `service_role` 키를 두지 않습니다.

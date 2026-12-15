@@ -7,7 +7,7 @@
  *   1. NODE_ENV === 'development'          운영 빌드(`next start`, Vercel)는 production 이다.
  *   2. NAPUM_LOCAL_TEST_MFA_BYPASS === '1'  `npm run test:server:start` 실행기만 설정한다.
  *   3. NAPUM_LOCAL_WEB_HOST === '127.0.0.1' 외부 네트워크에 열리지 않는 루프백 주소.
- *   4. Supabase 주소 === 테스트 프로젝트   운영 프로젝트(PROD_PROJECT_REF_REDACTED)는 여기서 탈락한다.
+ *   4. Supabase 주소 === 테스트 프로젝트   운영 프로젝트는 여기서 탈락한다.
  *
  * 이 파일에는 비밀값이 없다. 판정만 순수 함수로 두어 테스트에서 직접 검증할 수 있게 했다.
  * (값을 읽는 쪽은 server-only 모듈이며 `process.env.X` 를 정적으로 읽어 넘긴다.)

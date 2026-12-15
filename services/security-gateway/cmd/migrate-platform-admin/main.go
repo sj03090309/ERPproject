@@ -26,10 +26,20 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 )
 
-const (
-	testRef = "mjawogjncaxksgjrxput"
-	prodRef = "PROD_PROJECT_REF_REDACTED"
-)
+const testRef = "mjawogjncaxksgjrxput"
+
+// 운영 프로젝트 ref 는 저장소에 두지 않는다. 자격 증명 파일의 NAPUM_PROD_SUPABASE_REF 로 채운다(useProdRef).
+// 시험에서는 아래 자리표시 값이 그대로 쓰인다.
+var prodRef = "aaaaaaaaaaaaaaaaaaaa"
+
+func useProdRef(values map[string]string) error {
+	ref := values["NAPUM_PROD_SUPABASE_REF"]
+	if len(ref) != 20 || strings.Trim(ref, "abcdefghijklmnopqrstuvwxyz0123456789") != "" {
+		return errors.New("NAPUM_PROD_SUPABASE_REF (20 characters) is missing in the credentials file")
+	}
+	prodRef = ref
+	return nil
+}
 
 type database struct {
 	conn *pgx.Conn
@@ -67,6 +77,9 @@ func main() {
 func run(phase, configPath string) error {
 	values, err := readCredentials(configPath)
 	if err != nil {
+		return err
+	}
+	if err := useProdRef(values); err != nil {
 		return err
 	}
 	root, err := filepath.Abs(filepath.Join(filepath.Dir(configPath), "services/security-gateway/certs/supabase-prod-ca-2021.crt"))

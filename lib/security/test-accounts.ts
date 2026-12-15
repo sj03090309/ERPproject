@@ -3,6 +3,7 @@ import { isLocalTestServer } from './local-test-server.ts';
 
 export interface TestAccount {
   email: string;
+  /** 저장소에는 없다. 로컬 환경 변수 ERP_TEST_PASSWORD 에서 읽는다. */
   password: string;
   company: string;
   companyType: 'supplier' | 'buyer' | 'financial_institution';
@@ -14,18 +15,16 @@ export interface TestAccount {
 /**
  * 테스트 Supabase 프로젝트(mjawogjncaxksgjrxput)에만 있는 합성 계정.
  *
- * - 운영 프로젝트(PROD_PROJECT_REF_REDACTED)에는 이 계정들이 존재하지 않는다. 운영 화면에 입력해도
+ * - 운영 프로젝트에는 이 계정들이 존재하지 않는다. 운영 화면에 입력해도
  *   로그인되지 않는다.
- * - 비밀번호는 supabase/seed.sql 과 같다. 저장된 비밀번호는 bcrypt 해시라 DB 에서 되돌려 읽을 수
- *   없으므로, 알려진 값을 여기 둔다. 값이 맞는지는 tests/test-accounts.test.mjs 가 seed.sql 과
- *   대조하고, 실제 DB 해시와의 대조는 `npm run test:server:accounts` 가 한다.
+ * - 비밀번호는 저장소에 두지 않는다. 내 컴퓨터의 .env.local 에 `ERP_TEST_PASSWORD=...` 를 적어 두면 읽는다.
+ *   값이 없으면 계정 목록을 보여주지 않는다. 실제 DB 해시와의 대조는 `npm run test:server:accounts` 가 한다.
  * - 이 목록은 `server-only` 라 클라이언트 번들에 들어가지 않는다. 화면에 내보내는 것은
  *   localTestAccounts() 뿐이며, 로컬 테스트 서버가 아니면 빈 배열을 돌려준다.
  */
-const LOCAL_TEST_ACCOUNTS: readonly TestAccount[] = [
+const LOCAL_TEST_ACCOUNTS: readonly Omit<TestAccount, 'password'>[] = [
   {
     email: 'supplier@erp.test',
-    password: 'REDACTED_TEST_PASSWORD',
     company: '(주)한빛정밀',
     companyType: 'supplier',
     role: 'admin',
@@ -33,7 +32,6 @@ const LOCAL_TEST_ACCOUNTS: readonly TestAccount[] = [
   },
   {
     email: 'staff@erp.test',
-    password: 'REDACTED_TEST_PASSWORD',
     company: '(주)한빛정밀',
     companyType: 'supplier',
     role: 'staff',
@@ -41,7 +39,6 @@ const LOCAL_TEST_ACCOUNTS: readonly TestAccount[] = [
   },
   {
     email: 'buyer@erp.test',
-    password: 'REDACTED_TEST_PASSWORD',
     company: '대성모빌리티(주)',
     companyType: 'buyer',
     role: 'admin',
@@ -49,7 +46,6 @@ const LOCAL_TEST_ACCOUNTS: readonly TestAccount[] = [
   },
   {
     email: 'bank@erp.test',
-    password: 'REDACTED_TEST_PASSWORD',
     company: '한국상생은행',
     companyType: 'financial_institution',
     role: 'admin',
@@ -70,6 +66,9 @@ export function localTestAccounts(): TestAccount[] {
     NEXT_PUBLIC_SUPABASE_URL: process.env.NEXT_PUBLIC_SUPABASE_URL,
   });
 
+  const password = process.env.ERP_TEST_PASSWORD;
+  if (!enabled || !password) return [];
+
   // 호출한 쪽이 목록을 고쳐도 원본에 영향이 없도록 복사해서 넘긴다
-  return enabled ? LOCAL_TEST_ACCOUNTS.map((account) => ({ ...account })) : [];
+  return LOCAL_TEST_ACCOUNTS.map((account) => ({ ...account, password }));
 }

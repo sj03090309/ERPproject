@@ -1,12 +1,12 @@
 -- Development-only seed for the current company-to-company workflow.
--- Password for both accounts: REDACTED_TEST_PASSWORD
+-- Password: not stored here. Run `set app.test_password = '<password>';` in the same session before this file.
 --   supplier@erp.test  (주)한빛정밀
 --   buyer@erp.test     대성모빌리티(주)
 -- No financial-institution account, inbox, grant or bank API is created.
 
 do $$
 declare
-  v_password text := 'REDACTED_TEST_PASSWORD';
+  v_password text := nullif(current_setting('app.test_password', true), '');
   v_user_supplier uuid := gen_random_uuid();
   v_user_buyer uuid := gen_random_uuid();
   v_session_supplier uuid := gen_random_uuid();
@@ -19,6 +19,9 @@ declare
   v_token_expiry timestamptz := now() + interval '10 minutes';
   v_today date := current_date;
 begin
+  if v_password is null then
+    raise exception '테스트 비밀번호가 없습니다. 먼저 set app.test_password = ''<비밀번호>''; 를 같은 세션에서 실행하세요.';
+  end if;
   if exists (select 1 from public.companies) then
     raise exception 'DB 에 이미 데이터가 있습니다. 시드는 빈 DB 에서만 실행하세요.';
   end if;

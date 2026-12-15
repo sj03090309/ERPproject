@@ -110,6 +110,7 @@ test('development seed creates only supplier and buyer workflows',async()=>{
       provider_id text,user_id uuid,identity_data jsonb,provider text,
       last_sign_in_at timestamptz,created_at timestamptz,updated_at timestamptz
     )`);
+    await db.exec("set app.test_password = 'test-only-password'");
     await db.exec(await readFile('supabase/seed.sql','utf8'));
     const companies=(await db.query('select company_type,count(*) count from public.companies group by company_type')).rows;
     assert.deepEqual(companies.sort((a,b)=>a.company_type.localeCompare(b.company_type)),[

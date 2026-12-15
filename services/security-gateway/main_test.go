@@ -126,7 +126,7 @@ func TestLocalTestAAL1Scope(t *testing.T) {
 	for _, tc := range []struct{ base, address, flag string }{
 		{testURL, "0.0.0.0:8081", "1"},
 		{testURL, "127.0.0.1:8081", "0"},
-		{"https://PROD_PROJECT_REF_REDACTED.supabase.co", "127.0.0.1:8081", "1"},
+		{"https://aaaaaaaaaaaaaaaaaaaa.supabase.co", "127.0.0.1:8081", "1"},
 	} {
 		if localTestAAL1Enabled(tc.base, tc.address, tc.flag) {
 			t.Fatalf("AAL1 enabled outside isolated test gateway: %+v", tc)

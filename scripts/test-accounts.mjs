@@ -9,7 +9,7 @@
  *   - 접속 대상이 고정된 테스트 프로젝트·지역·호스트와 하나라도 다르면 거부한다.
  *   - 읽기 전용 트랜잭션으로 조회만 한다. 비밀번호 해시는 꺼내지 않고 "일치 여부"만 받는다.
  *
- * 저장된 비밀번호는 bcrypt 해시라 되돌려 읽을 수 없다. 그래서 seed.sql 에 적힌 비밀번호가
+ * 저장된 비밀번호는 bcrypt 해시라 되돌려 읽을 수 없다. 그래서 ERP_TEST_PASSWORD 로 받은 비밀번호가
  * 실제 계정과 지금도 일치하는지를 DB 안에서 대조해, 로그인 가능한 계정만 확실하게 보여준다.
  */
 import { readFile, stat } from 'node:fs/promises';
@@ -28,11 +28,16 @@ function redact(message) {
   return String(message).replace(/postgresql?:\/\/\S+/g, '[redacted]');
 }
 
-async function seedPassword() {
-  const seed = await readFile(join(root, 'supabase/seed.sql'), 'utf8');
-  const password = seed.match(/v_password\s+text\s*:=\s*'([^']+)'/)?.[1];
-  if (!password) throw new Error('supabase/seed.sql 에서 테스트 비밀번호를 찾지 못했습니다.');
-  return password;
+async function testPassword() {
+  // 저장소에는 비밀번호가 없다. 환경 변수 또는 내 컴퓨터의 .env.local · .env.migration.local 에서 읽는다.
+  if (process.env.ERP_TEST_PASSWORD) return process.env.ERP_TEST_PASSWORD;
+  for (const name of ['.env.local', '.env.migration.local']) {
+    let text;
+    try { text = await readFile(join(root, name), 'utf8'); } catch { continue; }
+    const line = text.split(/\r?\n/).find((entry) => entry.startsWith('ERP_TEST_PASSWORD='));
+    if (line?.slice('ERP_TEST_PASSWORD='.length).trim()) return line.slice('ERP_TEST_PASSWORD='.length).trim();
+  }
+  throw new Error('테스트 비밀번호를 찾지 못했습니다. .env.local 에 ERP_TEST_PASSWORD=<비밀번호> 를 적어 주세요.');
 }
 
 async function testDatabaseUrl() {
@@ -62,7 +67,7 @@ async function testDatabaseUrl() {
 async function main() {
   await assertLocalIsolation(root);
 
-  const [password, url] = await Promise.all([seedPassword(), testDatabaseUrl()]);
+  const [password, url] = await Promise.all([testPassword(), testDatabaseUrl()]);
   const ca = await readFile(join(root, 'services/security-gateway/certs/supabase-prod-ca-2021.crt'), 'utf8');
   const client = new Client({
     host: url.hostname,
@@ -109,7 +114,7 @@ async function main() {
   console.log('');
 
   if (usable.length === 0) {
-    console.log('로그인 가능한 테스트 계정이 없습니다. 테스트 DB 에 supabase/seed.sql 을 적용했는지 확인하세요.');
+    console.log('로그인 가능한 테스트 계정이 없습니다. 테스트 DB 에 supabase/seed.sql 을 적용했는지 확인하세요(적용할 때 set app.test_password 필요).');
   } else {
     console.table(
       usable.map((row) => ({
@@ -131,7 +136,7 @@ async function main() {
     console.log('');
     console.log('아래 계정은 지금 로그인할 수 없습니다:');
     for (const row of broken) {
-      const reason = !row.password_ok ? '비밀번호가 seed.sql 과 다름'
+      const reason = !row.password_ok ? '비밀번호가 ERP_TEST_PASSWORD 와 다름'
         : !row.confirmed ? '이메일 미확인'
         : !row.active ? '접근 중지됨'
         : '소속 회사 없음';

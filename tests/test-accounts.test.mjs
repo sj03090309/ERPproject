@@ -6,11 +6,12 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { isLocalTestServer, TEST_SUPABASE_ORIGIN } from '../lib/security/local-test-server.ts';
 import { pinnedTestDatabaseUrl, TEST_HOST, TEST_REF } from '../scripts/lib/test-database-url.mjs';
 
-const PRODUCTION_ORIGIN = 'https://PROD_PROJECT_REF_REDACTED.supabase.co';
+const PRODUCTION_ORIGIN = 'https://aaaaaaaaaaaaaaaaaaaa.supabase.co';
 const registry = fileURLToPath(new URL('../lib/security/test-accounts.ts', import.meta.url));
 
 /** 관리형 로컬 테스트 서버가 설정하는 값 그대로 */
 const LOCAL_TEST_SERVER = {
+  ERP_TEST_PASSWORD: 'test-only-password',
   NODE_ENV: 'development',
   NAPUM_LOCAL_TEST_MFA_BYPASS: '1',
   NAPUM_LOCAL_WEB_HOST: '127.0.0.1',
@@ -43,7 +44,7 @@ test('판정: 네 조건을 모두 만족할 때만 로컬 테스트 서버다',
   assert.equal(isLocalTestServer(LOCAL_TEST_SERVER), true);
 
   // 하나라도 빠지면 거부
-  for (const key of Object.keys(LOCAL_TEST_SERVER)) {
+  for (const key of Object.keys(LOCAL_TEST_SERVER).filter((name) => name !== 'ERP_TEST_PASSWORD')) {
     const env = { ...LOCAL_TEST_SERVER, [key]: undefined };
     assert.equal(isLocalTestServer(env), false, `${key} 없이 통과함`);
   }
@@ -76,14 +77,18 @@ test('테스트 계정: 로컬 테스트 서버에서만 나오고, 본서버 �
   assert.deepEqual(accountsUnder({}), []);
 });
 
-test('테스트 계정 비밀번호는 seed.sql 과 같다 (한쪽만 바뀌어 로그인이 안 되는 일을 막는다)', async () => {
-  const seed = await readFile(new URL('../supabase/seed.sql', import.meta.url), 'utf8');
-  const seedPassword = seed.match(/v_password\s+text\s*:=\s*'([^']+)'/)?.[1];
-  assert.ok(seedPassword, 'seed.sql 에서 비밀번호를 찾지 못했다');
+test('테스트 계정 비밀번호는 저장소에 없고, 환경 변수가 있을 때만 나온다', async () => {
+  const local = accountsUnder(LOCAL_TEST_SERVER);
+  for (const account of local) assert.equal(account.password, 'test-only-password');
+  // 비밀번호 값이 없으면 계정 목록 자체를 보여주지 않는다
+  assert.deepEqual(accountsUnder({ ...LOCAL_TEST_SERVER, ERP_TEST_PASSWORD: undefined }), []);
+  assert.deepEqual(accountsUnder({ ...LOCAL_TEST_SERVER, ERP_TEST_PASSWORD: '' }), []);
 
-  for (const account of accountsUnder(LOCAL_TEST_SERVER)) {
-    assert.equal(account.password, seedPassword, `${account.email} 비밀번호가 seed.sql 과 다르다`);
-  }
+  const source = await readFile(registry, 'utf8');
+  assert.doesNotMatch(source, /password:\s*['"`]/, 'test-accounts.ts 에 비밀번호 글자가 들어 있다');
+  const seed = await readFile(new URL('../supabase/seed.sql', import.meta.url), 'utf8');
+  assert.match(seed, /v_password\s+text\s*:=\s*nullif\(current_setting\('app\.test_password', true\), ''\)/, 'seed.sql 은 비밀번호를 세션 설정에서 받아야 한다');
+  assert.doesNotMatch(seed, /v_password\s+text\s*:=\s*'/, 'seed.sql 에 비밀번호 글자가 들어 있다');
 });
 
 test('계정 확인 명령은 테스트 DB 에만 접속하고, 운영·다른 주소는 거부한다', () => {
@@ -100,11 +105,11 @@ test('계정 확인 명령은 테스트 DB 에만 접속하고, 운영·다른 �
 
   const rejected = [
     // 운영 프로젝트 (ref · 지역 · 호스트 모두 운영)
-    'postgresql://postgres.PROD_PROJECT_REF_REDACTED:pw@aws-0-ap-northeast-2.pooler.supabase.com:5432/postgres',
+    'postgresql://postgres.aaaaaaaaaaaaaaaaaaaa:pw@aws-0-ap-northeast-2.pooler.supabase.com:5432/postgres',
     // 사용자명은 테스트인데 호스트가 운영 지역
     `postgresql://postgres.${TEST_REF}:pw@aws-0-ap-northeast-2.pooler.supabase.com:5432/postgres`,
     // 호스트는 테스트인데 사용자명이 운영 ref
-    `postgresql://postgres.PROD_PROJECT_REF_REDACTED:pw@${TEST_HOST}:5432/postgres`,
+    `postgresql://postgres.aaaaaaaaaaaaaaaaaaaa:pw@${TEST_HOST}:5432/postgres`,
     // 직접 접속(풀러 아님)·다른 포트·다른 DB·비밀번호 없음
     `postgresql://postgres:pw@db.${TEST_REF}.supabase.co:5432/postgres`,
     `postgresql://postgres.${TEST_REF}:pw@${TEST_HOST}:6543/postgres`,
@@ -129,9 +134,11 @@ test('iOS Debug 빌드의 테스트 서버 계정 목록이 웹 목록과 같고
   assert.match(swift.trimStart(), /^#if DEBUG\n/);
   assert.match(swift.trimEnd(), /\n#endif$/);
   const block = swift.slice(swift.indexOf('// BEGIN test-server accounts'), swift.indexOf('// END test-server accounts'));
-  const ios = [...block.matchAll(/TestAccount\(email: "([^"]+)", password: "([^"]+)", company: "([^"]+)"/g)]
-    .map(([, email, password, company]) => ({ email, password, company }));
-  const web = accountsUnder(LOCAL_TEST_SERVER).map(({ email, password, company }) => ({ email, password, company }));
+  // iOS 도 비밀번호는 저장소에 두지 않고 환경 변수(testPassword)에서 받는다.
+  assert.doesNotMatch(block, /password:\s*"[^"]/, 'iOS 테스트 서버 계정에 비밀번호 글자가 들어 있다');
+  const ios = [...block.matchAll(/TestAccount\(email: "([^"]+)", password: testPassword, company: "([^"]+)"/g)]
+    .map(([, email, company]) => ({ email, company }));
+  const web = accountsUnder(LOCAL_TEST_SERVER).map(({ email, company }) => ({ email, company }));
   assert.ok(web.length > 0);
   assert.deepEqual(ios, web);
   // iOS 앱의 테스트 Supabase 판정 상수도 웹과 같아야 한다.

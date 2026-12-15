@@ -16,7 +16,9 @@ if (!info.isFile() || (info.mode & 0o077) !== 0) throw new Error('Credential fil
 const values = Object.fromEntries((await readFile(configPath, 'utf8')).split(/\r?\n/)
   .filter((line) => line && !line.startsWith('#'))
   .map((line) => [line.slice(0, line.indexOf('=')).trim(), line.slice(line.indexOf('=') + 1).trim()]));
-const ref = target === 'test' ? 'mjawogjncaxksgjrxput' : 'PROD_PROJECT_REF_REDACTED';
+// 운영 프로젝트 주소는 저장소에 두지 않는다. .env.migration.local 의 NAPUM_PROD_SUPABASE_REF 에서 읽는다.
+const ref = target === 'test' ? 'mjawogjncaxksgjrxput' : values.NAPUM_PROD_SUPABASE_REF;
+if (!/^[a-z0-9]{20}$/.test(ref ?? '')) throw new Error('.env.migration.local 에 NAPUM_PROD_SUPABASE_REF=<운영 프로젝트 ref 20자> 를 적어 주세요.');
 const region = target === 'test' ? 'ap-northeast-1' : 'ap-northeast-2';
 const raw = values[target === 'test' ? 'ERP_TEST_DATABASE_URL' : 'ERP_PROD_DATABASE_URL'];
 if (!raw || raw.includes('[YOUR-PASSWORD]')) throw new Error('Database password is missing.');

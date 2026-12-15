@@ -1,7 +1,7 @@
 /**
  * 테스트 프로젝트 DB 접속 주소만 받아들인다.
  *
- * 운영 프로젝트(PROD_PROJECT_REF_REDACTED)나 다른 호스트를 가리키면 예외를 던진다.
+ * 운영 프로젝트나 다른 호스트를 가리키면 예외를 던진다.
  * 테스트 계정 확인처럼 "테스트에서만 해야 하는 작업"이 운영에 닿지 않게 하는 마지막 관문이다.
  */
 export const TEST_REF = 'mjawogjncaxksgjrxput';

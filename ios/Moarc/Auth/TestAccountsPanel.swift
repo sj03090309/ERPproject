@@ -29,13 +29,16 @@ struct TestAccount: Identifiable, Sendable {
         TestAccount(email: "operator@test.local", password: "local-stack", company: "플랫폼", role: "플랫폼 관리자", purpose: "앱에서는 웹 이용 안내"),
     ]
 
+    /// 저장소에는 비밀번호가 없다. Xcode 스킴 환경 변수 ERP_TEST_PASSWORD 로 넣으면 선택 때 채워진다.
+    static var testPassword: String { ProcessInfo.processInfo.environment["ERP_TEST_PASSWORD"] ?? "" }
+
     // BEGIN test-server accounts (tests/test-accounts.test.mjs 가 lib/security/test-accounts.ts 와 대조)
-    static let testServer: [TestAccount] = [
-        TestAccount(email: "supplier@erp.test", password: "REDACTED_TEST_PASSWORD", company: "(주)한빛정밀", role: "협력사 관리자", purpose: "납품 기록 · 증빙 · 제출 자료"),
-        TestAccount(email: "staff@erp.test", password: "REDACTED_TEST_PASSWORD", company: "(주)한빛정밀", role: "협력사 담당자", purpose: "관리자 권한 없는 담당자 화면"),
-        TestAccount(email: "buyer@erp.test", password: "REDACTED_TEST_PASSWORD", company: "대성모빌리티(주)", role: "구매기업 관리자", purpose: "받은 납품 확인 · 이의제기"),
-        TestAccount(email: "bank@erp.test", password: "REDACTED_TEST_PASSWORD", company: "한국상생은행", role: "금융기관 관리자", purpose: "종료된 금융기관 기능이 막혀 있는지 확인"),
-    ]
+    static var testServer: [TestAccount] { [
+        TestAccount(email: "supplier@erp.test", password: testPassword, company: "(주)한빛정밀", role: "협력사 관리자", purpose: "납품 기록 · 증빙 · 제출 자료"),
+        TestAccount(email: "staff@erp.test", password: testPassword, company: "(주)한빛정밀", role: "협력사 담당자", purpose: "관리자 권한 없는 담당자 화면"),
+        TestAccount(email: "buyer@erp.test", password: testPassword, company: "대성모빌리티(주)", role: "구매기업 관리자", purpose: "받은 납품 확인 · 이의제기"),
+        TestAccount(email: "bank@erp.test", password: testPassword, company: "한국상생은행", role: "금융기관 관리자", purpose: "종료된 금융기관 기능이 막혀 있는지 확인"),
+    ] }
     // END test-server accounts
 }
 

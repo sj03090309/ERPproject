@@ -24,6 +24,9 @@ func releaseSchema(phase, configPath string) error {
 	if err != nil {
 		return err
 	}
+	if err := useProdRef(values); err != nil {
+		return err
+	}
 	root, err := filepath.Abs(filepath.Dir(configPath))
 	if err != nil {
 		return err
