@@ -309,15 +309,16 @@ export function formatDate(value: string | null): string {
   return value.slice(0, 10);
 }
 
+// 오전·오후 글자는 직접 붙인다. ko-KR 표기는 브라우저마다 달라(리눅스 WebKit 은 'PM') 서버가 그린 화면과 어긋난다.
+const SEOUL_TIME = new Intl.DateTimeFormat('en-US', {
+  timeZone: 'Asia/Seoul', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
+});
+
 export function formatDateTime(value: string | null): string {
   if (!value) return '-';
-  return new Date(value).toLocaleString('ko-KR', {
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-    hour: '2-digit',
-    minute: '2-digit',
-  });
+  const part = Object.fromEntries(SEOUL_TIME.formatToParts(new Date(value)).map(({ type, value: text }) => [type, text]));
+  const hour = Number(part.hour);
+  return `${part.year}. ${part.month}. ${part.day}. ${hour < 12 ? '오전' : '오후'} ${String(hour % 12 || 12).padStart(2, '0')}:${part.minute}`;
 }
 
 export function formatBusinessNumber(value: string | null): string {

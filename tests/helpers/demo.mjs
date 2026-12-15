@@ -3,14 +3,16 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { expect } from '@playwright/test';
+import { isNavigationAbort } from './webkit.mjs';
 
 export async function checkDemo({ browser, engine, appBase, authBase, ignoreHTTPSErrors }) {
   const shots = process.env.NAPUM_SCREENSHOT_DIR;
   const context = await browser.newContext({ ignoreHTTPSErrors, acceptDownloads: true, viewport: { width: 1280, height: 900 }, colorScheme: 'light', locale: 'ko-KR' });
   const page = await context.newPage();
   const errors = [], server = [];
-  page.on('pageerror', error => errors.push(error.message));
-  page.on('console', message => { if (message.type() === 'error' && page.url().includes('/demo')) errors.push(message.text()); });
+  page.on('pageerror', error => { if (!(engine === 'webkit' && isNavigationAbort(error.message))) errors.push(error.message); });
+  // 리눅스 WebKit 은 모르는 viewport 속성(interactive-widget)을 콘솔 오류로 남긴다. 화면 오류가 아니다.
+  page.on('console', message => { if (message.type() === 'error' && page.url().includes('/demo') && !message.text().startsWith('Viewport argument key')) errors.push(message.text()); });
   context.on('request', request => { if (request.url().includes('/api/workspace') || request.url().startsWith(authBase)) server.push(request.url()); });
   page.on('dialog', dialog => { void dialog.accept(); });
   const shot = async name => { if (shots) await page.screenshot({ path: join(shots, `${name}.png`) }); };

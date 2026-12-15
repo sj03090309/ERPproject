@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { devices, expect } from '@playwright/test';
+import { isNavigationAbort, themeMotion } from './webkit.mjs';
 
 const navName = '운영 작업 바로가기';
 
@@ -68,7 +69,7 @@ export async function checkMobileUI({ browser, engine, appBase, ignoreHTTPSError
   const admin = await browser.newContext({ ...descriptor, ignoreHTTPSErrors, storageState: adminState });
   try {
     const page = await customer.newPage();
-    page.on('pageerror', error => errors.push(error.message));
+    page.on('pageerror', error => { if (!(engine === 'webkit' && isNavigationAbort(error.message))) errors.push(`${new URL(page.url()).pathname}: ${error.message}`); });
     await page.goto(`${appBase}/dashboard`);
     await page.getByText('님, 안녕하세요').waitFor();
     // macOS WebKit emulates touch/pointer media and tap events while reporting
@@ -159,7 +160,7 @@ export async function checkMobileUI({ browser, engine, appBase, ignoreHTTPSError
     await page.screenshot({ path: `/tmp/erp-mobile-${engine}-customer.png` });
 
     const operator = await admin.newPage();
-    operator.on('pageerror', error => errors.push(error.message));
+    operator.on('pageerror', error => { if (!(engine === 'webkit' && isNavigationAbort(error.message))) errors.push(`${new URL(operator.url()).pathname}: ${error.message}`); });
     await operator.goto(`${appBase}/platform-admin`);
     await checkAdminNavigation(operator);
     const nav = operator.getByRole('navigation', { name: navName });
@@ -192,9 +193,7 @@ export async function checkMobileUI({ browser, engine, appBase, ignoreHTTPSError
     // Also cover keyboard disclosure. In development the Next.js indicator
     // occupies the same bottom-left corner as this footer's closed summary.
     await operator.getByText('화면 표시', { exact: true }).press('Enter');
-    // 리눅스 헤드리스 WebKit 은 View Transition 의 갱신 함수를 제때 부르지 않아 테마가 바뀌지 않는다.
-    // 그 환경에서만 전환 효과를 끄고(reduced motion) 테마 적용 자체를 확인한다. 전환 효과는 나머지 조합이 거친다.
-    if (engine === 'webkit' && process.platform === 'linux') await operator.emulateMedia({ reducedMotion: 'reduce' });
+    await operator.emulateMedia({ reducedMotion: themeMotion(engine) });
     await operator.getByRole('button', { name: '다크 모드', exact: true }).tap();
     await expect(operator.locator('html')).toHaveAttribute('data-theme', 'dark');
     await operator.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }));

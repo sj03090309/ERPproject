@@ -13,7 +13,7 @@ export function SecureMembers({userId}:{userId:string}){
   const [invitations,setInvitations]=useState<CompanyInvitation[]|null>(null);
   const loadInvitations=async()=>{const result=await listInvitations();setInvitations(result.ok?result.data:null);};
   useEffect(()=>{let active=true;workspaceRequest<Member[]>('members').then(m=>{if(active)setMembers(m);}).catch(()=>{if(active)setNotice({tone:'danger',text:'구성원을 불러오지 못했어요.'});});
-    void listInvitations().then(result=>{if(active)setInvitations(result.ok?result.data:null);});return()=>{active=false;};},[]);
+    void listInvitations().then(result=>{if(active)setInvitations(result.ok?result.data:null);}).catch(()=>{if(active)setInvitations(null);});return()=>{active=false;};},[]);
   function run(fn:()=>Promise<void>,done='바꿨어요.'){start(async()=>{try{setNotice(null);await fn();setMembers(await workspaceRequest<Member[]>('members'));await loadInvitations();setNotice({tone:'ok',text:done});}catch(e){setNotice({tone:'danger',text:e instanceof Error?e.message:'바꾸지 못했어요.'});}});}
   const STATUS:Record<string,{note:string;tone:'muted'|'ok'|'danger'|'warn'}>={pending:{note:'기다리는 중',tone:'warn'},accepted:{note:'들어옴',tone:'ok'},revoked:{note:'취소함',tone:'muted'},expired:{note:'기간 지남',tone:'muted'}};
   return <Box title="구성원" id="members">
